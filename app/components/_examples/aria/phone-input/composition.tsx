@@ -2,30 +2,33 @@
 
 import { useState } from 'react';
 
+import { Field, FieldDescription } from '@/components/ui/field';
+import { Label } from '@/components/ui/label';
 import {
   PhoneInputCountry,
   PhoneInputNumber,
   PhoneInputRoot,
 } from '@/registry/bases/aria/phone-input/phone-input';
 
+function NumberAndCountry() {
+  return (
+    <div className="flex flex-col gap-2">
+      <PhoneInputNumber id="phone-composed" />
+      <PhoneInputCountry pinnedCountries={['SV', 'US']} />
+    </div>
+  );
+}
+
 export default function CompositionExample() {
   const [value, setValue] = useState('');
 
   return (
-    // react-doctor-disable-next-line duplicate-jsx-subtree
-    <div className="grid max-w-sm gap-3">
-      <label htmlFor="phone-composed" className="text-sm font-medium">
-        Phone number
-      </label>
+    <Field className="max-w-sm">
+      <Label htmlFor="phone-composed">Phone number</Label>
       <PhoneInputRoot defaultCountry="SV" value={value} onChange={setValue}>
-        <div className="flex flex-col gap-2">
-          <PhoneInputNumber id="phone-composed" />
-          <PhoneInputCountry pinnedCountries={['SV', 'US']} />
-        </div>
+        <NumberAndCountry />
       </PhoneInputRoot>
-      <p aria-live="polite" className="text-sm text-muted-foreground">
-        E.164: {value || 'Enter a number'}
-      </p>
-    </div>
+      <FieldDescription aria-live="polite">E.164: {value || 'Enter a number'}</FieldDescription>
+    </Field>
   );
 }

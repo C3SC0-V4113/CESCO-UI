@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { Label } from '@/components/ui/label';
 import { PhoneInputNumber, PhoneInputRoot } from '@/registry/bases/radix/phone-input/phone-input';
 
 export default function WithoutCountryPickerExample() {
@@ -9,9 +10,7 @@ export default function WithoutCountryPickerExample() {
 
   return (
     <div className="grid max-w-sm gap-3">
-      <label htmlFor="phone-fixed-country" className="text-sm font-medium">
-        Phone number
-      </label>
+      <Label htmlFor="phone-fixed-country">Phone number</Label>
       <PhoneInputRoot defaultCountry="SV" value={value} onChange={setValue}>
         <PhoneInputNumber id="phone-fixed-country" />
       </PhoneInputRoot>
