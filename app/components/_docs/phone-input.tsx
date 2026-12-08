@@ -133,7 +133,8 @@ export function PhoneInputDocsPage({ base }: { base: ComponentBase }) {
     },
     composition: {
       title: 'Composition',
-      description: 'Arrange the number input before the country picker while sharing root state.',
+      description:
+        'Arrange the number input before the country picker while sharing root state. Add Field first with `npx shadcn@latest add field`.',
       source: readExampleSource(base, 'phone-input', 'composition.tsx'),
       preview: renderPreview(previews.composition),
     },
