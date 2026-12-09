@@ -1,6 +1,9 @@
 'use client';
 
 import * as React from 'react';
+// The form reset handler must commit state before same-stack FormData reads.
+// eslint-disable-next-line react-doctor/no-flush-sync
+import { flushSync } from 'react-dom';
 
 export type MultiSelectValue = string | number;
 
@@ -144,16 +147,19 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
         formResetting.current = false;
       });
     };
+    const ownerDocument = rootRef.current?.ownerDocument;
+    if (!ownerDocument) return;
+
     const listener = (event: Event) => {
-      queueMicrotask(() => {
-        if (!event.defaultPrevented) handleReset();
-      });
+      const form = rootRef.current?.closest('form');
+      if (!form || event.target !== form || event.defaultPrevented) return;
+      flushSync(() => handleReset());
     };
     form.addEventListener('reset', captureListener, true);
-    form.addEventListener('reset', listener);
+    ownerDocument.addEventListener('reset', listener);
     return () => {
       form.removeEventListener('reset', captureListener, true);
-      form.removeEventListener('reset', listener);
+      ownerDocument.removeEventListener('reset', listener);
     };
   }, []);
   const setValue = React.useCallback(

@@ -621,7 +621,7 @@ describe.each([
     expect(onValueChange).not.toHaveBeenCalledWith([]);
   });
 
-  it('restores defaultValue when the native form resets', async () => {
+  it('restores defaultValue in FormData immediately when the native form resets', () => {
     render(
       <form data-testid="form">
         <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name="food">
@@ -636,16 +636,13 @@ describe.each([
     fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
     expect(new FormData(form).getAll('food')).toEqual([]);
 
-    fireEvent.reset(form);
-    await act(async () => {
-      await Promise.resolve();
-    });
+    form.reset();
 
-    expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
     expect(new FormData(form).getAll('food')).toEqual(['apple']);
+    expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
   });
 
-  it('does not restore defaultValue when the form reset is prevented', async () => {
+  it('does not restore defaultValue when the form reset is prevented', () => {
     const onValueChange = vi.fn();
     render(
       <form data-testid="form" onReset={(event) => event.preventDefault()}>
@@ -668,12 +665,7 @@ describe.each([
     expect(new FormData(form).getAll('food')).toEqual(['carrot']);
     onValueChange.mockClear();
 
-    fireEvent.reset(form);
-    expect(onValueChange).not.toHaveBeenCalled();
-    await act(async () => {
-      await Promise.resolve();
-    });
-
+    form.reset();
     expect(onValueChange).not.toHaveBeenCalled();
     expect(new FormData(form).getAll('food')).toEqual(['carrot']);
   });
