@@ -247,12 +247,13 @@ export function MultiSelectContent({ children, ...props }: React.ComponentProps<
 export function MultiSelectSearch(props: React.ComponentProps<'input'>) {
   const { labels } = useMultiSelect();
   return (
-    <SelectInput
-      aria-label={props['aria-label'] ?? labels.searchPlaceholder}
-      placeholder={props.placeholder ?? labels.searchPlaceholder}
-      inputProps={props}
-      data-slot="multi-select-search"
-    />
+    <div data-slot="multi-select-search">
+      <SelectInput
+        aria-label={props['aria-label'] ?? labels.searchPlaceholder}
+        placeholder={props.placeholder ?? labels.searchPlaceholder}
+        inputProps={props}
+      />
+    </div>
   );
 }
 export function MultiSelectList({ children }: { children: (option: Option) => React.ReactNode }) {
@@ -268,8 +269,8 @@ export function MultiSelectList({ children }: { children: (option: Option) => Re
       <SelectList data-slot="multi-select-list" items={grouped ? groups : options}>
         {(item: Option | (typeof groups)[number]) =>
           'items' in item ? (
-            <SelectGroup id={item.id}>
-              <SelectLabel>{item.id}</SelectLabel>
+            <SelectGroup id={item.id} data-slot="multi-select-group">
+              <SelectLabel data-slot="multi-select-label">{item.id}</SelectLabel>
               <ComboboxCollection items={item.items}>{children}</ComboboxCollection>
             </SelectGroup>
           ) : (
@@ -283,8 +284,8 @@ export function MultiSelectList({ children }: { children: (option: Option) => Re
     <ComboboxList data-slot="multi-select-list" items={grouped ? groups : options}>
       {(item: Option | (typeof groups)[number]) =>
         'items' in item ? (
-          <ComboboxGroup id={item.id}>
-            <ComboboxLabel>{item.id}</ComboboxLabel>
+          <ComboboxGroup id={item.id} data-slot="multi-select-group">
+            <ComboboxLabel data-slot="multi-select-label">{item.id}</ComboboxLabel>
             <ComboboxCollection items={item.items}>{children}</ComboboxCollection>
           </ComboboxGroup>
         ) : (
@@ -332,9 +333,9 @@ export function MultiSelectGroup({
 }: React.ComponentProps<'div'> & { items?: readonly Option[] }) {
   const presentation = usePresentation();
   return presentation === 'trigger' ? (
-    <SelectGroup {...props} items={items} />
+    <SelectGroup {...props} items={items} data-slot="multi-select-group" />
   ) : (
-    <ComboboxGroup {...props} items={items} />
+    <ComboboxGroup {...props} items={items} data-slot="multi-select-group" />
   );
 }
 export function MultiSelectLabel(props: React.ComponentProps<'div'>) {

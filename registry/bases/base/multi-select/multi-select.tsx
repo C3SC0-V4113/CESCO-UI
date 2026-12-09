@@ -166,6 +166,7 @@ export function MultiSelectSearch(props: React.ComponentProps<'input'>) {
   const { labels } = useMultiSelect();
   return (
     <ComboboxInput
+      showTrigger={false}
       placeholder={labels.searchPlaceholder}
       {...props}
       data-slot="multi-select-search"

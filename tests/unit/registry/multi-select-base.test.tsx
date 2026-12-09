@@ -47,6 +47,8 @@ describe.each([
     expect(list.getAttribute('aria-multiselectable')).toBe('true');
     expect(screen.getByRole('option', { name: 'Pear' }).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('combobox', { name: 'Search food' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('option', { name: 'Apple' }));
+    expect(screen.getByText('1 selected')).toBeTruthy();
   });
 
   it('renders overflow, enforces limits, and serializes selected values', async () => {

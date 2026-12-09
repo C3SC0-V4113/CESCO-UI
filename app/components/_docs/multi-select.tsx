@@ -1,0 +1,164 @@
+import { lazy, type ComponentType } from 'react';
+
+import { ComponentDocPage } from '@/app/components/_components/component-doc-page';
+import {
+  ApiReference,
+  ComponentPreview,
+  ExamplesSection,
+  InstallationSection,
+  UsageSection,
+} from '@/app/components/_components/docs-sections';
+
+import { multiSelectApi } from './api';
+import { readExampleSource } from './code';
+import { defineExamples } from './types';
+
+import type { PageSectionLink } from '@/app/components/_components/on-this-page';
+import type { ComponentBase } from '@/app/components/_components/types';
+
+const previews = {
+  default: {
+    base: lazy(() => import('../_examples/base/multi-select/default')),
+    radix: lazy(() => import('../_examples/radix/multi-select/default')),
+    aria: lazy(() => import('../_examples/aria/multi-select/default')),
+  },
+  trigger: {
+    base: lazy(() => import('../_examples/base/multi-select/trigger')),
+    radix: lazy(() => import('../_examples/radix/multi-select/trigger')),
+    aria: lazy(() => import('../_examples/aria/multi-select/trigger')),
+  },
+  overflow: {
+    base: lazy(() => import('../_examples/base/multi-select/overflow')),
+    radix: lazy(() => import('../_examples/radix/multi-select/overflow')),
+    aria: lazy(() => import('../_examples/aria/multi-select/overflow')),
+  },
+  'selected-list': {
+    base: lazy(() => import('../_examples/base/multi-select/selected-list')),
+    radix: lazy(() => import('../_examples/radix/multi-select/selected-list')),
+    aria: lazy(() => import('../_examples/aria/multi-select/selected-list')),
+  },
+  grouped: {
+    base: lazy(() => import('../_examples/base/multi-select/grouped')),
+    radix: lazy(() => import('../_examples/radix/multi-select/grouped')),
+    aria: lazy(() => import('../_examples/aria/multi-select/grouped')),
+  },
+  'custom-items': {
+    base: lazy(() => import('../_examples/base/multi-select/custom-items')),
+    radix: lazy(() => import('../_examples/radix/multi-select/custom-items')),
+    aria: lazy(() => import('../_examples/aria/multi-select/custom-items')),
+  },
+  'async-search': {
+    base: lazy(() => import('../_examples/base/multi-select/async-search')),
+    radix: lazy(() => import('../_examples/radix/multi-select/async-search')),
+    aria: lazy(() => import('../_examples/aria/multi-select/async-search')),
+  },
+  'max-selected': {
+    base: lazy(() => import('../_examples/base/multi-select/max-selected')),
+    radix: lazy(() => import('../_examples/radix/multi-select/max-selected')),
+    aria: lazy(() => import('../_examples/aria/multi-select/max-selected')),
+  },
+  disabled: {
+    base: lazy(() => import('../_examples/base/multi-select/disabled')),
+    radix: lazy(() => import('../_examples/radix/multi-select/disabled')),
+    aria: lazy(() => import('../_examples/aria/multi-select/disabled')),
+  },
+  invalid: {
+    base: lazy(() => import('../_examples/base/multi-select/invalid')),
+    radix: lazy(() => import('../_examples/radix/multi-select/invalid')),
+    aria: lazy(() => import('../_examples/aria/multi-select/invalid')),
+  },
+};
+
+export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
+  const renderPreview = (variants: Record<ComponentBase, ComponentType>) => {
+    const Preview = variants[base];
+    return <Preview />;
+  };
+  const examples = defineExamples({
+    default: {
+      title: 'Default',
+      description: 'Choose several options with an inline search input.',
+      source: readExampleSource(base, 'multi-select', 'default.tsx'),
+      preview: renderPreview(previews['default']),
+    },
+    trigger: {
+      title: 'Trigger summary',
+      description: 'Use a button to summarize the selection and search in the popup.',
+      source: readExampleSource(base, 'multi-select', 'trigger.tsx'),
+      preview: renderPreview(previews['trigger']),
+    },
+    overflow: {
+      title: 'Limit displayed chips',
+      description: 'Show a count when the selection exceeds the visible chip limit.',
+      source: readExampleSource(base, 'multi-select', 'overflow.tsx'),
+      preview: renderPreview(previews['overflow']),
+    },
+    'selected-list': {
+      title: 'Selected list',
+      description: 'Place removable selected badges below the control.',
+      source: readExampleSource(base, 'multi-select', 'selected-list.tsx'),
+      preview: renderPreview(previews['selected-list']),
+    },
+    grouped: {
+      title: 'Grouped options',
+      description: 'Organize related options into groups and disable unavailable choices.',
+      source: readExampleSource(base, 'multi-select', 'grouped.tsx'),
+      preview: renderPreview(previews['grouped']),
+    },
+    'custom-items': {
+      title: 'Custom items',
+      description: 'Add an avatar and description to each option.',
+      source: readExampleSource(base, 'multi-select', 'custom-items.tsx'),
+      preview: renderPreview(previews['custom-items']),
+    },
+    'async-search': {
+      title: 'Async search',
+      description: 'Control the search text and show a loading state while results update.',
+      source: readExampleSource(base, 'multi-select', 'async-search.tsx'),
+      preview: renderPreview(previews['async-search']),
+    },
+    'max-selected': {
+      title: 'Maximum selections',
+      description: 'Prevent selecting more than the configured limit.',
+      source: readExampleSource(base, 'multi-select', 'max-selected.tsx'),
+      preview: renderPreview(previews['max-selected']),
+    },
+    disabled: {
+      title: 'Disabled',
+      description: 'Disable the control and its selection actions.',
+      source: readExampleSource(base, 'multi-select', 'disabled.tsx'),
+      preview: renderPreview(previews['disabled']),
+    },
+    invalid: {
+      title: 'Invalid with Field',
+      description: 'Associate the control with a label and validation message.',
+      source: readExampleSource(base, 'multi-select', 'invalid.tsx'),
+      preview: renderPreview(previews['invalid']),
+    },
+  });
+  const sections: PageSectionLink[] = [
+    { id: 'preview', title: 'Preview' },
+    { id: 'installation', title: 'Installation' },
+    { id: 'usage', title: 'Usage' },
+    { id: 'examples', title: 'Examples' },
+    ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
+    { id: 'api-reference', title: 'API reference' },
+  ];
+  return (
+    <ComponentDocPage
+      name="multi-select"
+      title="Multi Select"
+      description="A searchable, composable multi-select with inline chips or a summary trigger."
+      base={base}
+      sections={sections}
+    >
+      <ComponentPreview example={examples[0]} />
+      <InstallationSection name="multi-select" />
+      <UsageSection
+        usage={`import { MultiSelect } from '@/components/multi-select';\n\nconst options = [\n  { value: 'design', label: 'Design' },\n  { value: 'engineering', label: 'Engineering' },\n];\n\n<MultiSelect options={options} aria-label="Teams" />`}
+      />
+      <ExamplesSection examples={examples.slice(1)} />
+      <ApiReference props={multiSelectApi} />
+    </ComponentDocPage>
+  );
+}

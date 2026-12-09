@@ -140,6 +140,18 @@ describe('component documentation routes', () => {
 
 describe('per-base example imports', () => {
   const expectedExamples = {
+    'multi-select': [
+      'async-search.tsx',
+      'custom-items.tsx',
+      'default.tsx',
+      'disabled.tsx',
+      'grouped.tsx',
+      'invalid.tsx',
+      'max-selected.tsx',
+      'overflow.tsx',
+      'selected-list.tsx',
+      'trigger.tsx',
+    ],
     'password-input': [
       'custom-labels.tsx',
       'default.tsx',
