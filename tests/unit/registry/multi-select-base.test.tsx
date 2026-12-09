@@ -123,6 +123,59 @@ describe.each([
     expect(screen.getByRole('option', { name: 'Pear' }).getAttribute('aria-disabled')).toBe('true');
   });
 
+  it('keeps group collection keys separate from option keys', async () => {
+    const collisionOptions = [
+      { value: 'g', label: 'Group key option', group: 'g' },
+      { value: 'g-2', label: 'Second option', group: 'g' },
+    ];
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(
+        <api.MultiSelectRoot options={collisionOptions} presentation="trigger">
+          <api.MultiSelectTrigger aria-label="Food">
+            <api.MultiSelectValue />
+          </api.MultiSelectTrigger>
+          <api.MultiSelectContent>
+            <api.MultiSelectSearch aria-label="Search food" />
+            <api.MultiSelectList>
+              {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+            </api.MultiSelectList>
+          </api.MultiSelectContent>
+        </api.MultiSelectRoot>
+      );
+      fireEvent.click(
+        screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' })
+      );
+      expect(await screen.findByRole('option', { name: 'Group key option' })).toBeTruthy();
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('keeps numeric and string option ids distinct in the chip list', () => {
+    const typedOptions = [
+      { value: 1, label: 'Numeric one' },
+      { value: '1', label: 'String one' },
+    ];
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(
+        <api.MultiSelectRoot<string | number> options={typedOptions} defaultValue={[1, '1']}>
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+        </api.MultiSelectRoot>
+      );
+      expect(screen.getByText('Numeric one')).toBeTruthy();
+      expect(screen.getByText('String one')).toBeTruthy();
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it('blocks selection above maxSelected', async () => {
     const onValueChange = vi.fn();
     render(

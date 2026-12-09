@@ -48,6 +48,9 @@ export type {
 type Option = MultiSelectOption<Value>;
 type Presentation = 'chips' | 'trigger';
 const PresentationContext = createContext<Presentation>('chips');
+const optionKey = (value: Value) =>
+  `multi-select-option:${typeof value}:${encodeURIComponent(String(value))}`;
+const groupKey = (value: string) => `multi-select-group:${encodeURIComponent(value)}`;
 const SearchContext = createContext<{ value: string; onChange: (value: string) => void } | null>(
   null
 );
@@ -82,7 +85,17 @@ function Provider({
     () => ({ value: query, onChange: onSearchChange }),
     [query, onSearchChange]
   );
-  const setValue = (next: readonly (string | number)[]) => state.setValue([...next]);
+  const optionValuesByKey = new Map(
+    state.options.map((option) => [optionKey(option.value), option.value])
+  );
+  const setValue = (next: readonly (string | number)[]) =>
+    state.setValue(
+      next.flatMap((key) => {
+        const value = optionValuesByKey.get(String(key));
+        return value === undefined ? [] : [value];
+      })
+    );
+  const selectedKeys = state.value.map(optionKey);
   const disabledKeys = state.options
     .filter(
       (item) =>
@@ -91,13 +104,13 @@ function Provider({
           state.value.length >= state.maxSelected &&
           !state.value.includes(item.value))
     )
-    .map((item) => item.value);
+    .map((item) => optionKey(item.value));
   const control =
     presentation === 'trigger' ? (
       <Select
         selectionMode="multiple"
         aria-label={state.labels.placeholder}
-        value={state.value}
+        value={selectedKeys}
         onChange={setValue}
         disabledKeys={disabledKeys}
         isDisabled={state.disabled}
@@ -109,7 +122,7 @@ function Provider({
       <Combobox
         selectionMode="multiple"
         aria-label={state.labels.placeholder}
-        value={state.value}
+        value={selectedKeys}
         onChange={setValue}
         disabledKeys={disabledKeys}
         isDisabled={state.disabled}
@@ -182,7 +195,7 @@ export function MultiSelectChipList({ max }: { max?: number }) {
         maxItems={visible}
       >
         {(option) => (
-          <ComboboxChip id={option.value} textValue={option.label} showRemove={false}>
+          <ComboboxChip id={optionKey(option.value)} textValue={option.label} showRemove={false}>
             <span className="truncate">{option.label}</span>
             <Remove slot={null} option={option} />
           </ComboboxChip>
@@ -260,7 +273,8 @@ export function MultiSelectList({ children }: { children: (option: Option) => Re
   const { options } = useMultiSelect();
   const grouped = options.some((item) => item.group !== undefined);
   const groups = Array.from(new Set(options.map((item) => item.group ?? ''))).map((group) => ({
-    id: group,
+    id: groupKey(group),
+    label: group,
     children: options.filter((item) => (item.group ?? '') === group),
   }));
   if (presentation === 'trigger') {
@@ -273,7 +287,7 @@ export function MultiSelectList({ children }: { children: (option: Option) => Re
                 className="px-2 py-1.5 text-xs text-muted-foreground"
                 data-slot="multi-select-label"
               >
-                {item.id}
+                {item.label}
               </Header>
               <Collection items={item.children}>{children}</Collection>
             </ListBoxSection>
@@ -293,7 +307,7 @@ export function MultiSelectList({ children }: { children: (option: Option) => Re
               className="px-2 py-1.5 text-xs text-muted-foreground"
               data-slot="multi-select-label"
             >
-              {item.id}
+              {item.label}
             </Header>
             <Collection items={item.children}>{children}</Collection>
           </ListBoxSection>
@@ -312,7 +326,11 @@ export function MultiSelectItem({
   children?: React.ReactNode;
 }) {
   const presentation = usePresentation();
-  const props = { id: option.value, textValue: option.label, 'data-slot': 'multi-select-item' };
+  const props = {
+    id: optionKey(option.value),
+    textValue: option.label,
+    'data-slot': 'multi-select-item',
+  };
   return presentation === 'trigger' ? (
     <SelectItem {...props}>{children ?? option.label}</SelectItem>
   ) : (
