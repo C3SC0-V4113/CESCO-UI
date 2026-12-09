@@ -76,6 +76,22 @@ describe.each([
     expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
   });
 
+  it('remembers a label when the option disappears in the next synchronous commit', () => {
+    const controlledView = (value: string[], availableOptions: typeof flatOptions) => (
+      <api.MultiSelectRoot options={availableOptions} value={value} onValueChange={vi.fn()}>
+        <api.MultiSelectChips>
+          <api.MultiSelectChipList />
+          <api.MultiSelectInput aria-label="Food" />
+        </api.MultiSelectChips>
+      </api.MultiSelectRoot>
+    );
+    const view = render(controlledView(['a'], [{ value: 'a', label: 'Apple' }]));
+
+    view.rerender(controlledView(['a'], []));
+
+    expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
+  });
+
   it('uses raw selected values as labels until matching options are loaded', () => {
     render(
       <api.MultiSelectRoot options={[]} defaultValue={['saved']}>
