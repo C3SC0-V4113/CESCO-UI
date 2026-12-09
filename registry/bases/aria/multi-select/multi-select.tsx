@@ -109,12 +109,13 @@ function Provider({
     ])
   );
   const setValue = (next: readonly (string | number)[]) =>
-    state.setValue(
-      next.flatMap((key) => {
+    state.setValue([
+      ...next.flatMap((key) => {
         const value = optionValuesByKey.get(String(key));
         return value === undefined ? [] : [value];
-      })
-    );
+      }),
+      ...state.value.filter((value) => !state.options.some((option) => option.value === value)),
+    ]);
   const selectedKeys = state.value.map(optionKey);
   const disabledKeys = state.options
     .filter(

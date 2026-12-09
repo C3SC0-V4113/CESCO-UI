@@ -44,6 +44,51 @@ describe.each([
   ['radix', Radix],
   ['aria', Aria],
 ] as const)('MultiSelect %s', (baseName, api) => {
+  it('preserves saved values that are not present in the loaded options', () => {
+    const onValueChange = vi.fn();
+    const view = render(
+      <form data-testid="form">
+        <api.MultiSelect
+          options={[]}
+          defaultValue={['saved']}
+          name="food"
+          onValueChange={onValueChange}
+          aria-label="Food"
+        />
+      </form>
+    );
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    focus(input);
+    fireEvent.keyDown(input, { key: 'Tab' });
+    fireEvent.blur(input);
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
+      'saved',
+    ]);
+    expect(onValueChange).not.toHaveBeenCalledWith([]);
+    view.unmount();
+
+    const controlledOnValueChange = vi.fn();
+    render(
+      <form data-testid="form">
+        <api.MultiSelect
+          options={[]}
+          value={['saved']}
+          onValueChange={controlledOnValueChange}
+          name="food"
+          aria-label="Food"
+        />
+      </form>
+    );
+    const controlledInput = screen.getByRole('combobox', { name: 'Food' });
+    focus(controlledInput);
+    fireEvent.keyDown(controlledInput, { key: 'Tab' });
+    fireEvent.blur(controlledInput);
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
+      'saved',
+    ]);
+    expect(controlledOnValueChange).not.toHaveBeenCalledWith([]);
+  });
+
   it('deduplicates unavailable selections before enforcing maxSelected', () => {
     const select = (availableOptions: typeof flatOptions, next: readonly string[]) => (
       <form data-testid="form">
