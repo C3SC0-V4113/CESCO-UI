@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Autocomplete, Collection, Header, ListBoxSection, useFilter } from 'react-aria-components';
 
 import { Badge } from '@/registry/bases/aria/ui/badge';
@@ -231,12 +239,29 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
     />
   );
 }
-export function MultiSelectTrigger({ children, ...props }: React.ComponentProps<'button'>) {
+export function MultiSelectTrigger({
+  children,
+  ref: forwardedRef,
+  ...props
+}: React.ComponentProps<'button'>) {
   const { invalid } = useMultiSelect();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useImperativeHandle(forwardedRef, () => triggerRef.current!);
+  const setTriggerRef = useCallback(
+    (element: HTMLButtonElement | null) => {
+      triggerRef.current = element;
+      if (element) {
+        if (invalid) element.setAttribute('aria-invalid', 'true');
+        else element.removeAttribute('aria-invalid');
+      }
+    },
+    [invalid]
+  );
   return (
     <SelectTrigger
-      aria-invalid={invalid || undefined}
       {...(props as React.ComponentProps<typeof SelectTrigger>)}
+      aria-invalid={invalid || undefined}
+      ref={setTriggerRef}
       data-slot="multi-select-trigger"
     >
       {children}
@@ -257,7 +282,7 @@ export function MultiSelectContent({ children, ...props }: React.ComponentProps<
   const search = useSearch();
   if (presentation === 'trigger')
     return (
-      <SelectPopover data-slot="multi-select-content">
+      <SelectPopover {...props} data-slot="multi-select-content">
         <Autocomplete filter={contains} inputValue={search.value} onInputChange={search.onChange}>
           {children}
         </Autocomplete>

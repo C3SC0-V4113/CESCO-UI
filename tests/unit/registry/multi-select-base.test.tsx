@@ -497,6 +497,48 @@ describe.each([
     await waitFor(() => expect(trigger).toHaveFocus(), { timeout: 100 });
   });
 
+  it('exposes the invalid state on the trigger button', () => {
+    render(
+      <api.MultiSelectRoot options={flatOptions} presentation="trigger" invalid>
+        <api.MultiSelectTrigger aria-label="Food">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+      </api.MultiSelectRoot>
+    );
+
+    const trigger = screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' });
+    expect(trigger).toHaveProperty('ariaInvalid', 'true');
+  });
+
+  it('forwards popup id, className, and other props in trigger mode', async () => {
+    render(
+      <api.MultiSelectRoot options={flatOptions} presentation="trigger">
+        <api.MultiSelectTrigger aria-label="Food">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent
+          id="food-popup"
+          className="w-64"
+          data-testid="multi-select-popup"
+          data-review="forwarded"
+        >
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+    fireEvent.click(
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' })
+    );
+    expect(await screen.findByRole('option', { name: 'Apple' })).toBeTruthy();
+
+    const popup = screen.getByTestId('multi-select-popup');
+    expect(popup).toHaveProperty('id', 'food-popup');
+    expect(popup).toHaveProperty('className', expect.stringContaining('w-64'));
+    expect(popup).toHaveProperty('dataset.review', 'forwarded');
+  });
+
   it('server-renders the initial selection and stable English labels', () => {
     expect(
       renderToString(
