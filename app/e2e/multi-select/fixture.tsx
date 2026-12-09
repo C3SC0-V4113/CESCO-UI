@@ -66,6 +66,17 @@ function MultiSelectCase({
       </form>
       <output aria-label={`${label} submitted teams`}>{submitted}</output>
 
+      <div data-testid={`${id}-custom-container`} className="w-full min-w-0">
+        <MultiSelectRoot
+          options={options}
+          defaultValue={['design', 'engineering', 'support']}
+          presentation="trigger"
+        >
+          <MultiSelectTrigger>
+            <MultiSelectValue>{(option) => <span>{option.label}</span>}</MultiSelectValue>
+          </MultiSelectTrigger>
+        </MultiSelectRoot>
+      </div>
       <MultiSelectRoot options={options} presentation="trigger">
         <MultiSelectTrigger aria-label={`${label} summary`}>
           <MultiSelectValue />

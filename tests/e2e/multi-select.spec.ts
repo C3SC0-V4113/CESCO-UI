@@ -69,6 +69,25 @@ for (const base of bases) {
       await expect(values).toHaveCount(0);
     });
 
+    test('keeps a custom summary within the mobile viewport', async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto('/e2e/multi-select');
+      const container = page.getByTestId(`${base.id}-custom-container`);
+      const trigger = container.locator('[data-slot="multi-select-trigger"]');
+      const [containerBox, triggerBox] = await Promise.all([
+        container.boundingBox(),
+        trigger.boundingBox(),
+      ]);
+      expect(containerBox).not.toBeNull();
+      expect(triggerBox).not.toBeNull();
+      expect(triggerBox!.width).toBeLessThanOrEqual(containerBox!.width);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+        )
+      ).toBe(true);
+    });
+
     test('returns focus to its summary trigger when the popup closes', async ({ page }) => {
       await page.goto('/e2e/multi-select');
       const fixture = page.getByTestId(`${base.id}-fixture`);

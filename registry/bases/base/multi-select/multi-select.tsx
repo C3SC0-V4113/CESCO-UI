@@ -1,5 +1,7 @@
 'use client';
 
+import { cn } from 'cn';
+
 import { Badge } from '@/registry/bases/base/ui/badge';
 import { Button } from '@/registry/bases/base/ui/button';
 import {
@@ -174,6 +176,7 @@ export function MultiSelectTrigger(props: React.ComponentProps<'button'>) {
       }
       render={<Button variant="outline" />}
       {...props}
+      className={cn('max-w-full min-w-0', props.className)}
       data-slot="multi-select-trigger"
     />
   );
@@ -181,16 +184,18 @@ export function MultiSelectTrigger(props: React.ComponentProps<'button'>) {
 export function MultiSelectValue({ children }: { children?: (option: Option) => React.ReactNode }) {
   const { value, labels, selectedOptions } = useMultiSelect();
   return (
-    <span data-slot="multi-select-value">
+    <span data-slot="multi-select-value" className="min-w-0 overflow-hidden">
       {value.length ? (
         children ? (
           <>
             <span className="sr-only">
               {selectedOptions.map((option) => option.label).join(', ')}
             </span>
-            <span aria-hidden="true">
+            <span aria-hidden="true" className="flex min-w-0 flex-nowrap overflow-hidden">
               {selectedOptions.map((option) => (
-                <span key={`${typeof option.value}:${option.value}`}>{children(option)}</span>
+                <span key={`${typeof option.value}:${option.value}`} className="min-w-0 truncate">
+                  {children(option)}
+                </span>
               ))}
             </span>
           </>
