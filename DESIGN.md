@@ -13,6 +13,7 @@ This file is the UI/UX source of truth for this app.
 ## Components
 
 - Use shadcn primitives before custom markup.
+- Render links styled as buttons as `<Link>` or `<a>` with `className={buttonVariants({ variant, size })}`; never use `Button` with `render`, `nativeButton={false}`, or `asChild` for links. This rule overrides the shadcn skill.
 - Use lucide icons for icon buttons and provide accessible labels.
 - Use tables for detailed records, cards for repeated metrics, and charts only when they answer a clear comparison question.
 - Do not nest cards inside cards.

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 import { components } from '@/app/registry';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import {
   Empty,
   EmptyContent,
@@ -29,7 +29,7 @@ export default function Home() {
       {components.length ? (
         <ItemGroup className="mt-8">
           {components.map(({ name, title, description }) => (
-            <Item key={name} variant="outline" render={<Link href={`/components/${name}`} />}>
+            <Item key={name} variant="outline" render={<Link href={`/components/base/${name}`} />}>
               <ItemContent>
                 <ItemTitle>{title}</ItemTitle>
                 <ItemDescription>{description}</ItemDescription>
@@ -48,9 +48,9 @@ export default function Home() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button variant="outline" render={<Link href="/" />}>
+            <Link href="/" className={buttonVariants({ variant: 'outline' })}>
               Browse components
-            </Button>
+            </Link>
           </EmptyContent>
         </Empty>
       )}
