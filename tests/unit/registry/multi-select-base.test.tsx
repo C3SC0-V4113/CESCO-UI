@@ -780,6 +780,34 @@ describe.each([
     ]);
   });
 
+  it('does not restore a controlled value after unmounting before the reset microtask', async () => {
+    const onValueChange = vi.fn();
+    const view = render(
+      <form data-testid="form">
+        <api.MultiSelectRoot
+          options={flatOptions}
+          value={['carrot']}
+          defaultValue={['apple']}
+          onValueChange={onValueChange}
+          name="food"
+        >
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+        </api.MultiSelectRoot>
+      </form>
+    );
+
+    (screen.getByTestId('form') as HTMLFormElement).reset();
+    view.unmount();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
   it('removes the last selected value with Backspace when its chip is hidden', () => {
     render(
       <form data-testid="form">

@@ -137,21 +137,25 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   React.useEffect(() => {
     const form = rootRef.current?.closest('form');
     if (!form) return;
+    const disposed = { current: false };
 
     const captureListener = () => {
       formResetting.current = true;
       queueMicrotask(() => {
+        if (disposed.current) return;
         formResetting.current = false;
       });
     };
     const listener = (event: Event) => {
       queueMicrotask(() => {
-        if (!event.defaultPrevented) handleReset();
+        if (disposed.current || event.defaultPrevented) return;
+        handleReset();
       });
     };
     form.addEventListener('reset', captureListener, true);
     form.addEventListener('reset', listener);
     return () => {
+      disposed.current = true;
       form.removeEventListener('reset', captureListener, true);
       form.removeEventListener('reset', listener);
     };
