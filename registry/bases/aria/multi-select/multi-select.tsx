@@ -14,6 +14,7 @@ import {
   Collection,
   Header,
   ListBoxSection,
+  SearchField,
   TagGroup,
   TagList,
   useFilter,
@@ -34,11 +35,11 @@ import {
   ComboboxList,
   ComboboxValue,
 } from '@/registry/bases/aria/ui/combobox';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/registry/bases/aria/ui/input-group';
 import {
   Select,
   SelectEmpty,
   SelectGroup,
-  SelectInput,
   SelectItem,
   SelectLabel,
   SelectList,
@@ -316,13 +317,34 @@ export function MultiSelectContent({ children, ...props }: React.ComponentProps<
 }
 export function MultiSelectSearch(props: React.ComponentProps<'input'>) {
   const { labels } = useMultiSelect();
+  const { 'aria-label': ariaLabel, placeholder, ...inputProps } = props;
   return (
     <div data-slot="multi-select-search">
-      <SelectInput
-        aria-label={props['aria-label'] ?? labels.searchPlaceholder}
-        placeholder={props.placeholder ?? labels.searchPlaceholder}
-        inputProps={props}
-      />
+      <SearchField
+        aria-label={ariaLabel ?? labels.searchPlaceholder}
+        autoFocus
+        data-slot="multi-select-search-field"
+        className="p-1 pb-0"
+      >
+        <InputGroup>
+          <InputGroupInput
+            {...inputProps}
+            data-slot="multi-select-search-input"
+            placeholder={placeholder ?? labels.searchPlaceholder}
+            className="[&::-webkit-search-cancel-button]:hidden"
+          />
+          <InputGroupAddon>
+            <IconPlaceholder
+              lucide="SearchIcon"
+              tabler="IconSearch"
+              hugeicons="SearchIcon"
+              phosphor="MagnifyingGlassIcon"
+              remixicon="RiSearchLine"
+              className="size-4 shrink-0 opacity-50"
+            />
+          </InputGroupAddon>
+        </InputGroup>
+      </SearchField>
     </div>
   );
 }
