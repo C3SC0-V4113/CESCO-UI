@@ -385,6 +385,60 @@ describe.each([
     ]);
   });
 
+  it('removes the last selected value with Backspace when its chip is hidden', () => {
+    render(
+      <form data-testid="form">
+        <api.MultiSelectRoot options={flatOptions} defaultValue={['apple', 'carrot']} name="food">
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList max={1} />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    focus(baseName, input);
+    fireEvent.keyDown(input, { key: 'Backspace' });
+
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
+      'apple',
+    ]);
+  });
+
+  it('keeps a selected chip removable when async results omit its option', () => {
+    const renderSelect = (availableOptions: typeof flatOptions, showOptions = true) => (
+      <form data-testid="form">
+        <api.MultiSelectRoot options={availableOptions} name="food">
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+          {showOptions && (
+            <api.MultiSelectContent>
+              <api.MultiSelectList>
+                {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+              </api.MultiSelectList>
+            </api.MultiSelectContent>
+          )}
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const view = render(renderSelect(flatOptions));
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    focus(baseName, input);
+    search(baseName, input, 'Apple');
+    fireEvent.click(screen.getByRole('option', { name: 'Apple' }));
+    search(baseName, input, 'Carrot');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    act(() => (input as HTMLInputElement).blur());
+
+    view.rerender(renderSelect([{ value: 'carrot', label: 'Carrot' }], false));
+
+    expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([]);
+  });
+
   it('server-renders the initial selection and stable English labels', () => {
     expect(
       renderToString(

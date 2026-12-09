@@ -61,13 +61,9 @@ export default function AsyncSearchExample() {
       setLoading(false);
     }, 400);
   }
-  const available = options.filter(
-    (option) =>
-      selected.includes(option.value) || results.some((result) => result.value === option.value)
-  );
   return (
     <MultiSelectRoot
-      options={available}
+      options={results}
       value={selected}
       onValueChange={setSelected}
       inputValue={query}

@@ -54,6 +54,7 @@ export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
 interface MultiSelectContextValue {
   options: readonly MultiSelectOption<MultiSelectValue>[];
   value: readonly MultiSelectValue[];
+  selectedOptions: readonly MultiSelectOption<MultiSelectValue>[];
   labels: MultiSelectLabels;
   disabled: boolean;
   invalid: boolean;
@@ -90,8 +91,51 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   const rootRef = React.useRef<HTMLDivElement>(null);
   const [uncontrolled, setUncontrolled] = React.useState<readonly T[]>(defaultValue);
   const selected = value ?? uncontrolled;
+  const [selectedOptionCache, setSelectedOptionCache] = React.useState<
+    ReadonlyMap<T, MultiSelectOption<T>>
+  >(() => {
+    const initialSelection = new Set(value ?? defaultValue);
+    return new Map(
+      options
+        .filter((option) => initialSelection.has(option.value))
+        .map((option) => [option.value, option])
+    );
+  });
+  const rememberSelectedOptions = React.useCallback(
+    (values: readonly MultiSelectValue[]) => {
+      const rememberedValues = new Set<T>([...defaultValue, ...(values as readonly T[])]);
+      setSelectedOptionCache((previous) => {
+        const next = new Map(previous);
+        for (const key of next.keys()) {
+          if (!rememberedValues.has(key)) next.delete(key);
+        }
+        for (const option of options) {
+          if (rememberedValues.has(option.value)) next.set(option.value, option);
+        }
+        if (
+          next.size === previous.size &&
+          [...next].every(([key, option]) => previous.get(key) === option)
+        ) {
+          return previous;
+        }
+        return next;
+      });
+    },
+    [defaultValue, options]
+  );
+  const handleInputValueChange = React.useCallback(
+    (next: string) => {
+      rememberSelectedOptions(selected);
+      onInputValueChange?.(next);
+    },
+    [onInputValueChange, rememberSelectedOptions, selected]
+  );
+  const selectedOptions = selected
+    .map((item) => options.find((option) => option.value === item) ?? selectedOptionCache.get(item))
+    .filter((option): option is MultiSelectOption<T> => option !== undefined);
   const handleReset = React.useEffectEvent(() => {
     const resetValue = [...defaultValue];
+    rememberSelectedOptions(resetValue);
     if (value === undefined) setUncontrolled(resetValue);
     else onValueChange?.(resetValue);
   });
@@ -109,33 +153,36 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       const typed = next as T[];
       if (maxSelected != null && typed.length > maxSelected && typed.length > selected.length)
         return;
+      rememberSelectedOptions(typed);
       if (value === undefined) setUncontrolled(typed);
       onValueChange?.(typed);
     },
-    [disabled, maxSelected, onValueChange, selected.length, value]
+    [disabled, maxSelected, onValueChange, rememberSelectedOptions, selected.length, value]
   );
   const context = React.useMemo(
     () => ({
       options,
       value: selected,
+      selectedOptions,
       labels: { ...defaultMultiSelectLabels, ...labels },
       disabled,
       invalid,
       maxSelected,
       inputValue,
-      onInputValueChange,
+      onInputValueChange: handleInputValueChange,
       loading,
       setValue,
     }),
     [
       options,
       selected,
+      selectedOptions,
       labels,
       disabled,
       invalid,
       maxSelected,
       inputValue,
-      onInputValueChange,
+      handleInputValueChange,
       loading,
       setValue,
     ]

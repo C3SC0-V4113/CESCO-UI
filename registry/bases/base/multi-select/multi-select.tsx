@@ -37,9 +37,7 @@ type Option = MultiSelectOption<Value>;
 
 function Provider({ children }: { children: React.ReactNode }) {
   const state = useMultiSelect();
-  const selected = state.value
-    .map((value) => state.options.find((item) => item.value === value))
-    .filter((item): item is Option => item !== undefined);
+  const selected = state.selectedOptions;
   const grouped = state.options.some((item) => item.group !== undefined);
   const groups = Array.from(new Set(state.options.map((item) => item.group ?? ''))).map(
     (group) => ({
@@ -109,10 +107,7 @@ function Remove({ option }: { option: Option }) {
 }
 
 export function MultiSelectChipList({ max }: { max?: number }) {
-  const { options, value, labels } = useMultiSelect();
-  const selected = value
-    .map((item) => options.find((option) => option.value === item))
-    .filter((item): item is Option => !!item);
+  const { selectedOptions: selected, labels } = useMultiSelect();
   const visible = max === undefined ? selected : selected.slice(0, Math.max(0, max));
   return (
     <div data-slot="multi-select-chip-list" className="contents">
@@ -130,12 +125,23 @@ export function MultiSelectChipList({ max }: { max?: number }) {
 }
 
 export function MultiSelectInput(props: React.ComponentProps<'input'>) {
-  const { labels, invalid } = useMultiSelect();
+  const { labels, invalid, value, setValue } = useMultiSelect();
   return (
     <ComboboxChipsInput
       placeholder={labels.searchPlaceholder}
       aria-invalid={invalid || undefined}
       {...props}
+      onKeyDownCapture={(event) => {
+        props.onKeyDownCapture?.(event);
+        if (event.defaultPrevented) return;
+        if (event.key === 'Backspace' && event.currentTarget.value === '' && value.length > 0) {
+          props.onKeyDown?.(event);
+          if (event.defaultPrevented) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setValue(value.slice(0, -1));
+        }
+      }}
       data-slot="multi-select-input"
     />
   );
@@ -244,20 +250,15 @@ export function MultiSelectClear() {
   );
 }
 export function MultiSelectSelectedList() {
-  const { options, value } = useMultiSelect();
+  const { selectedOptions } = useMultiSelect();
   return (
     <div data-slot="multi-select-selected-list" className="flex flex-wrap gap-1">
-      {value.map((item) => {
-        const option = options.find((candidate) => candidate.value === item);
-        return (
-          option && (
-            <Badge key={`${typeof item}:${item}`} variant="secondary">
-              <span className="truncate">{option.label}</span>
-              <Remove option={option} />
-            </Badge>
-          )
-        );
-      })}
+      {selectedOptions.map((option) => (
+        <Badge key={`${typeof option.value}:${option.value}`} variant="secondary">
+          <span className="truncate">{option.label}</span>
+          <Remove option={option} />
+        </Badge>
+      ))}
     </div>
   );
 }

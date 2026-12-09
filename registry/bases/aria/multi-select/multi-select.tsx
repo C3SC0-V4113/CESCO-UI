@@ -86,7 +86,10 @@ function Provider({
     [query, onSearchChange]
   );
   const optionValuesByKey = new Map(
-    state.options.map((option) => [optionKey(option.value), option.value])
+    [...state.options, ...state.selectedOptions].map((option) => [
+      optionKey(option.value),
+      option.value,
+    ])
   );
   const setValue = (next: readonly (string | number)[]) =>
     state.setValue(
@@ -182,10 +185,7 @@ function Remove({ option, slot }: { option: Option; slot?: string | null }) {
   );
 }
 export function MultiSelectChipList({ max }: { max?: number }) {
-  const { value, labels, options } = useMultiSelect();
-  const selected = value
-    .map((item) => options.find((option) => option.value === item))
-    .filter((option): option is Option => option !== undefined);
+  const { value, labels, selectedOptions: selected } = useMultiSelect();
   const visible = max === undefined ? value.length : Math.min(value.length, Math.max(0, max));
   return (
     <div data-slot="multi-select-chip-list" className="contents">
@@ -208,12 +208,23 @@ export function MultiSelectChipList({ max }: { max?: number }) {
   );
 }
 export function MultiSelectInput(props: React.ComponentProps<'input'>) {
-  const { labels, invalid } = useMultiSelect();
+  const { labels, invalid, value, setValue } = useMultiSelect();
   return (
     <ComboboxChipsInput
       placeholder={labels.searchPlaceholder}
       aria-invalid={invalid || undefined}
       {...props}
+      onKeyDownCapture={(event) => {
+        props.onKeyDownCapture?.(event);
+        if (event.defaultPrevented) return;
+        if (event.key === 'Backspace' && event.currentTarget.value === '' && value.length > 0) {
+          props.onKeyDown?.(event);
+          if (event.defaultPrevented) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setValue(value.slice(0, -1));
+        }
+      }}
       data-slot="multi-select-input"
     />
   );
@@ -388,20 +399,15 @@ export function MultiSelectClear() {
   );
 }
 export function MultiSelectSelectedList() {
-  const { options, value } = useMultiSelect();
+  const { selectedOptions } = useMultiSelect();
   return (
     <div data-slot="multi-select-selected-list" className="flex flex-wrap gap-1">
-      {value.map((item) => {
-        const option = options.find((candidate) => candidate.value === item);
-        return (
-          option && (
-            <Badge key={`${typeof item}:${item}`} variant="secondary">
-              <span className="truncate">{option.label}</span>
-              <Remove option={option} />
-            </Badge>
-          )
-        );
-      })}
+      {selectedOptions.map((option) => (
+        <Badge key={`${typeof option.value}:${option.value}`} variant="secondary">
+          <span className="truncate">{option.label}</span>
+          <Remove option={option} />
+        </Badge>
+      ))}
     </div>
   );
 }
