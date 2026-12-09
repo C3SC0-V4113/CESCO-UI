@@ -647,7 +647,7 @@ describe.each([
     expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
   });
 
-  it('does not restore defaultValue when the form reset is prevented', () => {
+  it('does not restore defaultValue when the form reset is prevented', async () => {
     const onValueChange = vi.fn();
     render(
       <form data-testid="form" onReset={(event) => event.preventDefault()}>
@@ -671,6 +671,10 @@ describe.each([
     onValueChange.mockClear();
 
     form.reset();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
     expect(onValueChange).not.toHaveBeenCalled();
     expect(new FormData(form).getAll('food')).toEqual(['carrot']);
   });
