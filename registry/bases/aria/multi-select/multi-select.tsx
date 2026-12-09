@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from 'cn';
 import {
   createContext,
   useCallback,
@@ -10,6 +11,7 @@ import {
   useId,
   useState,
 } from 'react';
+import { useButton, type AriaButtonProps } from 'react-aria/useButton';
 import {
   Autocomplete,
   ButtonContext,
@@ -46,7 +48,6 @@ import {
   SelectLabel,
   SelectList,
   SelectPopover,
-  SelectTrigger,
 } from '@/registry/bases/aria/ui/select';
 import {
   MultiSelectRoot as SharedRoot,
@@ -273,31 +274,51 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
 }
 export function MultiSelectTrigger({
   children,
+  className,
   ref: forwardedRef,
   ...props
 }: React.ComponentProps<'button'>) {
   const { invalid } = useMultiSelect();
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const contextProps = useContext(ButtonContext);
+  const fallbackRef = useRef<HTMLButtonElement>(null);
+  const contextRef = contextProps && 'ref' in contextProps ? contextProps.ref : undefined;
+  const triggerRef =
+    contextRef && typeof contextRef !== 'function'
+      ? (contextRef as React.RefObject<HTMLButtonElement>)
+      : fallbackRef;
   useImperativeHandle(forwardedRef, () => triggerRef.current!);
-  const setTriggerRef = useCallback(
-    (element: HTMLButtonElement | null) => {
-      triggerRef.current = element;
-      if (element) {
-        if (invalid) element.setAttribute('aria-invalid', 'true');
-        else element.removeAttribute('aria-invalid');
-      }
-    },
-    [invalid]
+  const selectProps = contextProps && !('slots' in contextProps) ? contextProps : {};
+  const { buttonProps, isPressed } = useButton(
+    { ...selectProps, ...props } as AriaButtonProps<'button'>,
+    triggerRef
   );
+  const invalidProps = invalid ? { 'aria-invalid': 'true' as const } : {};
   return (
-    <SelectTrigger
-      {...(props as React.ComponentProps<typeof SelectTrigger>)}
-      aria-invalid={invalid || undefined}
-      ref={setTriggerRef}
+    <button
+      {...props}
+      {...buttonProps}
+      {...invalidProps}
+      className={cn(
+        "flex w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        className
+      )}
       data-slot="multi-select-trigger"
+      data-size="default"
+      data-invalid={invalid || undefined}
+      data-pressed={isPressed || undefined}
+      ref={triggerRef}
+      type="button"
     >
       {children}
-    </SelectTrigger>
+      <IconPlaceholder
+        lucide="ChevronDownIcon"
+        tabler="IconSelector"
+        hugeicons="UnfoldMoreIcon"
+        phosphor="CaretDownIcon"
+        remixicon="RiArrowDownSLine"
+        className="pointer-events-none size-4 text-muted-foreground"
+      />
+    </button>
   );
 }
 export function MultiSelectValue() {

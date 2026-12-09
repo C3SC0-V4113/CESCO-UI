@@ -748,7 +748,7 @@ describe.each([
     expect(popup).toHaveProperty('dataset.review', 'forwarded');
   });
 
-  it('renders the initial selection in server markup', () => {
+  it('renders the initial selection and invalid trigger in server markup', () => {
     expect(
       renderToString(
         <api.MultiSelect options={options} defaultValue={['apple']} name="food" aria-label="Food" />
@@ -759,5 +759,14 @@ describe.each([
         <api.MultiSelect options={options} defaultValue={['apple']} name="food" aria-label="Food" />
       )
     ).not.toContain('undefined');
+
+    const view = renderToString(
+      <api.MultiSelectRoot options={flatOptions} presentation="trigger" invalid>
+        <api.MultiSelectTrigger aria-label="Food">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+      </api.MultiSelectRoot>
+    );
+    expect(view).toMatch(/<button[^>]*aria-invalid="true"/);
   });
 });

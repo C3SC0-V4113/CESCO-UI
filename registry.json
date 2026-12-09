@@ -12,7 +12,7 @@
       "dependenciesByBase": {
         "base": ["@base-ui/react"],
         "radix": ["@base-ui/react"],
-        "aria": ["react-aria-components"]
+        "aria": ["react-aria-components", "react-aria"]
       },
       "registryDependenciesByBase": {
         "base": ["badge", "button", "combobox"],
