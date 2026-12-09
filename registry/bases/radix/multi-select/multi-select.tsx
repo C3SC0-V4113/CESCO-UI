@@ -283,7 +283,7 @@ function MultiSelectDefaultControl({ label }: { label: string }) {
 }
 
 export function MultiSelect<T extends Value = string>(
-  props: Omit<MultiSelectRootProps<T>, 'children'> & { 'aria-label'?: string }
+  props: Omit<MultiSelectRootProps<T>, 'children' | 'presentation'> & { 'aria-label'?: string }
 ) {
   const { 'aria-label': ariaLabel, ...root } = props;
   return (

@@ -35,6 +35,7 @@ const defaultMultiSelectLabels: MultiSelectLabels = {
 
 export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
   options: readonly MultiSelectOption<T>[];
+  presentation?: 'chips' | 'trigger';
   value?: readonly T[];
   defaultValue?: readonly T[];
   onValueChange?: (value: T[]) => void;

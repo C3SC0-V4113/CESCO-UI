@@ -153,7 +153,12 @@ function SelectList<T extends object>({ className, ...props }: ListBoxProps<T>) 
   );
 }
 
-function SelectInput({ className, ...props }: SearchFieldProps) {
+function SelectInput({
+  className,
+  placeholder,
+  inputProps,
+  ...props
+}: SearchFieldProps & { placeholder?: string; inputProps?: React.ComponentProps<'input'> }) {
   return (
     <SearchField
       {...props}
@@ -163,7 +168,9 @@ function SelectInput({ className, ...props }: SearchFieldProps) {
     >
       <InputGroup>
         <InputGroupInput
+          {...inputProps}
           data-slot="select-input"
+          placeholder={placeholder}
           className="[&::-webkit-search-cancel-button]:hidden"
         />
         <InputGroupAddon>
