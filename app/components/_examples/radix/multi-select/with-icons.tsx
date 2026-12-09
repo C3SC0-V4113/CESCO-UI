@@ -17,19 +17,50 @@ import type { MultiSelectOption } from '@/registry/bases/radix/multi-select/mult
 const options = [
   { value: 'design', label: 'Design' },
   { value: 'engineering', label: 'Engineering' },
+  { value: 'marketing', label: 'Marketing' },
+  { value: 'support', label: 'Support' },
 ];
+
+const icons: Record<
+  string,
+  { lucide: string; tabler: string; hugeicons: string; phosphor: string; remixicon: string }
+> = {
+  design: {
+    lucide: 'PaletteIcon',
+    tabler: 'IconPalette',
+    hugeicons: 'PaletteIcon',
+    phosphor: 'PaletteIcon',
+    remixicon: 'RiPaletteLine',
+  },
+  engineering: {
+    lucide: 'CodeIcon',
+    tabler: 'IconCode',
+    hugeicons: 'SourceCodeIcon',
+    phosphor: 'CodeIcon',
+    remixicon: 'RiCodeLine',
+  },
+  marketing: {
+    lucide: 'MegaphoneIcon',
+    tabler: 'IconSpeakerphone',
+    hugeicons: 'Megaphone01Icon',
+    phosphor: 'MegaphoneIcon',
+    remixicon: 'RiMegaphoneLine',
+  },
+  support: {
+    lucide: 'HeadsetIcon',
+    tabler: 'IconHeadset',
+    hugeicons: 'CustomerSupportIcon',
+    phosphor: 'HeadsetIcon',
+    remixicon: 'RiCustomerService2Line',
+  },
+};
 
 function OptionContent({ option }: { option: MultiSelectOption<string | number> }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1">
-      <IconPlaceholder
-        lucide="StarIcon"
-        tabler="IconStar"
-        hugeicons="StarIcon"
-        phosphor="StarIcon"
-        remixicon="RiStarLine"
-        className="size-4 shrink-0"
-      />
+      {icons[option.value] && (
+        <IconPlaceholder {...icons[option.value]} className="size-4 shrink-0" />
+      )}
       <span className="truncate">{option.label}</span>
     </span>
   );
