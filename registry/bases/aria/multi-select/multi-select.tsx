@@ -205,8 +205,13 @@ export function MultiSelectChipList({ max }: { max?: number }) {
         maxItems={visible}
       >
         {(option) => (
-          <ComboboxChip id={optionKey(option.value)} textValue={option.label} showRemove={false}>
-            <span className="truncate">{option.label}</span>
+          <ComboboxChip
+            id={optionKey(option.value)}
+            textValue={option.label}
+            className="max-w-full min-w-0"
+            showRemove={false}
+          >
+            <span className="max-w-full min-w-0 truncate">{option.label}</span>
             <Remove slot={null} option={option} />
           </ComboboxChip>
         )}

@@ -108,7 +108,15 @@ for (const base of bases) {
       );
 
       const chips = fixture.locator('[data-slot="combobox-chip"]');
+      const control = fixture.locator('[data-slot="multi-select-chips"]');
       await expect(chips).toHaveCount(3);
+      const controlBounds = await control.boundingBox();
+      expect(controlBounds).not.toBeNull();
+      const chipBounds = await Promise.all((await chips.all()).map((chip) => chip.boundingBox()));
+      for (const bounds of chipBounds) {
+        expect(bounds).not.toBeNull();
+        expect(bounds!.width).toBeLessThanOrEqual(controlBounds!.width);
+      }
       const positions = await chips.evaluateAll((items) =>
         items.map((item) => {
           const bounds = item.getBoundingClientRect();

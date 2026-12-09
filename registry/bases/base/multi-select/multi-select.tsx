@@ -114,8 +114,12 @@ export function MultiSelectChipList({ max }: { max?: number }) {
   return (
     <div data-slot="multi-select-chip-list" className="contents">
       {visible.map((option) => (
-        <ComboboxChip key={`${typeof option.value}:${option.value}`} showRemove={false}>
-          <span className="truncate">{option.label}</span>
+        <ComboboxChip
+          key={`${typeof option.value}:${option.value}`}
+          className="max-w-full min-w-0"
+          showRemove={false}
+        >
+          <span className="max-w-full min-w-0 truncate">{option.label}</span>
           <Remove option={option} />
         </ComboboxChip>
       ))}

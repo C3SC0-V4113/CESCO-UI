@@ -7,7 +7,11 @@ import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
 
 const options = [
-  { value: 'design', label: 'Design Systems and Product Strategy' },
+  {
+    value: 'design',
+    label:
+      'Design Systems and Product Strategy for Global Teams Building Accessible, Resilient, High-Quality Experiences Across Multiple Products and Platforms',
+  },
   { value: 'engineering', label: 'Engineering Productivity and Developer Tools' },
   { value: 'support', label: 'Customer Support and Success Operations' },
 ];
