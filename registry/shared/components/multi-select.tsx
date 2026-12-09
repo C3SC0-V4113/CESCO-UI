@@ -7,7 +7,7 @@ export type MultiSelectValue = string | number;
 export interface MultiSelectOption<T extends MultiSelectValue = string> {
   value: T;
   label: string;
-  disabled?: boolean;
+  disabled?: BooleanProp;
   group?: string;
 }
 
@@ -38,6 +38,8 @@ const hasSameSelection = (
   next: readonly MultiSelectValue[]
 ) => current.length === next.length && current.every((item, index) => item === next[index]);
 
+type BooleanProp = boolean;
+
 export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
   options: readonly MultiSelectOption<T>[];
   presentation?: 'chips' | 'trigger';
@@ -46,12 +48,12 @@ export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
   onValueChange?: (value: T[]) => void;
   labels?: Partial<MultiSelectLabels>;
   name?: string;
-  disabled?: React.InputHTMLAttributes<HTMLInputElement>['disabled'];
-  invalid?: React.InputHTMLAttributes<HTMLInputElement>['disabled'];
+  disabled?: BooleanProp;
+  invalid?: BooleanProp;
   maxSelected?: number;
   inputValue?: string;
   onInputValueChange?: (value: string) => void;
-  loading?: React.InputHTMLAttributes<HTMLInputElement>['disabled'];
+  loading?: BooleanProp;
   children: React.ReactNode;
 }
 

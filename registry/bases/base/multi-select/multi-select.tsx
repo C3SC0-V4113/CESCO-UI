@@ -108,7 +108,13 @@ function Remove({ option }: { option: Option }) {
   );
 }
 
-export function MultiSelectChipList({ max }: { max?: number }) {
+export function MultiSelectChipList({
+  max,
+  children,
+}: {
+  max?: number;
+  children?: (option: Option) => React.ReactNode;
+}) {
   const { selectedOptions: selected, labels } = useMultiSelect();
   const visible = max === undefined ? selected : selected.slice(0, Math.max(0, max));
   return (
@@ -119,7 +125,9 @@ export function MultiSelectChipList({ max }: { max?: number }) {
           className="max-w-full min-w-0"
           showRemove={false}
         >
-          <span className="max-w-full min-w-0 truncate">{option.label}</span>
+          <span className="max-w-full min-w-0 truncate">
+            {children ? children(option) : option.label}
+          </span>
           <Remove option={option} />
         </ComboboxChip>
       ))}
@@ -164,11 +172,17 @@ export function MultiSelectTrigger(props: React.ComponentProps<'button'>) {
     />
   );
 }
-export function MultiSelectValue() {
-  const { value, labels } = useMultiSelect();
+export function MultiSelectValue({ children }: { children?: (option: Option) => React.ReactNode }) {
+  const { value, labels, selectedOptions } = useMultiSelect();
   return (
     <span data-slot="multi-select-value">
-      {value.length ? labels.selectedCount(value.length) : labels.placeholder}
+      {value.length
+        ? children
+          ? selectedOptions.map((option) => (
+              <span key={`${typeof option.value}:${option.value}`}>{children(option)}</span>
+            ))
+          : labels.selectedCount(value.length)
+        : labels.placeholder}
     </span>
   );
 }
@@ -255,13 +269,17 @@ export function MultiSelectClear() {
     </Button>
   );
 }
-export function MultiSelectSelectedList() {
+export function MultiSelectSelectedList({
+  children,
+}: {
+  children?: (option: Option) => React.ReactNode;
+}) {
   const { selectedOptions } = useMultiSelect();
   return (
     <div data-slot="multi-select-selected-list" className="flex flex-wrap gap-1">
       {selectedOptions.map((option) => (
         <Badge key={`${typeof option.value}:${option.value}`} variant="secondary">
-          <span className="truncate">{option.label}</span>
+          <span className="min-w-0 truncate">{children ? children(option) : option.label}</span>
           <Remove option={option} />
         </Badge>
       ))}
