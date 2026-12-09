@@ -1,5 +1,7 @@
 'use client';
 
+import { PaletteIcon, CodeIcon, MegaphoneIcon, HeadsetIcon } from 'lucide-react';
+
 import {
   MultiSelectRoot,
   MultiSelectChips,
@@ -10,7 +12,6 @@ import {
   MultiSelectList,
   MultiSelectItem,
 } from '@/registry/bases/radix/multi-select/multi-select';
-import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 
 import type { MultiSelectOption } from '@/registry/bases/radix/multi-select/multi-select';
 
@@ -21,46 +22,18 @@ const options = [
   { value: 'support', label: 'Support' },
 ];
 
-const icons: Record<
-  string,
-  { lucide: string; tabler: string; hugeicons: string; phosphor: string; remixicon: string }
-> = {
-  design: {
-    lucide: 'PaletteIcon',
-    tabler: 'IconPalette',
-    hugeicons: 'PaletteIcon',
-    phosphor: 'PaletteIcon',
-    remixicon: 'RiPaletteLine',
-  },
-  engineering: {
-    lucide: 'CodeIcon',
-    tabler: 'IconCode',
-    hugeicons: 'SourceCodeIcon',
-    phosphor: 'CodeIcon',
-    remixicon: 'RiCodeLine',
-  },
-  marketing: {
-    lucide: 'MegaphoneIcon',
-    tabler: 'IconSpeakerphone',
-    hugeicons: 'Megaphone01Icon',
-    phosphor: 'MegaphoneIcon',
-    remixicon: 'RiMegaphoneLine',
-  },
-  support: {
-    lucide: 'HeadsetIcon',
-    tabler: 'IconHeadset',
-    hugeicons: 'CustomerSupportIcon',
-    phosphor: 'HeadsetIcon',
-    remixicon: 'RiCustomerService2Line',
-  },
+const icons: Record<string, typeof PaletteIcon> = {
+  design: PaletteIcon,
+  engineering: CodeIcon,
+  marketing: MegaphoneIcon,
+  support: HeadsetIcon,
 };
 
 function OptionContent({ option }: { option: MultiSelectOption<string | number> }) {
+  const Icon = icons[option.value];
   return (
     <span className="inline-flex min-w-0 items-center gap-1">
-      {icons[option.value] && (
-        <IconPlaceholder {...icons[option.value]} className="size-4 shrink-0" />
-      )}
+      {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
       <span className="truncate">{option.label}</span>
     </span>
   );

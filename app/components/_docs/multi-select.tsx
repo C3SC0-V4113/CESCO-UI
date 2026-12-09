@@ -118,7 +118,7 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
     },
     'with-icons': {
       title: 'With icons',
-      description: 'Compose icons in options and selected chips.',
+      description: 'Compose icons in options and selected chips. You can use any icon library.',
       source: readExampleSource(base, 'multi-select', 'with-icons.tsx'),
       preview: renderPreview(previews['with-icons']),
     },
