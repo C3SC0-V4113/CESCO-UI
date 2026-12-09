@@ -66,6 +66,7 @@ interface MultiSelectContextValue {
   inputValue?: string;
   onInputValueChange?: (value: string) => void;
   loading: boolean;
+  formResetting: React.RefObject<boolean>;
   setValue: (value: MultiSelectValue[]) => void;
   removeValue: (value: MultiSelectValue) => void;
 }
@@ -94,6 +95,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   children,
 }: MultiSelectRootProps<T>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
+  const formResetting = React.useRef(false);
   const [uncontrolled, setUncontrolled] = React.useState<readonly T[]>(defaultValue);
   const selected = value ?? uncontrolled;
   const [selectedOptionCache, setSelectedOptionCache] = React.useState<ReadonlyMap<T, string>>(
@@ -157,9 +159,23 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     const form = rootRef.current?.closest('form');
     if (!form) return;
 
-    const listener = () => handleReset();
+    const captureListener = () => {
+      formResetting.current = true;
+      queueMicrotask(() => {
+        formResetting.current = false;
+      });
+    };
+    const listener = (event: Event) => {
+      queueMicrotask(() => {
+        if (!event.defaultPrevented) handleReset();
+      });
+    };
+    form.addEventListener('reset', captureListener, true);
     form.addEventListener('reset', listener);
-    return () => form.removeEventListener('reset', listener);
+    return () => {
+      form.removeEventListener('reset', captureListener, true);
+      form.removeEventListener('reset', listener);
+    };
   }, []);
   const setValue = React.useCallback(
     (next: MultiSelectValue[]) => {
@@ -225,6 +241,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       inputValue,
       onInputValueChange: handleInputValueChange,
       loading,
+      formResetting,
       setValue,
       removeValue,
     }),
@@ -239,6 +256,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       inputValue,
       handleInputValueChange,
       loading,
+      formResetting,
       setValue,
       removeValue,
     ]

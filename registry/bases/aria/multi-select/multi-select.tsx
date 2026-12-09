@@ -110,7 +110,8 @@ function Provider({
       option.value,
     ])
   );
-  const setValue = (next: readonly (string | number)[]) =>
+  const setValue = (next: readonly (string | number)[]) => {
+    if (state.formResetting.current) return;
     state.setValue([
       ...next.flatMap((key) => {
         const value = optionValuesByKey.get(String(key));
@@ -118,6 +119,7 @@ function Provider({
       }),
       ...state.value.filter((value) => !state.options.some((option) => option.value === value)),
     ]);
+  };
   const selectedKeys = state.value.map(optionKey);
   const disabledKeys = state.options
     .filter(

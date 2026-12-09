@@ -502,7 +502,7 @@ describe.each([
     expect(onValueChange).not.toHaveBeenCalledWith([]);
   });
 
-  it('restores defaultValue when the native form resets', () => {
+  it('restores defaultValue when the native form resets', async () => {
     render(
       <form data-testid="form">
         <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name="food">
@@ -518,12 +518,48 @@ describe.each([
     expect(new FormData(form).getAll('food')).toEqual([]);
 
     fireEvent.reset(form);
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
     expect(new FormData(form).getAll('food')).toEqual(['apple']);
   });
 
-  it('notifies the owner of a controlled form reset with defaultValue', () => {
+  it('does not restore defaultValue when the form reset is prevented', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <form data-testid="form" onReset={(event) => event.preventDefault()}>
+        <api.MultiSelectRoot
+          options={flatOptions}
+          defaultValue={['apple']}
+          name="food"
+          onValueChange={onValueChange}
+        >
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+          <SetSelection next={['carrot']} />
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
+    expect(new FormData(form).getAll('food')).toEqual(['carrot']);
+    onValueChange.mockClear();
+
+    fireEvent.reset(form);
+    expect(onValueChange).not.toHaveBeenCalled();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(new FormData(form).getAll('food')).toEqual(['carrot']);
+  });
+
+  it('notifies the owner of a controlled form reset with defaultValue', async () => {
     const onValueChange = vi.fn();
     render(
       <form data-testid="form">
@@ -543,6 +579,9 @@ describe.each([
     );
 
     fireEvent.reset(screen.getByTestId('form'));
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     expect(onValueChange).toHaveBeenCalledWith(['apple']);
     expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
