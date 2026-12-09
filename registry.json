@@ -17,7 +17,7 @@
       "registryDependenciesByBase": {
         "base": ["badge", "button", "combobox"],
         "radix": ["badge", "button", "combobox"],
-        "aria": ["badge", "button", "input-group"]
+        "aria": ["badge", "button", "combobox", "input-group"]
       },
       "files": [
         {
@@ -35,11 +35,6 @@
         "base": [],
         "radix": [],
         "aria": [
-          {
-            "path": "registry/bases/aria/ui/combobox.tsx",
-            "type": "registry:component",
-            "target": "components/multi-select/combobox.tsx"
-          },
           {
             "path": "registry/bases/aria/ui/select.tsx",
             "type": "registry:component",
