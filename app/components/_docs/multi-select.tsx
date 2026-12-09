@@ -164,8 +164,10 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
         </h2>
         <p className="text-sm text-muted-foreground">
           After the form reset event finishes, the selection is restored to{' '}
-          <code>defaultValue</code>. In controlled mode, update <code>value</code> in response to{' '}
-          <code>onValueChange</code>.
+          <code>defaultValue</code>. Because restoration runs in a microtask, the selection has not
+          been restored yet when <code>form.reset()</code> returns. To reset and submit, wait one
+          microtask with <code>await Promise.resolve()</code> before reading form data, or use
+          controlled state and update <code>value</code> in response to <code>onValueChange</code>.
         </p>
       </section>
       <ExamplesSection examples={examples.slice(1)} />
