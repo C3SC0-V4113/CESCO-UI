@@ -33,6 +33,10 @@ const defaultMultiSelectLabels: MultiSelectLabels = {
   selectedCount: (count) => `${count} selected`,
 };
 const emptyValues: readonly MultiSelectValue[] = [];
+const hasSameSelection = (
+  current: readonly MultiSelectValue[],
+  next: readonly MultiSelectValue[]
+) => current.length === next.length && current.every((item, index) => item === next[index]);
 
 export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
   options: readonly MultiSelectOption<T>[];
@@ -136,6 +140,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     .filter((option): option is MultiSelectOption<T> => option !== undefined);
   const handleReset = React.useEffectEvent(() => {
     const resetValue = [...defaultValue];
+    if (hasSameSelection(selected, resetValue)) return;
     rememberSelectedOptions(resetValue);
     if (value === undefined) setUncontrolled(resetValue);
     else onValueChange?.(resetValue);
@@ -154,11 +159,12 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       const typed = next as T[];
       if (maxSelected != null && typed.length > maxSelected && typed.length > selected.length)
         return;
+      if (hasSameSelection(selected, typed)) return;
       rememberSelectedOptions(typed);
       if (value === undefined) setUncontrolled(typed);
       onValueChange?.(typed);
     },
-    [disabled, maxSelected, onValueChange, rememberSelectedOptions, selected.length, value]
+    [disabled, maxSelected, onValueChange, rememberSelectedOptions, selected, value]
   );
   const removeValue = React.useCallback(
     (removedValue: MultiSelectValue) => {

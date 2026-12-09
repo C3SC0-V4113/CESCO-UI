@@ -53,6 +53,23 @@ describe.each([
     expect(screen.queryByRole('button', { name: 'Remove Apple' })).toBeNull();
   });
 
+  it('does not emit a selection change when blur leaves the value unchanged', () => {
+    const onValueChange = vi.fn();
+    render(
+      <api.MultiSelect
+        options={flatOptions}
+        defaultValue={['apple']}
+        onValueChange={onValueChange}
+        aria-label="Food"
+      />
+    );
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    focus(baseName, input);
+    act(() => (input as HTMLInputElement).blur());
+
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
   it('supports uncontrolled selection', async () => {
     const onValueChange = vi.fn();
     render(
