@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { Field, FieldError } from '@/components/ui/field';
 import * as api from '@/registry/bases/aria/multi-select/multi-select';
 
 const options = [
@@ -91,5 +92,23 @@ describe('aria multi-select', () => {
     );
 
     expect(screen.getByRole('button', { name: /Food/ }).tabIndex).toBe(-1);
+  });
+
+  it('links Field error text from the invalid trigger', () => {
+    render(
+      <Field data-invalid="true">
+        <api.MultiSelectRoot presentation="trigger" options={options} invalid>
+          <api.MultiSelectTrigger aria-label="Food" aria-describedby="food-error">
+            <api.MultiSelectValue />
+          </api.MultiSelectTrigger>
+        </api.MultiSelectRoot>
+        <FieldError id="food-error">Choose at least one option.</FieldError>
+      </Field>
+    );
+
+    const trigger = screen.getByRole('button', { name: /Food/ });
+    expect(trigger.getAttribute('data-invalid')).toBe('true');
+    expect(trigger.getAttribute('aria-describedby')).toContain('food-error');
+    expect(screen.getByText('Choose at least one option.').id).toBe('food-error');
   });
 });

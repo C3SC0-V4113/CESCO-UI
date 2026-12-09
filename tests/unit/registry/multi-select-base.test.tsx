@@ -963,5 +963,7 @@ describe.each([
     );
     const invalidAttribute = baseName === 'aria' ? 'data-invalid' : 'aria-invalid';
     expect(view).toContain(`${invalidAttribute}="true"`);
+    const hasRacInvalidState = /<div[^>]*data-slot="select"[^>]*data-invalid="true"/.test(view);
+    expect(hasRacInvalidState).toBe(baseName === 'aria');
   });
 });

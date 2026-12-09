@@ -171,7 +171,8 @@ export const multiSelectApi: ApiProp[] = [
     name: 'disabled / invalid',
     type: 'boolean',
     defaultValue: 'false',
-    description: 'Disable selection or expose its invalid state.',
+    description:
+      'Disable selection or expose its invalid state. The aria trigger uses data-invalid per the official shadcn Select contract; Base UI and Radix use aria-invalid.',
   },
   {
     name: 'maxSelected',
