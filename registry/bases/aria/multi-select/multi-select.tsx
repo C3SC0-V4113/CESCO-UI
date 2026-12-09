@@ -9,14 +9,21 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Autocomplete, Collection, Header, ListBoxSection, useFilter } from 'react-aria-components';
+import {
+  Autocomplete,
+  Collection,
+  Header,
+  ListBoxSection,
+  TagGroup,
+  TagList,
+  useFilter,
+} from 'react-aria-components';
 
 import { Badge } from '@/registry/bases/aria/ui/badge';
 import { Button } from '@/registry/bases/aria/ui/button';
 import {
   Combobox,
   ComboboxChip,
-  ComboboxChipList,
   ComboboxChips,
   ComboboxChipsInput,
   ComboboxContent,
@@ -25,6 +32,7 @@ import {
   ComboboxItem,
   ComboboxLabel,
   ComboboxList,
+  ComboboxValue,
 } from '@/registry/bases/aria/ui/combobox';
 import {
   Select,
@@ -195,27 +203,34 @@ function Remove({ option, slot }: { option: Option; slot?: string | null }) {
   );
 }
 export function MultiSelectChipList({ max }: { max?: number }) {
-  const { value, labels, selectedOptions: selected } = useMultiSelect();
+  const { value, labels, selectedOptions: selected, setValue } = useMultiSelect();
   const visible = max === undefined ? value.length : Math.min(value.length, Math.max(0, max));
   return (
     <div data-slot="multi-select-chip-list" className="contents">
-      <ComboboxChipList<Option>
-        label={labels.placeholder}
-        selectedItems={selected}
-        maxItems={visible}
-      >
-        {(option) => (
-          <ComboboxChip
-            id={optionKey(option.value)}
-            textValue={option.label}
-            className="max-w-full min-w-0"
-            showRemove={false}
+      <ComboboxValue<Option> className="contents">
+        {() => (
+          <TagGroup
+            aria-label={labels.placeholder}
+            className="contents"
+            data-slot="combobox-chip-list"
+            onRemove={(keys) => setValue(value.filter((item) => !keys.has(optionKey(item))))}
           >
-            <span className="max-w-full min-w-0 truncate">{option.label}</span>
-            <Remove slot={null} option={option} />
-          </ComboboxChip>
+            <TagList className="contents" items={selected.slice(0, visible)}>
+              {(option) => (
+                <ComboboxChip
+                  id={optionKey(option.value)}
+                  textValue={option.label}
+                  className="max-w-full min-w-0"
+                  showRemove={false}
+                >
+                  <span className="max-w-full min-w-0 truncate">{option.label}</span>
+                  <Remove slot={null} option={option} />
+                </ComboboxChip>
+              )}
+            </TagList>
+          </TagGroup>
         )}
-      </ComboboxChipList>
+      </ComboboxValue>
       {value.length > visible && (
         <Badge variant="secondary">{labels.overflow(value.length - visible)}</Badge>
       )}
