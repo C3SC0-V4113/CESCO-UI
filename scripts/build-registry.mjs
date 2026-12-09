@@ -60,12 +60,14 @@ function rewriteBaseUiImports(directory, base) {
 
     for (const file of files) {
       if (!file.content) continue;
-      const content = file.content
-        .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/')
-        .replace(/(\bfrom\s+)(['"])([^'"]+)\2/g, (match, from, quote, specifier) => {
-          const rewritten = installedImport(specifier, file);
+      const content = file.content.replace(
+        /(\bfrom\s+)(['"])([^'"]+)\2/g,
+        (match, from, quote, specifier) => {
+          const resolved = installedImport(specifier, file);
+          const rewritten = resolved.replace(`@/registry/bases/${base}/ui/`, '@/components/ui/');
           return rewritten === specifier ? match : `${from}${quote}${rewritten}${quote}`;
-        });
+        }
+      );
       changed ||= content !== file.content;
       file.content = content;
     }
@@ -82,20 +84,18 @@ try {
     const registryFile = path.join(tmp, `registry-${base}.json`);
     const registry = JSON.parse(source.replaceAll('{base}', base));
     for (const item of registry.items) {
-      if (!Object.hasOwn(item, 'registryDependenciesByBase')) continue;
-      const dependenciesByBase = item.registryDependenciesByBase;
-      if (
-        !dependenciesByBase ||
-        typeof dependenciesByBase !== 'object' ||
-        !Object.hasOwn(dependenciesByBase, base) ||
-        !Array.isArray(dependenciesByBase[base])
-      ) {
-        throw new Error(
-          `Registry item "${item.name}" is missing registryDependenciesByBase for base "${base}".`
-        );
+      for (const field of ['registryDependencies', 'dependencies', 'files']) {
+        const mappingKey = `${field}ByBase`;
+        if (!Object.hasOwn(item, mappingKey)) continue;
+        const mapping = item[mappingKey];
+        if (!mapping || typeof mapping !== 'object' || !Array.isArray(mapping[base])) {
+          throw new Error(
+            `Registry item "${item.name}" is missing ${mappingKey} for base "${base}".`
+          );
+        }
+        item[field] = [...(item[field] ?? []), ...mapping[base]];
+        delete item[mappingKey];
       }
-      item.registryDependencies = dependenciesByBase[base];
-      delete item.registryDependenciesByBase;
     }
     writeFileSync(registryFile, `${JSON.stringify(registry, null, 2)}\n`);
 
