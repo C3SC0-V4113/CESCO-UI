@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
+import { useMultiSelect } from '@/registry/shared/components/multi-select';
 
 const options = [
   { value: 'apple', label: 'Apple', group: 'Fruit' },
@@ -29,11 +30,47 @@ function focus(input: HTMLElement) {
   act(() => (input as HTMLInputElement).focus());
 }
 
+function SetSelection({ next }: { next: readonly string[] }) {
+  const { setValue } = useMultiSelect();
+  return (
+    <button type="button" onClick={() => setValue([...next])}>
+      Set selection
+    </button>
+  );
+}
+
 describe.each([
   ['base', Base],
   ['radix', Radix],
   ['aria', Aria],
 ] as const)('MultiSelect %s', (baseName, api) => {
+  it('deduplicates unavailable selections before enforcing maxSelected', () => {
+    const select = (availableOptions: typeof flatOptions, next: readonly string[]) => (
+      <form data-testid="form">
+        <api.MultiSelectRoot
+          options={availableOptions}
+          name="food"
+          maxSelected={2}
+          defaultValue={[]}
+        >
+          <SetSelection next={next} />
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const initialOptions = [
+      { value: 'a', label: 'Apple' },
+      { value: 'b', label: 'Banana' },
+    ];
+    const view = render(select(initialOptions, ['a']));
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
+    view.rerender(select([{ value: 'b', label: 'Banana' }], ['a', 'b', 'a']));
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
+      'a',
+      'b',
+    ]);
+  });
+
   it('supports controlled selection', async () => {
     const onValueChange = vi.fn();
     render(

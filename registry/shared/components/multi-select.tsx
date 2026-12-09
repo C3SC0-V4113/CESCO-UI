@@ -156,7 +156,13 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   const setValue = React.useCallback(
     (next: MultiSelectValue[]) => {
       if (disabled) return;
-      const typed = next as T[];
+      const unique = [...new Set(next)] as T[];
+      const uniqueValues = new Set(unique);
+      const selectedValues = new Set(selected);
+      const typed = [
+        ...selected.filter((item) => uniqueValues.has(item as T)),
+        ...unique.filter((item) => !selectedValues.has(item)),
+      ];
       if (maxSelected != null && typed.length > maxSelected && typed.length > selected.length)
         return;
       if (hasSameSelection(selected, typed)) return;
