@@ -1,17 +1,6 @@
 'use client';
 
-import { cn } from 'cn';
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useId,
-  useState,
-} from 'react';
-import { useButton, type AriaButtonProps } from 'react-aria/useButton';
+import { createContext, useCallback, useContext, useMemo, useId, useState } from 'react';
 import {
   Autocomplete,
   ButtonContext,
@@ -48,6 +37,8 @@ import {
   SelectLabel,
   SelectList,
   SelectPopover,
+  SelectTrigger,
+  SelectValue,
 } from '@/registry/bases/aria/ui/select';
 import {
   MultiSelectRoot as SharedRoot,
@@ -272,61 +263,24 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
     />
   );
 }
-export function MultiSelectTrigger({
-  children,
-  className,
-  ref: forwardedRef,
-  ...props
-}: React.ComponentProps<'button'>) {
+export function MultiSelectTrigger({ children, ...props }: React.ComponentProps<'button'>) {
   const { invalid } = useMultiSelect();
-  const contextProps = useContext(ButtonContext);
-  const fallbackRef = useRef<HTMLButtonElement>(null);
-  const contextRef = contextProps && 'ref' in contextProps ? contextProps.ref : undefined;
-  const triggerRef =
-    contextRef && typeof contextRef !== 'function'
-      ? (contextRef as React.RefObject<HTMLButtonElement>)
-      : fallbackRef;
-  useImperativeHandle(forwardedRef, () => triggerRef.current!);
-  const selectProps = contextProps && !('slots' in contextProps) ? contextProps : {};
-  const { buttonProps, isPressed } = useButton(
-    { ...selectProps, ...props } as AriaButtonProps<'button'>,
-    triggerRef
-  );
-  const invalidProps = invalid ? { 'aria-invalid': 'true' as const } : {};
   return (
-    <button
-      {...props}
-      {...buttonProps}
-      {...invalidProps}
-      className={cn(
-        "flex w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className
-      )}
+    <SelectTrigger
+      {...(props as React.ComponentProps<typeof SelectTrigger>)}
       data-slot="multi-select-trigger"
-      data-size="default"
       data-invalid={invalid || undefined}
-      data-pressed={isPressed || undefined}
-      ref={triggerRef}
-      type="button"
     >
       {children}
-      <IconPlaceholder
-        lucide="ChevronDownIcon"
-        tabler="IconSelector"
-        hugeicons="UnfoldMoreIcon"
-        phosphor="CaretDownIcon"
-        remixicon="RiArrowDownSLine"
-        className="pointer-events-none size-4 text-muted-foreground"
-      />
-    </button>
+    </SelectTrigger>
   );
 }
 export function MultiSelectValue() {
   const { value, labels } = useMultiSelect();
   return (
-    <span data-slot="multi-select-value">
-      {value.length ? labels.selectedCount(value.length) : labels.placeholder}
-    </span>
+    <SelectValue data-slot="multi-select-value">
+      {() => (value.length ? labels.selectedCount(value.length) : labels.placeholder)}
+    </SelectValue>
   );
 }
 export function MultiSelectContent({ children, ...props }: React.ComponentProps<'div'>) {
@@ -488,28 +442,32 @@ export function MultiSelectLabel(props: React.ComponentProps<'div'>) {
 export function MultiSelectClear() {
   const { value, setValue, labels, disabled } = useMultiSelect();
   return (
-    <Button
-      data-slot="multi-select-clear"
-      type="button"
-      variant="ghost"
-      isDisabled={disabled || !value.length}
-      onPress={() => setValue([])}
-    >
-      {labels.clear}
-    </Button>
+    <ButtonContext.Provider value={null}>
+      <Button
+        data-slot="multi-select-clear"
+        type="button"
+        variant="ghost"
+        isDisabled={disabled || !value.length}
+        onPress={() => setValue([])}
+      >
+        {labels.clear}
+      </Button>
+    </ButtonContext.Provider>
   );
 }
 export function MultiSelectSelectedList() {
   const { selectedOptions } = useMultiSelect();
   return (
-    <div data-slot="multi-select-selected-list" className="flex flex-wrap gap-1">
-      {selectedOptions.map((option) => (
-        <Badge key={`${typeof option.value}:${option.value}`} variant="secondary">
-          <span className="truncate">{option.label}</span>
-          <Remove option={option} />
-        </Badge>
-      ))}
-    </div>
+    <ButtonContext.Provider value={null}>
+      <div data-slot="multi-select-selected-list" className="flex flex-wrap gap-1">
+        {selectedOptions.map((option) => (
+          <Badge key={`${typeof option.value}:${option.value}`} variant="secondary">
+            <span className="truncate">{option.label}</span>
+            <Remove option={option} />
+          </Badge>
+        ))}
+      </div>
+    </ButtonContext.Provider>
   );
 }
 function MultiSelectPopup() {

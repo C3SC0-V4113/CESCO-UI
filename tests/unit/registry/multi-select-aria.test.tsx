@@ -44,7 +44,7 @@ describe('aria multi-select', () => {
         </api.MultiSelectContent>
       </api.MultiSelectRoot>
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Food' }));
+    fireEvent.click(screen.getByRole('button', { name: /Food/ }));
     expect((await screen.findByRole('listbox')).getAttribute('aria-multiselectable')).toBe('true');
     expect(screen.getByRole('searchbox', { name: 'Search food' })).toBeTruthy();
     fireEvent.click(screen.getByRole('option', { name: 'Apple' }));

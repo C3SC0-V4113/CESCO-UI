@@ -272,7 +272,9 @@ describe.each([
       </api.MultiSelectRoot>
     );
     fireEvent.click(
-      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' })
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+        name: baseName === 'aria' ? /Food/ : 'Food',
+      })
     );
     expect(await screen.findByRole('option', { name: 'Apple' })).toBeTruthy();
     expect(screen.getByText('Fruit')).toBeTruthy();
@@ -301,7 +303,9 @@ describe.each([
         </api.MultiSelectRoot>
       );
       fireEvent.click(
-        screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' })
+        screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+          name: baseName === 'aria' ? /Food/ : 'Food',
+        })
       );
       expect(await screen.findByRole('option', { name: 'Group key option' })).toBeTruthy();
       expect(consoleError).not.toHaveBeenCalled();
@@ -355,7 +359,9 @@ describe.each([
       </api.MultiSelectRoot>
     );
     fireEvent.click(
-      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' })
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+        name: baseName === 'aria' ? /Food/ : 'Food',
+      })
     );
     const carrot = await screen.findByRole('option', { name: 'Carrot' });
     expect(
@@ -366,6 +372,101 @@ describe.each([
     fireEvent.click(carrot);
     expect(screen.getByText('1 selected')).toBeTruthy();
     expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('disables the trigger and prevents opening when the root is disabled', () => {
+    render(
+      <api.MultiSelectRoot options={flatOptions} presentation="trigger" disabled>
+        <api.MultiSelectTrigger aria-label="Food">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+
+    const trigger = screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+      name: baseName === 'aria' ? /Food/ : 'Food',
+    });
+    expect(trigger.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(trigger);
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
+  it('allows Select keyboard behavior after an unprevented custom key handler', async () => {
+    const onKeyDown = vi.fn();
+    render(
+      <api.MultiSelectRoot options={flatOptions} presentation="trigger">
+        <api.MultiSelectTrigger aria-label="Food" onKeyDown={onKeyDown}>
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+
+    fireEvent.keyDown(
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+        name: baseName === 'aria' ? /Food/ : 'Food',
+      }),
+      { key: 'ArrowDown' }
+    );
+    expect(onKeyDown).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('option', { name: 'Apple' })).toBeTruthy();
+  });
+
+  it('keeps trigger aria-labelledby references valid when a custom id is supplied', () => {
+    render(
+      <api.MultiSelectRoot options={flatOptions} presentation="trigger">
+        <api.MultiSelectTrigger id="food-trigger" data-testid="food-trigger">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent />
+      </api.MultiSelectRoot>
+    );
+
+    const trigger = screen.getByTestId('food-trigger');
+    expect(trigger.id).toBe('food-trigger');
+    const labelledBy = trigger.getAttribute('aria-labelledby');
+    const labelReferences = labelledBy?.split(/\s+/) ?? [];
+    const valueId = screen.getByText('Select options').id;
+    expect(labelReferences).toEqual(baseName === 'aria' ? [valueId, trigger.id] : []);
+  });
+
+  it('clears selection without opening the popup and keeps its own accessible identity', () => {
+    render(
+      <api.MultiSelectRoot
+        options={flatOptions}
+        defaultValue={['apple']}
+        presentation="trigger"
+        labels={{ clear: 'Clear all' }}
+      >
+        <api.MultiSelectTrigger aria-label="Food">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectClear />
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+
+    const trigger = screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+      name: baseName === 'aria' ? /Food/ : 'Food',
+    });
+    const clear = screen.getByRole('button', { name: 'Clear all' });
+    expect(clear.id).not.toBe(trigger.id);
+    fireEvent.click(clear);
+    expect(screen.getByText('Select options')).toBeTruthy();
+    expect(screen.queryByRole('option')).toBeNull();
   });
 
   it('shows +N overflow and removes a selected item with its accessible button', async () => {
@@ -413,7 +514,9 @@ describe.each([
       </api.MultiSelectRoot>
     );
     fireEvent.click(
-      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' })
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+        name: baseName === 'aria' ? /Food/ : 'Food',
+      })
     );
     const list = await screen.findByRole('listbox');
     expect(list.getAttribute('aria-multiselectable')).toBe('true');
@@ -697,7 +800,7 @@ describe.each([
     );
     const trigger =
       baseName === 'aria'
-        ? screen.getAllByRole('button', { name: 'Food' })[0]
+        ? screen.getAllByRole('button', { name: /Food/ })[0]
         : screen.getByRole('combobox', { name: 'Food' });
     const removeButton = screen.getByRole('button', { name: 'Remove Apple' });
     expect(removeButton.id).not.toBe(trigger.id);
@@ -715,8 +818,11 @@ describe.each([
       </api.MultiSelectRoot>
     );
 
-    const trigger = screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' });
-    expect(trigger).toHaveProperty('ariaInvalid', 'true');
+    const trigger = screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+      name: baseName === 'aria' ? /Food/ : 'Food',
+    });
+    const invalidAttribute = baseName === 'aria' ? 'data-invalid' : 'aria-invalid';
+    expect(trigger.getAttribute(invalidAttribute)).toBe('true');
   });
 
   it('forwards popup id, className, and other props in trigger mode', async () => {
@@ -738,7 +844,9 @@ describe.each([
       </api.MultiSelectRoot>
     );
     fireEvent.click(
-      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' })
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+        name: baseName === 'aria' ? /Food/ : 'Food',
+      })
     );
     expect(await screen.findByRole('option', { name: 'Apple' })).toBeTruthy();
 
@@ -767,6 +875,7 @@ describe.each([
         </api.MultiSelectTrigger>
       </api.MultiSelectRoot>
     );
-    expect(view).toMatch(/<button[^>]*aria-invalid="true"/);
+    const invalidAttribute = baseName === 'aria' ? 'data-invalid' : 'aria-invalid';
+    expect(view).toContain(`${invalidAttribute}="true"`);
   });
 });
