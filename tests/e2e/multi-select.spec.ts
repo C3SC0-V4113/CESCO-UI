@@ -1,0 +1,144 @@
+import { expect, test } from '@playwright/test';
+
+import type { Locator, Page } from '@playwright/test';
+
+const bases = [
+  { id: 'base', label: 'Base UI' },
+  { id: 'radix', label: 'Radix' },
+  { id: 'aria', label: 'React Aria' },
+] as const;
+
+async function selectByKeyboard(page: Page, input: Locator, query: string, optionName: string) {
+  await input.focus();
+  await input.press('Control+A');
+  await input.pressSequentially(query);
+  const option = page.getByRole('option', { name: optionName });
+  await expect(option).toBeVisible();
+  await input.press('ArrowDown');
+  await input.press('Enter');
+}
+
+async function selectByClick(page: Page, input: Locator, query: string, optionName: string) {
+  await input.fill(query);
+  await input.press('ArrowDown');
+  await page.getByRole('option', { name: optionName }).click();
+  await input.fill('');
+}
+
+async function selectForResponsiveCheck(
+  page: Page,
+  input: Locator,
+  baseId: string,
+  query: string,
+  optionName: string
+) {
+  if (baseId !== 'base') {
+    await selectByClick(page, input, query, optionName);
+  } else {
+    await selectByKeyboard(page, input, query, optionName);
+  }
+}
+
+for (const base of bases) {
+  test.describe(`Multi Select on ${base.label}`, () => {
+    test('supports keyboard selection, Backspace removal, and native form submission', async ({
+      page,
+    }) => {
+      await page.goto('/e2e/multi-select');
+      const fixture = page.getByTestId(`${base.id}-fixture`);
+      const form = fixture.getByRole('form', { name: `${base.label} teams form` });
+      const input = fixture.getByRole('combobox', { name: 'Teams' });
+      const values = form.locator('input[type="hidden"][name="teams"]');
+
+      await selectByKeyboard(page, input, 'Design Systems', 'Design Systems and Product Strategy');
+      await expect(values).toHaveValue('design');
+      await form.evaluate((element) => (element as HTMLFormElement).requestSubmit());
+      await expect(fixture.getByLabel(`${base.label} submitted teams`)).toHaveText(
+        JSON.stringify(['design'])
+      );
+
+      await input.fill('');
+      await input.press('Backspace');
+      await expect(values).toHaveCount(0);
+    });
+
+    test('returns focus to its summary trigger when the popup closes', async ({ page }) => {
+      await page.goto('/e2e/multi-select');
+      const fixture = page.getByTestId(`${base.id}-fixture`);
+      const trigger = fixture.getByRole(base.id === 'aria' ? 'button' : 'combobox', {
+        name: `${base.label} summary`,
+      });
+
+      await trigger.focus();
+      await trigger.press('Enter');
+      const search = page.getByRole(base.id === 'aria' ? 'searchbox' : 'combobox', {
+        name: `${base.label} search`,
+      });
+      await expect(search).toBeFocused();
+      await search.press('Escape');
+      await expect(trigger).toBeFocused();
+    });
+
+    test('wraps chips and truncates long labels at a narrow viewport', async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto('/e2e/multi-select');
+      const fixture = page.getByTestId(`${base.id}-fixture`);
+      const input = fixture.getByRole('combobox', { name: 'Teams' });
+
+      await selectForResponsiveCheck(
+        page,
+        input,
+        base.id,
+        'Design Systems',
+        'Design Systems and Product Strategy'
+      );
+      await selectForResponsiveCheck(
+        page,
+        input,
+        base.id,
+        'Engineering Productivity',
+        'Engineering Productivity and Developer Tools'
+      );
+      await selectForResponsiveCheck(
+        page,
+        input,
+        base.id,
+        'Customer Support',
+        'Customer Support and Success Operations'
+      );
+
+      const chips = fixture.locator('[data-slot="combobox-chip"]');
+      await expect(chips).toHaveCount(3);
+      const positions = await chips.evaluateAll((items) =>
+        items.map((item) => {
+          const bounds = item.getBoundingClientRect();
+          return { top: bounds.top, width: bounds.width };
+        })
+      );
+      expect(positions.some((item) => item.top > positions[0]!.top)).toBe(true);
+      expect(positions.some((item) => item.width > 0)).toBe(true);
+      await expect(chips.last().locator('span.truncate')).toHaveCSS('text-overflow', 'ellipsis');
+    });
+
+    test('keeps the selection behavior free of browser console errors', async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('console', (message) => {
+        if (message.type() === 'error') errors.push(message.text());
+      });
+
+      await page.goto('/e2e/multi-select');
+      const fixture = page.getByTestId(`${base.id}-fixture`);
+      const values = fixture.locator('input[type="hidden"][name="teams"]');
+      const input = fixture.getByRole('combobox', { name: 'Teams' });
+      await selectByKeyboard(
+        page,
+        input,
+        'Engineering',
+        'Engineering Productivity and Developer Tools'
+      );
+      await expect(values).toHaveValue('engineering');
+      expect(errors).toEqual([]);
+    });
+  });
+}
