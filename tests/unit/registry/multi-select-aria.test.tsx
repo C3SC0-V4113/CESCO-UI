@@ -54,4 +54,42 @@ describe('aria multi-select', () => {
     });
     expect(await screen.findByText('No results')).toBeTruthy();
   });
+
+  it('honors disabled on the trigger while the root stays enabled', () => {
+    render(
+      <api.MultiSelectRoot presentation="trigger" options={options}>
+        <api.MultiSelectTrigger aria-label="Food" disabled>
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+
+    const trigger = screen.getByRole('button', { name: /Food/ });
+    expect(trigger.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
+  it('maps tabIndex -1 to the React Aria trigger tab order prop', () => {
+    render(
+      <api.MultiSelectRoot presentation="trigger" options={options}>
+        <api.MultiSelectTrigger aria-label="Food" tabIndex={-1}>
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+
+    expect(screen.getByRole('button', { name: /Food/ }).tabIndex).toBe(-1);
+  });
 });

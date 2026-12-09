@@ -263,11 +263,18 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
     />
   );
 }
-export function MultiSelectTrigger({ children, ...props }: React.ComponentProps<'button'>) {
-  const { invalid } = useMultiSelect();
+export function MultiSelectTrigger({
+  children,
+  disabled,
+  tabIndex,
+  ...props
+}: React.ComponentProps<'button'>) {
+  const { disabled: rootDisabled, invalid } = useMultiSelect();
   return (
     <SelectTrigger
       {...(props as React.ComponentProps<typeof SelectTrigger>)}
+      isDisabled={rootDisabled || disabled}
+      excludeFromTabOrder={tabIndex === -1}
       data-slot="multi-select-trigger"
       data-invalid={invalid || undefined}
     >
