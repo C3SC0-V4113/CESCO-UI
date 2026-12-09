@@ -32,15 +32,13 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <head>
-        {process.env.NODE_ENV === 'development' &&
-          process.env.PLAYWRIGHT_E2E !== '1' &&
-          process.env.NEXT_PUBLIC_REACT_SCAN === '1' && (
-            <Script
-              src="https://unpkg.com/react-scan/dist/auto.global.js"
-              crossOrigin="anonymous"
-              strategy="beforeInteractive"
-            />
-          )}
+        {process.env.NODE_ENV === 'development' && process.env.PLAYWRIGHT_E2E !== '1' && (
+          <Script
+            src="https://unpkg.com/react-scan/dist/auto.global.js"
+            crossOrigin="anonymous"
+            strategy="beforeInteractive"
+          />
+        )}
       </head>
       <body className="min-h-dvh">
         <SidebarProvider>
