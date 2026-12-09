@@ -140,6 +140,7 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
     { id: 'preview', title: 'Preview' },
     { id: 'installation', title: 'Installation' },
     { id: 'usage', title: 'Usage' },
+    { id: 'form', title: 'Form' },
     { id: 'examples', title: 'Examples' },
     ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
     { id: 'api-reference', title: 'API reference' },
@@ -157,6 +158,16 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       <UsageSection
         usage={`import { MultiSelect } from '@/components/multi-select';\n\nconst options = [\n  { value: 'design', label: 'Design' },\n  { value: 'engineering', label: 'Engineering' },\n];\n\n<MultiSelect options={options} aria-label="Teams" />`}
       />
+      <section id="form" aria-labelledby="form-heading" className="min-w-0 space-y-4">
+        <h2 id="form-heading" className="text-xl font-semibold tracking-tight">
+          Form
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          After the form reset event finishes, the selection is restored to{' '}
+          <code>defaultValue</code>. In controlled mode, update <code>value</code> in response to{' '}
+          <code>onValueChange</code>.
+        </p>
+      </section>
       <ExamplesSection examples={examples.slice(1)} />
       <ApiReference props={multiSelectApi} />
     </ComponentDocPage>

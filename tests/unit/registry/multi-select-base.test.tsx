@@ -621,9 +621,9 @@ describe.each([
     expect(onValueChange).not.toHaveBeenCalledWith([]);
   });
 
-  it('restores defaultValue in FormData immediately when the native form resets', () => {
+  it('restores defaultValue when an onReset handler stops propagation', async () => {
     render(
-      <form data-testid="form">
+      <form data-testid="form" onReset={(event) => event.stopPropagation()}>
         <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name="food">
           <api.MultiSelectChips>
             <api.MultiSelectChipList />
@@ -636,7 +636,10 @@ describe.each([
     fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
     expect(new FormData(form).getAll('food')).toEqual([]);
 
-    form.reset();
+    fireEvent.reset(form);
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     expect(new FormData(form).getAll('food')).toEqual(['apple']);
     expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
@@ -668,6 +671,81 @@ describe.each([
     form.reset();
     expect(onValueChange).not.toHaveBeenCalled();
     expect(new FormData(form).getAll('food')).toEqual(['carrot']);
+  });
+
+  it('keeps the current value when a window reset listener prevents the reset', async () => {
+    render(
+      <form data-testid="form">
+        <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name="food">
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+          <SetSelection next={['carrot']} />
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
+    expect(new FormData(form).getAll('food')).toEqual(['carrot']);
+
+    const preventReset = (event: Event) => event.preventDefault();
+    window.addEventListener('reset', preventReset, { once: true });
+    fireEvent.reset(form);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(new FormData(form).getAll('food')).toEqual(['carrot']);
+  });
+
+  it('restores every multi-select in the reset form without changing another form', async () => {
+    render(
+      <>
+        <form data-testid="first-form">
+          <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name="first">
+            <api.MultiSelectChips>
+              <api.MultiSelectChipList />
+              <api.MultiSelectInput aria-label="First" />
+            </api.MultiSelectChips>
+            <SetSelection next={['pear']} />
+          </api.MultiSelectRoot>
+          <api.MultiSelectRoot options={flatOptions} defaultValue={['carrot']} name="second">
+            <api.MultiSelectChips>
+              <api.MultiSelectChipList />
+              <api.MultiSelectInput aria-label="Second" />
+            </api.MultiSelectChips>
+            <SetSelection next={['apple']} />
+          </api.MultiSelectRoot>
+        </form>
+        <form data-testid="other-form">
+          <api.MultiSelectRoot options={flatOptions} defaultValue={['pear']} name="other">
+            <api.MultiSelectChips>
+              <api.MultiSelectChipList />
+              <api.MultiSelectInput aria-label="Other" />
+            </api.MultiSelectChips>
+            <SetSelection next={['carrot']} />
+          </api.MultiSelectRoot>
+        </form>
+      </>
+    );
+    const firstForm = screen.getByTestId('first-form') as HTMLFormElement;
+    const otherForm = screen.getByTestId('other-form') as HTMLFormElement;
+    fireEvent.click(screen.getAllByRole('button', { name: 'Set selection' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Set selection' })[1]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Set selection' })[2]);
+    expect(new FormData(firstForm).getAll('first')).toEqual(['pear']);
+    expect(new FormData(firstForm).getAll('second')).toEqual(['apple']);
+    expect(new FormData(otherForm).getAll('other')).toEqual(['carrot']);
+
+    fireEvent.reset(firstForm);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(new FormData(firstForm).getAll('first')).toEqual(['apple']);
+    expect(new FormData(firstForm).getAll('second')).toEqual(['carrot']);
+    expect(new FormData(otherForm).getAll('other')).toEqual(['carrot']);
   });
 
   it('notifies the owner of a controlled form reset with defaultValue', async () => {
