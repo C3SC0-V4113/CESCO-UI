@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import {
   Empty,
   EmptyContent,
@@ -20,9 +20,9 @@ export default function NotFound() {
         <EmptyDescription>The component you are looking for does not exist.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button variant="link" nativeButton={false} render={<Link href="/" />}>
+        <Link href="/" className={buttonVariants({ variant: 'link' })}>
           Browse components
-        </Button>
+        </Link>
       </EmptyContent>
     </Empty>
   );

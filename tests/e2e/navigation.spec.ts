@@ -79,5 +79,10 @@ test('404 page has no console errors', async ({ page }) => {
 
   expect(response?.status()).toBe(404);
   await expect(page.getByRole('heading', { name: 'Component not found' })).toBeVisible();
+  const browseLink = page.getByRole('link', { name: 'Browse components' });
+  await expect(browseLink).toHaveAttribute('href', '/');
+  await browseLink.click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('heading', { name: 'Component registry' })).toBeVisible();
   expect(errors).toEqual([]);
 });

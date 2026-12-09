@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 import { components } from '@/app/registry';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import {
   Empty,
   EmptyContent,
@@ -48,9 +48,9 @@ export default function Home() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button variant="outline" nativeButton={false} render={<Link href="/" />}>
+            <Link href="/" className={buttonVariants({ variant: 'outline' })}>
               Browse components
-            </Button>
+            </Link>
           </EmptyContent>
         </Empty>
       )}
