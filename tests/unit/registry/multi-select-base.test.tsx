@@ -25,8 +25,7 @@ function search(apiName: string, input: HTMLElement, value: string) {
   }
 }
 
-function focus(apiName: string, input: HTMLElement) {
-  void apiName;
+function focus(input: HTMLElement) {
   act(() => (input as HTMLInputElement).focus());
 }
 
@@ -46,7 +45,7 @@ describe.each([
       />
     );
     const input = screen.getByRole('combobox', { name: 'Food' });
-    focus(baseName, input);
+    focus(input);
     search(baseName, input, 'Apple');
     fireEvent.click(await screen.findByRole('option', { name: 'Apple' }));
     expect(onValueChange).toHaveBeenCalledWith(['apple']);
@@ -64,7 +63,7 @@ describe.each([
       />
     );
     const input = screen.getByRole('combobox', { name: 'Food' });
-    focus(baseName, input);
+    focus(input);
     act(() => (input as HTMLInputElement).blur());
 
     expect(onValueChange).not.toHaveBeenCalled();
@@ -73,13 +72,27 @@ describe.each([
   it('supports uncontrolled selection', async () => {
     const onValueChange = vi.fn();
     render(
-      <api.MultiSelect options={flatOptions} aria-label="Food" onValueChange={onValueChange} />
+      <form data-testid="form">
+        <api.MultiSelect
+          options={flatOptions}
+          name="food"
+          aria-label="Food"
+          onValueChange={onValueChange}
+        />
+      </form>
     );
     const uncontrolledInput = screen.getByRole('combobox', { name: 'Food' });
-    focus(baseName, uncontrolledInput);
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([]);
+    focus(uncontrolledInput);
     search(baseName, uncontrolledInput, 'Apple');
     fireEvent.click(await screen.findByRole('option', { name: 'Apple' }));
     await waitFor(() => expect(onValueChange).toHaveBeenCalledWith(['apple']));
+    expect(
+      screen.getByRole('button', { name: 'Remove Apple', hidden: true }).getAttribute('data-slot')
+    ).toBe('combobox-chip-remove');
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
+      'apple',
+    ]);
   });
 
   it('selects with ArrowDown and Enter and removes the last chip with Backspace', async () => {
@@ -88,7 +101,7 @@ describe.each([
       <api.MultiSelect options={flatOptions} aria-label="Food" onValueChange={onValueChange} />
     );
     const input = screen.getByRole('combobox', { name: 'Food' });
-    focus(baseName, input);
+    focus(input);
     search(baseName, input, 'Apple');
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -108,7 +121,7 @@ describe.each([
       />
     );
     const input = screen.getByRole('combobox', { name: 'Food' });
-    focus(baseName, input);
+    focus(input);
     search(baseName, input, 'App');
     expect(await screen.findByRole('option', { name: 'Apple' })).toBeTruthy();
     expect(screen.queryByRole('option', { name: 'Carrot' })).toBeNull();
@@ -247,7 +260,9 @@ describe.each([
       </api.MultiSelectRoot>
     );
     expect(screen.getByText('1 more selected')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
+    const removeButton = screen.getByRole('button', { name: 'Remove Apple' });
+    expect(removeButton.getAttribute('data-slot')).toBe('combobox-chip-remove');
+    fireEvent.click(removeButton);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Apple' })).toBeNull());
   });
 
@@ -298,6 +313,12 @@ describe.each([
       'apple',
       'carrot',
     ]);
+    const hiddenInputs = screen.getAllByDisplayValue(/^(apple|carrot)$/);
+    expect(hiddenInputs).toHaveLength(2);
+    expect(hiddenInputs.map((input) => input.getAttribute('data-slot'))).toEqual([
+      'multi-select-hidden-input',
+      'multi-select-hidden-input',
+    ]);
     view.unmount();
     render(
       <form data-testid="form">
@@ -341,7 +362,7 @@ describe.each([
       </form>
     );
     const input = screen.getByRole('combobox', { name: 'Food' });
-    focus(baseName, input);
+    focus(input);
     fireEvent.keyDown(input, { key: 'Escape' });
     fireEvent.keyDown(input, { key: 'Escape' });
 
@@ -414,7 +435,7 @@ describe.each([
       </form>
     );
     const input = screen.getByRole('combobox', { name: 'Food' });
-    focus(baseName, input);
+    focus(input);
     fireEvent.keyDown(input, { key: 'Backspace' });
 
     expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
@@ -442,7 +463,7 @@ describe.each([
     );
     const view = render(renderSelect(flatOptions));
     const input = screen.getByRole('combobox', { name: 'Food' });
-    focus(baseName, input);
+    focus(input);
     search(baseName, input, 'Apple');
     fireEvent.click(screen.getByRole('option', { name: 'Apple' }));
     search(baseName, input, 'Carrot');
@@ -556,7 +577,7 @@ describe.each([
     expect(popup).toHaveProperty('dataset.review', 'forwarded');
   });
 
-  it('server-renders the initial selection and stable English labels', () => {
+  it('renders the initial selection in server markup', () => {
     expect(
       renderToString(
         <api.MultiSelect options={options} defaultValue={['apple']} name="food" aria-label="Food" />

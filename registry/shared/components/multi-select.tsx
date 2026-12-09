@@ -240,6 +240,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
               name={name}
               value={String(item)}
               disabled={disabled}
+              data-slot="multi-select-hidden-input"
             />
           ))}
         {children}
