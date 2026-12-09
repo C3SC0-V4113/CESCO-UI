@@ -7,10 +7,12 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useId,
   useState,
 } from 'react';
 import {
   Autocomplete,
+  ButtonContext,
   Collection,
   Header,
   ListBoxSection,
@@ -182,8 +184,11 @@ export function MultiSelectChips(props: React.ComponentProps<'div'>) {
 }
 function Remove({ option, slot }: { option: Option; slot?: string | null }) {
   const { removeValue, labels, disabled } = useMultiSelect();
-  return (
+  const presentation = usePresentation();
+  const id = useId();
+  const button = (
     <Button
+      id={id}
       slot={slot}
       type="button"
       variant="ghost"
@@ -203,6 +208,9 @@ function Remove({ option, slot }: { option: Option; slot?: string | null }) {
       />
     </Button>
   );
+  if (presentation === 'trigger')
+    return <ButtonContext.Provider value={null}>{button}</ButtonContext.Provider>;
+  return button;
 }
 export function MultiSelectChipList({ max }: { max?: number }) {
   const { value, labels, selectedOptions: selected, setValue } = useMultiSelect();

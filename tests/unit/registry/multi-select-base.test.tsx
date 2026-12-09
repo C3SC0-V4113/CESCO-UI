@@ -603,18 +603,23 @@ describe.each([
           <api.MultiSelectValue />
         </api.MultiSelectTrigger>
         <api.MultiSelectSelectedList />
+        <api.MultiSelectContent>
+          <api.MultiSelectSearch aria-label="Search food" />
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
       </api.MultiSelectRoot>
     );
     const trigger =
       baseName === 'aria'
         ? screen.getAllByRole('button', { name: 'Food' })[0]
         : screen.getByRole('combobox', { name: 'Food' });
-    const removeButton =
-      baseName === 'aria'
-        ? screen.getAllByRole('button', { name: 'Food' })[1]
-        : screen.getByRole('button', { name: 'Remove Apple' });
+    const removeButton = screen.getByRole('button', { name: 'Remove Apple' });
+    expect(removeButton.id).not.toBe(trigger.id);
     fireEvent.click(removeButton);
     await waitFor(() => expect(trigger).toHaveFocus(), { timeout: 100 });
+    expect(screen.queryByRole('listbox')).toBeNull();
   });
 
   it('exposes the invalid state on the trigger button', () => {
