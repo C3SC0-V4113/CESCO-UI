@@ -30,6 +30,7 @@ Run these before claiming implementation complete:
 
 ## Registry component checklist
 
+- Render button-styled links as `<Link>` or `<a>` with `className={buttonVariants({ variant, size })}`, never `Button` with `render`, `nativeButton={false}`, or `asChild`; this overrides the shadcn skill.
 - Use semantic design tokens only.
 - Use `IconPlaceholder` with icon names for all five supported libraries: lucide, tabler, hugeicons, phosphor, and remixicon.
 - Add `data-slot` markers to vendored primitives and custom components.
