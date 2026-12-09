@@ -45,6 +45,40 @@ describe.each([
   ['radix', Radix],
   ['aria', Aria],
 ] as const)('MultiSelect %s', (baseName, api) => {
+  it('renders custom chip content and retains the label for removal', () => {
+    render(
+      <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']}>
+        <api.MultiSelectChips>
+          <api.MultiSelectChipList>
+            {(option) => <span>Icon for {option.label}</span>}
+          </api.MultiSelectChipList>
+          <api.MultiSelectInput aria-label="Food" />
+        </api.MultiSelectChips>
+      </api.MultiSelectRoot>
+    );
+    expect(screen.getByText('Icon for Apple')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
+    expect(screen.queryByText('Icon for Apple')).toBeNull();
+  });
+
+  it('renders custom content in the trigger and selected list', () => {
+    render(
+      <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} presentation="trigger">
+        <api.MultiSelectTrigger>
+          <api.MultiSelectValue>
+            {(option) => <span>Trigger icon {option.label}</span>}
+          </api.MultiSelectValue>
+        </api.MultiSelectTrigger>
+        <api.MultiSelectSelectedList>
+          {(option) => <span>List icon {option.label}</span>}
+        </api.MultiSelectSelectedList>
+      </api.MultiSelectRoot>
+    );
+    expect(screen.getByText('Trigger icon Apple')).toBeTruthy();
+    expect(screen.getByText('List icon Apple')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
+  });
+
   it('remembers option labels when a controlled selection outlives its options', async () => {
     const Harness = () => {
       const [value, setValue] = useState<string[]>([]);

@@ -41,6 +41,13 @@ async function selectForResponsiveCheck(
 
 for (const base of bases) {
   test.describe(`Multi Select on ${base.label}`, () => {
+    test('shows the icons example in the documentation', async ({ page }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = page.locator('#example-with-icons');
+      await expect(example.getByRole('heading', { name: 'With icons' })).toBeVisible();
+      await expect(example.getByRole('button', { name: 'Remove Design' })).toBeVisible();
+    });
+
     test('supports keyboard selection, Backspace removal, and native form submission', async ({
       page,
     }) => {
