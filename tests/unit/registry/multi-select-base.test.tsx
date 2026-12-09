@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -44,6 +45,50 @@ describe.each([
   ['radix', Radix],
   ['aria', Aria],
 ] as const)('MultiSelect %s', (baseName, api) => {
+  it('remembers option labels when a controlled selection outlives its options', async () => {
+    const Harness = () => {
+      const [value, setValue] = useState<string[]>([]);
+      const [availableOptions, setAvailableOptions] = useState([{ value: 'a', label: 'Apple' }]);
+      return (
+        <>
+          <api.MultiSelectRoot options={availableOptions} value={value} onValueChange={setValue}>
+            <api.MultiSelectChips>
+              <api.MultiSelectChipList />
+              <api.MultiSelectInput aria-label="Food" />
+            </api.MultiSelectChips>
+          </api.MultiSelectRoot>
+          <button type="button" onClick={() => setValue(['a'])}>
+            Parent selects Apple
+          </button>
+          <button type="button" onClick={() => setAvailableOptions([])}>
+            Drop Apple option
+          </button>
+        </>
+      );
+    };
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Parent selects Apple' }));
+    expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Drop Apple option' }));
+    expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
+  });
+
+  it('uses raw selected values as labels until matching options are loaded', () => {
+    render(
+      <api.MultiSelectRoot options={[]} defaultValue={['saved']}>
+        <api.MultiSelectChips>
+          <api.MultiSelectChipList />
+          <api.MultiSelectInput aria-label="Food" />
+        </api.MultiSelectChips>
+      </api.MultiSelectRoot>
+    );
+    expect(screen.getByRole('button', { name: 'Remove saved' })).toBeTruthy();
+    expect(screen.getByText('saved')).toBeTruthy();
+  });
+
   it('preserves saved values that are not present in the loaded options', () => {
     const onValueChange = vi.fn();
     const view = render(
