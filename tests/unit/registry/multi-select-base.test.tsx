@@ -45,6 +45,23 @@ describe.each([
   ['radix', Radix],
   ['aria', Aria],
 ] as const)('MultiSelect %s', (baseName, api) => {
+  it('names the trigger from selected labels when custom content is only decorative', () => {
+    render(
+      <api.MultiSelectRoot
+        options={flatOptions}
+        defaultValue={['apple', 'carrot']}
+        presentation="trigger"
+      >
+        <api.MultiSelectTrigger>
+          <api.MultiSelectValue>{() => <svg aria-hidden="true" />}</api.MultiSelectValue>
+        </api.MultiSelectTrigger>
+      </api.MultiSelectRoot>
+    );
+    expect(
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Apple, Carrot' })
+    ).toBeTruthy();
+  });
+
   it('renders custom chip content and retains the label for removal', () => {
     render(
       <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']}>

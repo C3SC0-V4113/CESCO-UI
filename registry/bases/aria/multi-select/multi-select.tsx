@@ -126,7 +126,7 @@ function Provider({
     presentation === 'trigger' ? (
       <Select
         selectionMode="multiple"
-        aria-label={state.labels.placeholder}
+        aria-label={state.value.length ? ' ' : state.labels.placeholder}
         value={selectedKeys}
         onChange={setValue}
         disabledKeys={disabledKeys}
@@ -295,13 +295,24 @@ export function MultiSelectValue({ children }: { children?: (option: Option) => 
   return (
     <SelectValue data-slot="multi-select-value">
       {() =>
-        value.length
-          ? children
-            ? selectedOptions.map((option) => (
-                <span key={`${typeof option.value}:${option.value}`}>{children(option)}</span>
-              ))
-            : labels.selectedCount(value.length)
-          : labels.placeholder
+        value.length ? (
+          children ? (
+            <>
+              <span className="sr-only">
+                {selectedOptions.map((option) => option.label).join(', ')}
+              </span>
+              <span aria-hidden="true">
+                {selectedOptions.map((option) => (
+                  <span key={`${typeof option.value}:${option.value}`}>{children(option)}</span>
+                ))}
+              </span>
+            </>
+          ) : (
+            labels.selectedCount(value.length)
+          )
+        ) : (
+          labels.placeholder
+        )
       }
     </SelectValue>
   );

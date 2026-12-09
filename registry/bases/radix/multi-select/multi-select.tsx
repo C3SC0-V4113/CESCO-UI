@@ -162,10 +162,16 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
 }
 
 export function MultiSelectTrigger(props: React.ComponentProps<'button'>) {
-  const { invalid } = useMultiSelect();
+  const { invalid, selectedOptions, labels } = useMultiSelect();
   return (
     <ComboboxTrigger
       aria-invalid={invalid || undefined}
+      aria-label={
+        props['aria-label'] ??
+        (props['aria-labelledby']
+          ? undefined
+          : selectedOptions.map((option) => option.label).join(', ') || labels.placeholder)
+      }
       render={<Button variant="outline" />}
       {...props}
       data-slot="multi-select-trigger"
@@ -176,13 +182,24 @@ export function MultiSelectValue({ children }: { children?: (option: Option) => 
   const { value, labels, selectedOptions } = useMultiSelect();
   return (
     <span data-slot="multi-select-value">
-      {value.length
-        ? children
-          ? selectedOptions.map((option) => (
-              <span key={`${typeof option.value}:${option.value}`}>{children(option)}</span>
-            ))
-          : labels.selectedCount(value.length)
-        : labels.placeholder}
+      {value.length ? (
+        children ? (
+          <>
+            <span className="sr-only">
+              {selectedOptions.map((option) => option.label).join(', ')}
+            </span>
+            <span aria-hidden="true">
+              {selectedOptions.map((option) => (
+                <span key={`${typeof option.value}:${option.value}`}>{children(option)}</span>
+              ))}
+            </span>
+          </>
+        ) : (
+          labels.selectedCount(value.length)
+        )
+      ) : (
+        labels.placeholder
+      )}
     </span>
   );
 }
