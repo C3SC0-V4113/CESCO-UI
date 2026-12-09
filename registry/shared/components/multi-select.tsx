@@ -1,0 +1,144 @@
+'use client';
+
+import * as React from 'react';
+
+export type MultiSelectValue = string | number;
+
+export interface MultiSelectOption<T extends MultiSelectValue = string> {
+  value: T;
+  label: string;
+  disabled?: boolean;
+  group?: string;
+}
+
+export interface MultiSelectLabels {
+  placeholder: string;
+  searchPlaceholder: string;
+  empty: string;
+  clear: string;
+  loading: string;
+  overflow: (count: number) => string;
+  remove: (label: string) => string;
+  selectedCount: (count: number) => string;
+}
+
+const defaultMultiSelectLabels: MultiSelectLabels = {
+  placeholder: 'Select options',
+  searchPlaceholder: 'Search options',
+  empty: 'No results',
+  clear: 'Clear selection',
+  loading: 'Loading options',
+  overflow: (count) => `+${count}`,
+  remove: (label) => `Remove ${label}`,
+  selectedCount: (count) => `${count} selected`,
+};
+
+export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
+  options: readonly MultiSelectOption<T>[];
+  value?: readonly T[];
+  defaultValue?: readonly T[];
+  onValueChange?: (value: T[]) => void;
+  labels?: Partial<MultiSelectLabels>;
+  name?: string;
+  disabled?: React.InputHTMLAttributes<HTMLInputElement>['disabled'];
+  invalid?: React.InputHTMLAttributes<HTMLInputElement>['disabled'];
+  maxSelected?: number;
+  inputValue?: string;
+  onInputValueChange?: (value: string) => void;
+  loading?: React.InputHTMLAttributes<HTMLInputElement>['disabled'];
+  children: React.ReactNode;
+}
+
+interface MultiSelectContextValue {
+  options: readonly MultiSelectOption<MultiSelectValue>[];
+  value: readonly MultiSelectValue[];
+  labels: MultiSelectLabels;
+  disabled: boolean;
+  invalid: boolean;
+  maxSelected?: number;
+  inputValue?: string;
+  onInputValueChange?: (value: string) => void;
+  loading: boolean;
+  setValue: (value: MultiSelectValue[]) => void;
+}
+
+const MultiSelectContext = React.createContext<MultiSelectContextValue | null>(null);
+
+export function useMultiSelect() {
+  const context = React.useContext(MultiSelectContext);
+  if (!context) throw new Error('Multi-select parts must be inside MultiSelectRoot');
+  return context;
+}
+
+export function MultiSelectRoot<T extends MultiSelectValue = string>({
+  options,
+  value,
+  defaultValue = [],
+  onValueChange,
+  labels,
+  name,
+  disabled = false,
+  invalid = false,
+  maxSelected,
+  inputValue,
+  onInputValueChange,
+  loading = false,
+  children,
+}: MultiSelectRootProps<T>) {
+  const [uncontrolled, setUncontrolled] = React.useState<readonly T[]>(defaultValue);
+  const selected = value ?? uncontrolled;
+  const setValue = React.useCallback(
+    (next: MultiSelectValue[]) => {
+      if (disabled) return;
+      const typed = next as T[];
+      if (maxSelected != null && typed.length > maxSelected && typed.length > selected.length)
+        return;
+      if (value === undefined) setUncontrolled(typed);
+      onValueChange?.(typed);
+    },
+    [disabled, maxSelected, onValueChange, selected.length, value]
+  );
+  const context = React.useMemo(
+    () => ({
+      options,
+      value: selected,
+      labels: { ...defaultMultiSelectLabels, ...labels },
+      disabled,
+      invalid,
+      maxSelected,
+      inputValue,
+      onInputValueChange,
+      loading,
+      setValue,
+    }),
+    [
+      options,
+      selected,
+      labels,
+      disabled,
+      invalid,
+      maxSelected,
+      inputValue,
+      onInputValueChange,
+      loading,
+      setValue,
+    ]
+  );
+  return (
+    <MultiSelectContext.Provider value={context}>
+      <div data-slot="multi-select-root">
+        {name &&
+          selected.map((item) => (
+            <input
+              key={`${typeof item}:${item}`}
+              type="hidden"
+              name={name}
+              value={String(item)}
+              disabled={disabled}
+            />
+          ))}
+        {children}
+      </div>
+    </MultiSelectContext.Provider>
+  );
+}

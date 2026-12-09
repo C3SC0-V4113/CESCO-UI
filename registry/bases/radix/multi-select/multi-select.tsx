@@ -1,0 +1,297 @@
+'use client';
+
+import { Badge } from '@/registry/bases/radix/ui/badge';
+import { Button } from '@/registry/bases/radix/ui/button';
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxCollection,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxTrigger,
+} from '@/registry/bases/radix/ui/combobox';
+import {
+  MultiSelectRoot as SharedRoot,
+  useMultiSelect,
+  type MultiSelectOption,
+  type MultiSelectRootProps,
+  type MultiSelectValue as Value,
+} from '@/registry/shared/components/multi-select';
+import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
+
+import type * as React from 'react';
+
+export type {
+  MultiSelectOption,
+  MultiSelectRootProps,
+} from '@/registry/shared/components/multi-select';
+
+type Option = MultiSelectOption<Value>;
+
+function Provider({ children }: { children: React.ReactNode }) {
+  const state = useMultiSelect();
+  const selected = state.value
+    .map((value) => state.options.find((item) => item.value === value))
+    .filter((item): item is Option => item !== undefined);
+  const grouped = state.options.some((item) => item.group !== undefined);
+  const groups = Array.from(new Set(state.options.map((item) => item.group ?? ''))).map(
+    (group) => ({
+      value: group,
+      items: state.options.filter((item) => (item.group ?? '') === group),
+    })
+  );
+  return (
+    <Combobox
+      multiple
+      items={grouped ? groups : state.options}
+      inputValue={state.inputValue}
+      onInputValueChange={state.onInputValueChange}
+      value={selected}
+      disabled={state.disabled}
+      isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
+      itemToStringLabel={(item: Option) => item.label}
+      onValueChange={(items: Option[]) =>
+        state.setValue([
+          ...items.map((item) => item.value),
+          ...state.value.filter((value) => !state.options.some((option) => option.value === value)),
+        ])
+      }
+    >
+      {children}
+    </Combobox>
+  );
+}
+
+export function MultiSelectRoot<T extends Value = string>({
+  children,
+  ...props
+}: MultiSelectRootProps<T>) {
+  return (
+    <SharedRoot {...props}>
+      <Provider>{children}</Provider>
+    </SharedRoot>
+  );
+}
+
+export function MultiSelectChips(props: React.ComponentProps<'div'>) {
+  return <ComboboxChips {...props} data-slot="multi-select-chips" />;
+}
+
+function Remove({ option }: { option: Option }) {
+  const { value, setValue, labels, disabled } = useMultiSelect();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      disabled={disabled}
+      aria-label={labels.remove(option.label)}
+      onKeyDown={(event) => event.stopPropagation()}
+      onClick={() => setValue(value.filter((item) => item !== option.value))}
+    >
+      <IconPlaceholder
+        lucide="XIcon"
+        tabler="IconX"
+        hugeicons="Cancel01Icon"
+        phosphor="XIcon"
+        remixicon="RiCloseLine"
+      />
+    </Button>
+  );
+}
+
+export function MultiSelectChipList({ max }: { max?: number }) {
+  const { options, value, labels } = useMultiSelect();
+  const selected = value
+    .map((item) => options.find((option) => option.value === item))
+    .filter((item): item is Option => !!item);
+  const visible = max === undefined ? selected : selected.slice(0, Math.max(0, max));
+  return (
+    <div data-slot="multi-select-chip-list" className="contents">
+      {visible.map((option) => (
+        <ComboboxChip key={`${typeof option.value}:${option.value}`} showRemove={false}>
+          <span className="truncate">{option.label}</span>
+          <Remove option={option} />
+        </ComboboxChip>
+      ))}
+      {selected.length > visible.length && (
+        <Badge variant="secondary">{labels.overflow(selected.length - visible.length)}</Badge>
+      )}
+    </div>
+  );
+}
+
+export function MultiSelectInput(props: React.ComponentProps<'input'>) {
+  const { labels, invalid } = useMultiSelect();
+  return (
+    <ComboboxChipsInput
+      placeholder={labels.searchPlaceholder}
+      aria-invalid={invalid || undefined}
+      {...props}
+      data-slot="multi-select-input"
+    />
+  );
+}
+
+export function MultiSelectTrigger(props: React.ComponentProps<'button'>) {
+  const { invalid } = useMultiSelect();
+  return (
+    <ComboboxTrigger
+      aria-invalid={invalid || undefined}
+      render={<Button variant="outline" />}
+      {...props}
+      data-slot="multi-select-trigger"
+    />
+  );
+}
+export function MultiSelectValue() {
+  const { value, labels } = useMultiSelect();
+  return (
+    <span data-slot="multi-select-value">
+      {value.length ? labels.selectedCount(value.length) : labels.placeholder}
+    </span>
+  );
+}
+export function MultiSelectContent(props: React.ComponentProps<'div'>) {
+  return <ComboboxContent {...props} data-slot="multi-select-content" />;
+}
+export function MultiSelectSearch(props: React.ComponentProps<'input'>) {
+  const { labels } = useMultiSelect();
+  return (
+    <ComboboxInput
+      placeholder={labels.searchPlaceholder}
+      {...props}
+      data-slot="multi-select-search"
+    />
+  );
+}
+export function MultiSelectList({ children }: { children: (option: Option) => React.ReactNode }) {
+  const { options } = useMultiSelect();
+  const grouped = options.some((item) => item.group !== undefined);
+  return (
+    <ComboboxList data-slot="multi-select-list">
+      {grouped
+        ? (group: { value: string; items: Option[] }) => (
+            <ComboboxGroup key={group.value} items={group.items} data-slot="multi-select-group">
+              {group.value && (
+                <ComboboxLabel data-slot="multi-select-label">{group.value}</ComboboxLabel>
+              )}
+              <ComboboxCollection>{children}</ComboboxCollection>
+            </ComboboxGroup>
+          )
+        : children}
+    </ComboboxList>
+  );
+}
+export function MultiSelectItem({
+  option,
+  children,
+}: {
+  option: Option;
+  children?: React.ReactNode;
+}) {
+  const { value, maxSelected } = useMultiSelect();
+  return (
+    <ComboboxItem
+      data-slot="multi-select-item"
+      value={option}
+      disabled={
+        option.disabled ||
+        (maxSelected !== undefined && value.length >= maxSelected && !value.includes(option.value))
+      }
+    >
+      {children ?? option.label}
+    </ComboboxItem>
+  );
+}
+export function MultiSelectEmpty() {
+  const { labels, loading } = useMultiSelect();
+  return (
+    <ComboboxEmpty data-slot="multi-select-empty">
+      {loading ? labels.loading : labels.empty}
+    </ComboboxEmpty>
+  );
+}
+export function MultiSelectGroup(
+  props: React.ComponentProps<'div'> & { items?: readonly Option[] }
+) {
+  return <ComboboxGroup {...props} data-slot="multi-select-group" />;
+}
+export function MultiSelectLabel(props: React.ComponentProps<'div'>) {
+  return <ComboboxLabel {...props} data-slot="multi-select-label" />;
+}
+export function MultiSelectClear() {
+  const { value, setValue, labels, disabled } = useMultiSelect();
+  return (
+    <Button
+      data-slot="multi-select-clear"
+      type="button"
+      variant="ghost"
+      disabled={disabled || !value.length}
+      onClick={() => setValue([])}
+    >
+      {labels.clear}
+    </Button>
+  );
+}
+export function MultiSelectSelectedList() {
+  const { options, value } = useMultiSelect();
+  return (
+    <div data-slot="multi-select-selected-list" className="flex flex-wrap gap-1">
+      {value.map((item) => {
+        const option = options.find((candidate) => candidate.value === item);
+        return (
+          option && (
+            <Badge key={`${typeof item}:${item}`} variant="secondary">
+              <span className="truncate">{option.label}</span>
+              <Remove option={option} />
+            </Badge>
+          )
+        );
+      })}
+    </div>
+  );
+}
+
+function MultiSelectPopup() {
+  return (
+    <MultiSelectContent>
+      <MultiSelectEmpty />
+      <MultiSelectList>
+        {(option) => (
+          <MultiSelectItem key={`${typeof option.value}:${option.value}`} option={option} />
+        )}
+      </MultiSelectList>
+    </MultiSelectContent>
+  );
+}
+
+function MultiSelectDefaultControl({ label }: { label: string }) {
+  return (
+    <MultiSelectChips>
+      <MultiSelectChipList />
+      <MultiSelectInput aria-label={label} />
+    </MultiSelectChips>
+  );
+}
+
+export function MultiSelect<T extends Value = string>(
+  props: Omit<MultiSelectRootProps<T>, 'children'> & { 'aria-label'?: string }
+) {
+  const { 'aria-label': ariaLabel, ...root } = props;
+  return (
+    <MultiSelectRoot {...root}>
+      <MultiSelectDefaultControl
+        label={ariaLabel ?? root.labels?.placeholder ?? 'Select options'}
+      />
+      <MultiSelectPopup />
+    </MultiSelectRoot>
+  );
+}
