@@ -151,6 +151,7 @@ describe('per-base example imports', () => {
       'overflow.tsx',
       'selected-list.tsx',
       'trigger.tsx',
+      'with-icons.tsx',
     ],
     'password-input': [
       'custom-labels.tsx',

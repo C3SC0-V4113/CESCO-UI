@@ -47,6 +47,11 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/multi-select/custom-items')),
     aria: lazy(() => import('../_examples/aria/multi-select/custom-items')),
   },
+  'with-icons': {
+    base: lazy(() => import('../_examples/base/multi-select/with-icons')),
+    radix: lazy(() => import('../_examples/radix/multi-select/with-icons')),
+    aria: lazy(() => import('../_examples/aria/multi-select/with-icons')),
+  },
   'async-search': {
     base: lazy(() => import('../_examples/base/multi-select/async-search')),
     radix: lazy(() => import('../_examples/radix/multi-select/async-search')),
@@ -110,6 +115,12 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       description: 'Add an avatar and description to each option.',
       source: readExampleSource(base, 'multi-select', 'custom-items.tsx'),
       preview: renderPreview(previews['custom-items']),
+    },
+    'with-icons': {
+      title: 'With icons',
+      description: 'Compose icons in options and selected chips.',
+      source: readExampleSource(base, 'multi-select', 'with-icons.tsx'),
+      preview: renderPreview(previews['with-icons']),
     },
     'async-search': {
       title: 'Async search',

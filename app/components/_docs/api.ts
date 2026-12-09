@@ -214,6 +214,13 @@ export const multiSelectApi: ApiProp[] = [
       'Compose the inline search control. ChipList max limits visible chips and displays an overflow count.',
   },
   {
+    name: 'MultiSelectChipList / MultiSelectValue / MultiSelectSelectedList children',
+    type: '(option: MultiSelectOption) => ReactNode',
+    defaultValue: 'undefined',
+    description:
+      'Render custom content for each selected option. Value defaults to the selection count; lists default to labels.',
+  },
+  {
     name: 'MultiSelectTrigger / MultiSelectValue / MultiSelectSearch',
     type: 'composition',
     defaultValue: '—',
