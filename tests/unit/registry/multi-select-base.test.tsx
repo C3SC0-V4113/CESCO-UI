@@ -301,6 +301,42 @@ describe.each([
     expect(screen.getByRole('combobox', { name: 'Food' }).getAttribute('disabled')).not.toBeNull();
   });
 
+  it('keeps the selection when Escape closes the popup and is pressed again', () => {
+    const onValueChange = vi.fn();
+    render(
+      <form data-testid="form">
+        <api.MultiSelectRoot
+          options={flatOptions}
+          defaultValue={['apple', 'carrot']}
+          onValueChange={onValueChange}
+          name="food"
+        >
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+          <api.MultiSelectContent>
+            <api.MultiSelectList>
+              {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+            </api.MultiSelectList>
+          </api.MultiSelectContent>
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    focus(baseName, input);
+    fireEvent.keyDown(input, { key: 'Escape' });
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Carrot' })).toBeTruthy();
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
+      'apple',
+      'carrot',
+    ]);
+    expect(onValueChange).not.toHaveBeenCalledWith([]);
+  });
+
   it('server-renders the initial selection and stable English labels', () => {
     expect(
       renderToString(

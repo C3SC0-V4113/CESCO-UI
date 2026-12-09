@@ -57,12 +57,13 @@ function Provider({ children }: { children: React.ReactNode }) {
       disabled={state.disabled}
       isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
       itemToStringLabel={(item: Option) => item.label}
-      onValueChange={(items: Option[]) =>
+      onValueChange={(items: Option[], eventDetails) => {
+        if (eventDetails.reason === 'escape-key') return;
         state.setValue([
           ...items.map((item) => item.value),
           ...state.value.filter((value) => !state.options.some((option) => option.value === value)),
-        ])
-      }
+        ]);
+      }}
     >
       {children}
     </Combobox>
