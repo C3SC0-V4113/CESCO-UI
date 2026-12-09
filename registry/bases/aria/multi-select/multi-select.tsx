@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { Autocomplete, useFilter } from 'react-aria-components';
+import { Autocomplete, Collection, Header, ListBoxSection, useFilter } from 'react-aria-components';
 
 import { Badge } from '@/registry/bases/aria/ui/badge';
 import { Button } from '@/registry/bases/aria/ui/button';
@@ -11,7 +11,6 @@ import {
   ComboboxChipList,
   ComboboxChips,
   ComboboxChipsInput,
-  ComboboxCollection,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxGroup,
@@ -262,17 +261,22 @@ export function MultiSelectList({ children }: { children: (option: Option) => Re
   const grouped = options.some((item) => item.group !== undefined);
   const groups = Array.from(new Set(options.map((item) => item.group ?? ''))).map((group) => ({
     id: group,
-    items: options.filter((item) => (item.group ?? '') === group),
+    children: options.filter((item) => (item.group ?? '') === group),
   }));
   if (presentation === 'trigger') {
     return (
       <SelectList data-slot="multi-select-list" items={grouped ? groups : options}>
         {(item: Option | (typeof groups)[number]) =>
-          'items' in item ? (
-            <SelectGroup id={item.id} data-slot="multi-select-group">
-              <SelectLabel data-slot="multi-select-label">{item.id}</SelectLabel>
-              <ComboboxCollection items={item.items}>{children}</ComboboxCollection>
-            </SelectGroup>
+          'children' in item ? (
+            <ListBoxSection id={item.id} items={item.children} data-slot="multi-select-group">
+              <Header
+                className="px-2 py-1.5 text-xs text-muted-foreground"
+                data-slot="multi-select-label"
+              >
+                {item.id}
+              </Header>
+              <Collection items={item.children}>{children}</Collection>
+            </ListBoxSection>
           ) : (
             children(item)
           )
@@ -283,11 +287,16 @@ export function MultiSelectList({ children }: { children: (option: Option) => Re
   return (
     <ComboboxList data-slot="multi-select-list" items={grouped ? groups : options}>
       {(item: Option | (typeof groups)[number]) =>
-        'items' in item ? (
-          <ComboboxGroup id={item.id} data-slot="multi-select-group">
-            <ComboboxLabel data-slot="multi-select-label">{item.id}</ComboboxLabel>
-            <ComboboxCollection items={item.items}>{children}</ComboboxCollection>
-          </ComboboxGroup>
+        'children' in item ? (
+          <ListBoxSection id={item.id} items={item.children} data-slot="multi-select-group">
+            <Header
+              className="px-2 py-1.5 text-xs text-muted-foreground"
+              data-slot="multi-select-label"
+            >
+              {item.id}
+            </Header>
+            <Collection items={item.children}>{children}</Collection>
+          </ListBoxSection>
         ) : (
           children(item)
         )

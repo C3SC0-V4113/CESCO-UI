@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
 
@@ -9,27 +11,183 @@ const options = [
   { value: 'pear', label: 'Pear', group: 'Fruit', disabled: true },
   { value: 'carrot', label: 'Carrot', group: 'Vegetables' },
 ];
+const flatOptions = options.map((option) => ({
+  value: option.value,
+  label: option.label,
+  ...(option.disabled ? { disabled: true } : {}),
+}));
+
+function search(apiName: string, input: HTMLElement, value: string) {
+  if (apiName === 'aria') {
+    fireEvent.change(input, { target: { value } });
+  } else {
+    fireEvent.input(input, { target: { value }, inputType: 'insertText' });
+  }
+}
+
+function focus(apiName: string, input: HTMLElement) {
+  void apiName;
+  act(() => (input as HTMLInputElement).focus());
+}
 
 describe.each([
   ['base', Base],
   ['radix', Radix],
-] as const)('MultiSelect %s', (_name, api) => {
-  it('filters grouped options and selects an enabled item', async () => {
-    render(<api.MultiSelect options={options} aria-label="Food" />);
+  ['aria', Aria],
+] as const)('MultiSelect %s', (baseName, api) => {
+  it('supports controlled selection', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <api.MultiSelect
+        options={flatOptions}
+        value={[]}
+        onValueChange={onValueChange}
+        aria-label="Food"
+      />
+    );
     const input = screen.getByRole('combobox', { name: 'Food' });
-    fireEvent.focus(input);
-    fireEvent.input(input, { target: { value: 'Apple' }, inputType: 'insertText' });
-    const apple = await screen.findByRole('option', { name: 'Apple' });
+    focus(baseName, input);
+    search(baseName, input, 'Apple');
+    fireEvent.click(await screen.findByRole('option', { name: 'Apple' }));
+    expect(onValueChange).toHaveBeenCalledWith(['apple']);
+    expect(screen.queryByRole('button', { name: 'Remove Apple' })).toBeNull();
+  });
+
+  it('supports uncontrolled selection', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <api.MultiSelect options={flatOptions} aria-label="Food" onValueChange={onValueChange} />
+    );
+    const uncontrolledInput = screen.getByRole('combobox', { name: 'Food' });
+    focus(baseName, uncontrolledInput);
+    search(baseName, uncontrolledInput, 'Apple');
+    fireEvent.click(await screen.findByRole('option', { name: 'Apple' }));
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledWith(['apple']));
+  });
+
+  it('selects with ArrowDown and Enter and removes the last chip with Backspace', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <api.MultiSelect options={flatOptions} aria-label="Food" onValueChange={onValueChange} />
+    );
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    focus(baseName, input);
+    search(baseName, input, 'Apple');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onValueChange).toHaveBeenCalledWith(['apple']);
+
+    search(baseName, input, '');
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    await waitFor(() => expect(onValueChange).toHaveBeenLastCalledWith([]));
+  });
+
+  it('filters options and renders an overridable empty state', async () => {
+    render(
+      <api.MultiSelect
+        options={flatOptions}
+        aria-label="Food"
+        labels={{ empty: 'Nothing matched' }}
+      />
+    );
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    focus(baseName, input);
+    search(baseName, input, 'App');
+    expect(await screen.findByRole('option', { name: 'Apple' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Carrot' })).toBeNull();
+
+    search(baseName, input, 'xyz');
+    expect(await screen.findByText('Nothing matched')).toBeTruthy();
+  });
+
+  it('renders groups and keeps disabled options unavailable', async () => {
+    render(
+      <api.MultiSelectRoot options={options} presentation="trigger">
+        <api.MultiSelectTrigger aria-label="Food">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent>
+          <api.MultiSelectSearch aria-label="Search food" />
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+    fireEvent.click(
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' })
+    );
+    expect(await screen.findByRole('option', { name: 'Apple' })).toBeTruthy();
     expect(screen.getByText('Fruit')).toBeTruthy();
-    fireEvent.click(apple);
-    expect(await screen.findByRole('button', { name: 'Remove Apple' })).toBeTruthy();
+    expect(screen.getByText('Vegetables')).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Pear' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('blocks selection above maxSelected', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <api.MultiSelectRoot
+        options={options}
+        defaultValue={['apple']}
+        maxSelected={1}
+        presentation="trigger"
+        onValueChange={onValueChange}
+      >
+        <api.MultiSelectTrigger aria-label="Food">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent>
+          <api.MultiSelectSearch aria-label="Search food" />
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+    fireEvent.click(
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' })
+    );
+    const carrot = await screen.findByRole('option', { name: 'Carrot' });
+    expect(
+      carrot.getAttribute('aria-disabled') === 'true' ||
+        carrot.hasAttribute('data-disabled') ||
+        carrot.hasAttribute('disabled')
+    ).toBe(true);
+    fireEvent.click(carrot);
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('shows +N overflow and removes a selected item with its accessible button', async () => {
+    render(
+      <api.MultiSelectRoot
+        options={options}
+        defaultValue={['apple', 'carrot']}
+        labels={{ overflow: (count) => `${count} more selected` }}
+      >
+        <api.MultiSelectChips>
+          <api.MultiSelectChipList max={1} />
+          <api.MultiSelectInput aria-label="Food" />
+        </api.MultiSelectChips>
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+    expect(screen.getByText('1 more selected')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Apple' })).toBeNull());
   });
 
-  it('opens a summary trigger and offers search with a multi-select list', async () => {
+  it('honors overridable labels and exposes a multi-select listbox in trigger mode', async () => {
     render(
-      <api.MultiSelectRoot options={options}>
+      <api.MultiSelectRoot
+        options={options}
+        presentation="trigger"
+        labels={{ placeholder: 'Pick food', selectedCount: (count) => `${count} chosen` }}
+      >
         <api.MultiSelectTrigger aria-label="Food">
           <api.MultiSelectValue />
         </api.MultiSelectTrigger>
@@ -42,45 +200,64 @@ describe.each([
         </api.MultiSelectContent>
       </api.MultiSelectRoot>
     );
-    fireEvent.click(screen.getByRole('combobox', { name: 'Food' }));
+    fireEvent.click(
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Food' })
+    );
     const list = await screen.findByRole('listbox');
     expect(list.getAttribute('aria-multiselectable')).toBe('true');
-    expect(screen.getByRole('option', { name: 'Pear' }).getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByRole('combobox', { name: 'Search food' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('option', { name: 'Apple' }));
-    expect(screen.getByText('1 selected')).toBeTruthy();
+    const search = screen.getByRole(baseName === 'aria' ? 'searchbox' : 'combobox', {
+      name: 'Search food',
+    });
+    expect(search).toBeTruthy();
+    fireEvent.click(await screen.findByRole('option', { name: 'Apple' }));
+    expect(await screen.findByText('1 chosen')).toBeTruthy();
   });
 
-  it('renders overflow, enforces limits, and serializes selected values', async () => {
-    const onValueChange = vi.fn();
+  it('serializes selected values in FormData and honors disabled state', () => {
+    const view = render(
+      <form data-testid="form">
+        <api.MultiSelectRoot options={options} defaultValue={['apple', 'carrot']} name="food">
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+        </api.MultiSelectRoot>
+      </form>
+    );
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
+      'apple',
+      'carrot',
+    ]);
+    view.unmount();
     render(
       <form data-testid="form">
         <api.MultiSelectRoot
           options={options}
           defaultValue={['apple', 'carrot']}
-          maxSelected={2}
           name="food"
-          onValueChange={onValueChange}
-          labels={{ overflow: (n) => `${n} more` }}
+          disabled
         >
           <api.MultiSelectChips>
-            <api.MultiSelectChipList max={1} />
+            <api.MultiSelectChipList />
             <api.MultiSelectInput aria-label="Food" />
           </api.MultiSelectChips>
-          <api.MultiSelectContent>
-            <api.MultiSelectList>
-              {(option) => <api.MultiSelectItem key={option.value} option={option} />}
-            </api.MultiSelectList>
-          </api.MultiSelectContent>
         </api.MultiSelectRoot>
       </form>
     );
-    expect(screen.getByText('1 more')).toBeTruthy();
-    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
-      'apple',
-      'carrot',
-    ]);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
-    expect(onValueChange).toHaveBeenCalledWith(['carrot']);
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([]);
+    expect(screen.getByRole('combobox', { name: 'Food' }).getAttribute('disabled')).not.toBeNull();
+  });
+
+  it('server-renders the initial selection and stable English labels', () => {
+    expect(
+      renderToString(
+        <api.MultiSelect options={options} defaultValue={['apple']} name="food" aria-label="Food" />
+      )
+    ).toMatch(/name="food"[\s\S]*value="apple"[\s\S]*Apple/);
+    expect(
+      renderToString(
+        <api.MultiSelect options={options} defaultValue={['apple']} name="food" aria-label="Food" />
+      )
+    ).not.toContain('undefined');
   });
 });
