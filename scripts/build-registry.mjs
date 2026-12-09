@@ -8,12 +8,42 @@
 //   through registryDependencies look, so each base's output is copied as-is
 //   to all of its styles.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 export const BASES = ['base', 'radix', 'aria'];
 export const STYLES = ['vega', 'nova', 'maia', 'lyra', 'mira', 'luma', 'rhea', 'sera'];
 const root = path.resolve(import.meta.dirname, '..');
+const require = createRequire(import.meta.url);
+function findShadcnCli() {
+  let directory = path.dirname(require.resolve('shadcn'));
+  while (true) {
+    const packagePath = path.join(directory, 'package.json');
+    if (existsSync(packagePath)) {
+      const manifest = JSON.parse(readFileSync(packagePath, 'utf8'));
+      if (manifest.name === 'shadcn') {
+        const bin = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.shadcn;
+        if (typeof bin !== 'string' || !bin || !existsSync(path.resolve(directory, bin))) {
+          throw new Error(`The installed shadcn package has no valid CLI bin: ${packagePath}`);
+        }
+        return path.resolve(directory, bin);
+      }
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) throw new Error('Could not find the installed shadcn package.json.');
+    directory = parent;
+  }
+}
+const shadcnCli = findShadcnCli();
 const out = path.join(root, 'public/r');
 const tmp = path.join(root, '.registry-build');
 const source = readFileSync(path.join(root, 'registry.json'), 'utf8');
@@ -100,7 +130,7 @@ try {
     writeFileSync(registryFile, `${JSON.stringify(registry, null, 2)}\n`);
 
     const baseOut = path.join(tmp, 'out', base);
-    execFileSync('npx', ['shadcn', 'build', registryFile, '-o', baseOut], {
+    execFileSync(process.execPath, [shadcnCli, 'build', registryFile, '-o', baseOut], {
       cwd: root,
       stdio: 'inherit',
     });
