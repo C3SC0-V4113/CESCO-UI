@@ -337,6 +337,54 @@ describe.each([
     expect(onValueChange).not.toHaveBeenCalledWith([]);
   });
 
+  it('restores defaultValue when the native form resets', () => {
+    render(
+      <form data-testid="form">
+        <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name="food">
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
+    expect(new FormData(form).getAll('food')).toEqual([]);
+
+    fireEvent.reset(form);
+
+    expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
+    expect(new FormData(form).getAll('food')).toEqual(['apple']);
+  });
+
+  it('notifies the owner of a controlled form reset with defaultValue', () => {
+    const onValueChange = vi.fn();
+    render(
+      <form data-testid="form">
+        <api.MultiSelectRoot
+          options={flatOptions}
+          value={['carrot']}
+          defaultValue={['apple']}
+          onValueChange={onValueChange}
+          name="food"
+        >
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+        </api.MultiSelectRoot>
+      </form>
+    );
+
+    fireEvent.reset(screen.getByTestId('form'));
+
+    expect(onValueChange).toHaveBeenCalledWith(['apple']);
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
+      'carrot',
+    ]);
+  });
+
   it('server-renders the initial selection and stable English labels', () => {
     expect(
       renderToString(

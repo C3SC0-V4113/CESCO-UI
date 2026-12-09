@@ -152,7 +152,8 @@ export const multiSelectApi: ApiProp[] = [
     name: 'value / defaultValue',
     type: 'readonly T[]',
     defaultValue: '[]',
-    description: 'Controlled or initial selected values.',
+    description:
+      'Controlled or initial selected values. Native form reset restores defaultValue when uncontrolled; in controlled mode it calls onValueChange(defaultValue), and the owner must update value.',
   },
   {
     name: 'onValueChange',

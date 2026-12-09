@@ -32,6 +32,7 @@ const defaultMultiSelectLabels: MultiSelectLabels = {
   remove: (label) => `Remove ${label}`,
   selectedCount: (count) => `${count} selected`,
 };
+const emptyValues: readonly MultiSelectValue[] = [];
 
 export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
   options: readonly MultiSelectOption<T>[];
@@ -74,7 +75,7 @@ export function useMultiSelect() {
 export function MultiSelectRoot<T extends MultiSelectValue = string>({
   options,
   value,
-  defaultValue = [],
+  defaultValue = emptyValues as readonly T[],
   onValueChange,
   labels,
   name,
@@ -86,8 +87,22 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   loading = false,
   children,
 }: MultiSelectRootProps<T>) {
+  const rootRef = React.useRef<HTMLDivElement>(null);
   const [uncontrolled, setUncontrolled] = React.useState<readonly T[]>(defaultValue);
   const selected = value ?? uncontrolled;
+  const handleReset = React.useEffectEvent(() => {
+    const resetValue = [...defaultValue];
+    if (value === undefined) setUncontrolled(resetValue);
+    else onValueChange?.(resetValue);
+  });
+  React.useEffect(() => {
+    const form = rootRef.current?.closest('form');
+    if (!form) return;
+
+    const listener = () => handleReset();
+    form.addEventListener('reset', listener);
+    return () => form.removeEventListener('reset', listener);
+  }, []);
   const setValue = React.useCallback(
     (next: MultiSelectValue[]) => {
       if (disabled) return;
@@ -127,7 +142,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   );
   return (
     <MultiSelectContext.Provider value={context}>
-      <div data-slot="multi-select-root">
+      <div ref={rootRef} data-slot="multi-select-root">
         {name &&
           selected.map((item) => (
             <input
