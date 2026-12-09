@@ -85,8 +85,10 @@ describe.each([
         </api.MultiSelectChips>
       </api.MultiSelectRoot>
     );
-    const view = render(controlledView(['a'], [{ value: 'a', label: 'Apple' }]));
+    const appleOption = [{ value: 'a', label: 'Apple' }];
+    const view = render(controlledView([], appleOption));
 
+    view.rerender(controlledView(['a'], appleOption));
     view.rerender(controlledView(['a'], []));
 
     expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
