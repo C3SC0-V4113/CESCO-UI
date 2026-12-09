@@ -439,6 +439,64 @@ describe.each([
     expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([]);
   });
 
+  it('moves focus to the next remove button, then back to the input', async () => {
+    render(
+      <api.MultiSelectRoot options={flatOptions} defaultValue={['apple', 'carrot']}>
+        <api.MultiSelectChips>
+          <api.MultiSelectChipList />
+          <api.MultiSelectInput aria-label="Food" />
+        </api.MultiSelectChips>
+      </api.MultiSelectRoot>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: 'Remove Carrot' })).toHaveFocus(),
+      { timeout: 100 }
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Carrot' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Food' })).toHaveFocus(), {
+      timeout: 100,
+    });
+  });
+
+  it('moves focus to the previous remove button when removing the last chip', async () => {
+    render(
+      <api.MultiSelectRoot options={flatOptions} defaultValue={['apple', 'carrot']}>
+        <api.MultiSelectChips>
+          <api.MultiSelectChipList />
+          <api.MultiSelectInput aria-label="Food" />
+        </api.MultiSelectChips>
+      </api.MultiSelectRoot>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Carrot' }));
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: 'Remove Apple' })).toHaveFocus(),
+      { timeout: 100 }
+    );
+  });
+
+  it('returns focus to the trigger when the last selected badge is removed', async () => {
+    render(
+      <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} presentation="trigger">
+        <api.MultiSelectTrigger aria-label="Food">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectSelectedList />
+      </api.MultiSelectRoot>
+    );
+    const trigger =
+      baseName === 'aria'
+        ? screen.getAllByRole('button', { name: 'Food' })[0]
+        : screen.getByRole('combobox', { name: 'Food' });
+    const removeButton =
+      baseName === 'aria'
+        ? screen.getAllByRole('button', { name: 'Food' })[1]
+        : screen.getByRole('button', { name: 'Remove Apple' });
+    fireEvent.click(removeButton);
+    await waitFor(() => expect(trigger).toHaveFocus(), { timeout: 100 });
+  });
+
   it('server-renders the initial selection and stable English labels', () => {
     expect(
       renderToString(

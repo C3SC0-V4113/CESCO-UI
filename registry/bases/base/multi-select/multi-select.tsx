@@ -84,7 +84,7 @@ export function MultiSelectChips(props: React.ComponentProps<'div'>) {
 }
 
 function Remove({ option }: { option: Option }) {
-  const { value, setValue, labels, disabled } = useMultiSelect();
+  const { removeValue, labels, disabled } = useMultiSelect();
   return (
     <Button
       type="button"
@@ -92,8 +92,10 @@ function Remove({ option }: { option: Option }) {
       size="icon-xs"
       disabled={disabled}
       aria-label={labels.remove(option.label)}
+      data-slot="combobox-chip-remove"
+      data-multi-select-value={`${typeof option.value}:${option.value}`}
       onKeyDown={(event) => event.stopPropagation()}
-      onClick={() => setValue(value.filter((item) => item !== option.value))}
+      onClick={() => removeValue(option.value)}
     >
       <IconPlaceholder
         lucide="XIcon"

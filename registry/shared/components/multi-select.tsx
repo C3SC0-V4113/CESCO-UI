@@ -63,6 +63,7 @@ interface MultiSelectContextValue {
   onInputValueChange?: (value: string) => void;
   loading: boolean;
   setValue: (value: MultiSelectValue[]) => void;
+  removeValue: (value: MultiSelectValue) => void;
 }
 
 const MultiSelectContext = React.createContext<MultiSelectContextValue | null>(null);
@@ -159,6 +160,39 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     },
     [disabled, maxSelected, onValueChange, rememberSelectedOptions, selected.length, value]
   );
+  const removeValue = React.useCallback(
+    (removedValue: MultiSelectValue) => {
+      const index = selected.findIndex((item) => item === removedValue);
+      if (index < 0) return;
+      const next = selected.filter((item) => item !== removedValue);
+      setValue([...next]);
+      queueMicrotask(() => {
+        const root = rootRef.current;
+        if (!root) return;
+        const nextFocusValue = next[index] ?? next[index - 1];
+        if (nextFocusValue !== undefined) {
+          const valueKey = `${typeof nextFocusValue}:${nextFocusValue}`;
+          const removeButtons = root.querySelectorAll<HTMLButtonElement>(
+            '[data-slot="combobox-chip-remove"]'
+          );
+          const nextButton = [...removeButtons].find(
+            (button) => button.dataset.multiSelectValue === valueKey
+          );
+          if (nextButton) {
+            nextButton.focus();
+            return;
+          }
+        }
+        const input = root.querySelector<HTMLInputElement>('[data-slot="multi-select-input"]');
+        if (input) {
+          input.focus();
+          return;
+        }
+        root.querySelector<HTMLButtonElement>('[data-slot="multi-select-trigger"]')?.focus();
+      });
+    },
+    [selected, setValue]
+  );
   const context = React.useMemo(
     () => ({
       options,
@@ -172,6 +206,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       onInputValueChange: handleInputValueChange,
       loading,
       setValue,
+      removeValue,
     }),
     [
       options,
@@ -185,6 +220,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       handleInputValueChange,
       loading,
       setValue,
+      removeValue,
     ]
   );
   return (
