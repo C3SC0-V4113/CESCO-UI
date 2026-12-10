@@ -1,3 +1,6 @@
+import Link from 'next/link';
+
+import { buttonVariants } from '@/components/ui/button';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import {
   Table,
@@ -14,6 +17,7 @@ import { ExampleCodeDisclosure } from './example-code-disclosure';
 import { ExamplePreview } from './example-preview';
 
 import type { ApiProp, ComponentExample } from '../_docs/types';
+import type { ReactNode } from 'react';
 
 function ExampleCode({ example }: { example: ComponentExample }) {
   return (
@@ -25,7 +29,7 @@ function ExampleCode({ example }: { example: ComponentExample }) {
   );
 }
 
-function ExampleShowcase({ example }: { example: ComponentExample }) {
+export function ExampleShowcase({ example }: { example: ComponentExample }) {
   return (
     <div data-slot="example-showcase" className="min-w-0 overflow-hidden rounded-lg border bg-card">
       <div className="min-w-0 px-5 py-6 sm:px-8 sm:py-8">
@@ -126,6 +130,24 @@ export function ExamplesSection({ examples }: { examples: ComponentExample[] }) 
           <ExampleShowcase example={example} />
         </section>
       ))}
+    </section>
+  );
+}
+
+export function FormSection({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <section id="form" aria-labelledby="form-heading" className="min-w-0 space-y-4">
+      <h2 id="form-heading" className="text-xl font-semibold tracking-tight">
+        Form
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        Use {title} with React Hook Form or TanStack Form and shadcn Field primitives. The
+        integration is the same across every base.
+      </p>
+      {children}
+      <Link href="/forms" className={buttonVariants({ variant: 'outline' })}>
+        Read the Forms guide
+      </Link>
     </section>
   );
 }

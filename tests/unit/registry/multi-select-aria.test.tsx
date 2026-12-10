@@ -1,0 +1,114 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { Field, FieldError } from '@/components/ui/field';
+import * as api from '@/registry/bases/aria/multi-select/multi-select';
+
+const options = [
+  { value: 'apple', label: 'Apple' },
+  { value: 'pear', label: 'Pear' },
+];
+
+describe('aria multi-select', () => {
+  it('shows selected chips with removable labels', () => {
+    render(<api.MultiSelect options={options} defaultValue={['apple']} aria-label="Food" />);
+    expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
+    expect(screen.queryByRole('button', { name: 'Remove Apple' })).toBeNull();
+  });
+  it('filters and selects options using the chips input', async () => {
+    render(<api.MultiSelect options={options} aria-label="Food" />);
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: 'App' } });
+    const option = await screen.findByRole('option', { name: 'Apple' });
+    fireEvent.click(option);
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(await screen.findByRole('button', { name: 'Remove Apple' })).toBeTruthy();
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(screen.queryByRole('button', { name: 'Remove Apple' })).toBeNull();
+  });
+  it('opens and searches the trigger presentation', async () => {
+    render(
+      <api.MultiSelectRoot presentation="trigger" options={options}>
+        <api.MultiSelectTrigger aria-label="Food">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent>
+          <api.MultiSelectSearch aria-label="Search food" />
+          <api.MultiSelectEmpty />
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Food/ }));
+    expect((await screen.findByRole('listbox')).getAttribute('aria-multiselectable')).toBe('true');
+    expect(screen.getByRole('searchbox', { name: 'Search food' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('option', { name: 'Apple' }));
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search food' }), {
+      target: { value: 'xyz' },
+    });
+    expect(await screen.findByText('No results')).toBeTruthy();
+  });
+
+  it('honors disabled on the trigger while the root stays enabled', () => {
+    render(
+      <api.MultiSelectRoot presentation="trigger" options={options}>
+        <api.MultiSelectTrigger aria-label="Food" disabled>
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+
+    const trigger = screen.getByRole('button', { name: /Food/ });
+    expect(trigger.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
+  it('maps tabIndex -1 to the React Aria trigger tab order prop', () => {
+    render(
+      <api.MultiSelectRoot presentation="trigger" options={options}>
+        <api.MultiSelectTrigger aria-label="Food" tabIndex={-1}>
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+
+    expect(screen.getByRole('button', { name: /Food/ }).tabIndex).toBe(-1);
+  });
+
+  it('links Field error text from the invalid trigger', () => {
+    render(
+      <Field data-invalid="true">
+        <api.MultiSelectRoot presentation="trigger" options={options} invalid>
+          <api.MultiSelectTrigger aria-label="Food" aria-describedby="food-error">
+            <api.MultiSelectValue />
+          </api.MultiSelectTrigger>
+        </api.MultiSelectRoot>
+        <FieldError id="food-error">Choose at least one option.</FieldError>
+      </Field>
+    );
+
+    const trigger = screen.getByRole('button', { name: /Food/ });
+    expect(trigger.getAttribute('data-invalid')).toBe('true');
+    expect(trigger.getAttribute('aria-describedby')).toContain('food-error');
+    expect(screen.getByText('Choose at least one option.').id).toBe('food-error');
+  });
+});

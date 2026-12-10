@@ -4,6 +4,40 @@
   "homepage": "https://ui.cescovalle.com",
   "items": [
     {
+      "name": "multi-select",
+      "type": "registry:component",
+      "title": "Multi Select",
+      "description": "A composable searchable multi-select with chips or a summary trigger.",
+      "dependencies": ["cn"],
+      "dependenciesByBase": {
+        "base": ["@base-ui/react"],
+        "radix": ["@base-ui/react"],
+        "aria": ["react-aria-components"]
+      },
+      "registryDependenciesByBase": {
+        "base": ["badge", "button", "combobox"],
+        "radix": ["badge", "button", "combobox"],
+        "aria": ["badge", "button", "combobox", "input-group", "select"]
+      },
+      "files": [
+        {
+          "path": "registry/shared/components/multi-select.tsx",
+          "type": "registry:component",
+          "target": "components/multi-select/multi-select-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/multi-select/multi-select.tsx",
+          "type": "registry:component",
+          "target": "components/multi-select/index.tsx"
+        }
+      ],
+      "filesByBase": {
+        "base": [],
+        "radix": [],
+        "aria": []
+      }
+    },
+    {
       "name": "phone-input",
       "type": "registry:component",
       "title": "Phone Input",

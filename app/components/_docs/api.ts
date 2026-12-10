@@ -139,3 +139,110 @@ export const phoneInputPartsApi: ApiProp[] = [
     description: 'Ref forwarded to the underlying number input.',
   },
 ];
+
+export const multiSelectApi: ApiProp[] = [
+  {
+    name: 'options',
+    type: 'readonly MultiSelectOption<T>[]',
+    defaultValue: 'required',
+    description:
+      'Options have a string or number value, a label, and optional group and disabled fields.',
+  },
+  {
+    name: 'value / defaultValue',
+    type: 'readonly T[]',
+    defaultValue: '[]',
+    description:
+      'Controlled or initial selected values. Native form reset restores defaultValue when uncontrolled; in controlled mode it calls onValueChange(defaultValue), and the owner must update value.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: T[]) => void',
+    defaultValue: 'undefined',
+    description: 'Called when selection changes.',
+  },
+  {
+    name: 'name',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'Submits each selected value as a hidden input with this name.',
+  },
+  {
+    name: 'disabled / invalid',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Disable selection or expose its invalid state. The aria trigger uses data-invalid per the official shadcn Select contract; Base UI and Radix use aria-invalid.',
+  },
+  {
+    name: 'maxSelected',
+    type: 'number',
+    defaultValue: 'unlimited',
+    description: 'Maximum number of selected values.',
+  },
+  {
+    name: 'inputValue / onInputValueChange',
+    type: 'string / (value: string) => void',
+    defaultValue: 'uncontrolled',
+    description: 'Control search text, for example when loading results asynchronously.',
+  },
+  {
+    name: 'loading',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Show the loading label in the empty state while results are loading.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<MultiSelectLabels>',
+    defaultValue: 'English labels',
+    description:
+      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, and selectedCount.',
+  },
+  {
+    name: 'presentation',
+    type: '\"chips\" | \"trigger\"',
+    defaultValue: '\"chips\"',
+    description:
+      'On MultiSelectRoot, choose the trigger presentation when composing a summary button.',
+  },
+  {
+    name: 'MultiSelectChips / MultiSelectChipList / MultiSelectInput',
+    type: 'composition',
+    defaultValue: '—',
+    description:
+      'Compose the inline search control. ChipList max limits visible chips and displays an overflow count.',
+  },
+  {
+    name: 'MultiSelectChipList / MultiSelectValue / MultiSelectSelectedList children',
+    type: '(option: MultiSelectOption) => ReactNode',
+    defaultValue: 'undefined',
+    description:
+      'Render custom content for each selected option. Value defaults to the selection count; lists default to labels.',
+  },
+  {
+    name: 'MultiSelectTrigger / MultiSelectValue / MultiSelectSearch',
+    type: 'composition',
+    defaultValue: '—',
+    description: 'Compose a summary trigger and a search field inside the popup.',
+  },
+  {
+    name: 'MultiSelectContent / MultiSelectList / MultiSelectItem',
+    type: 'composition',
+    defaultValue: '—',
+    description:
+      'Render the popup. MultiSelectList accepts a function that receives an option; items accept custom children.',
+  },
+  {
+    name: 'MultiSelectGroup / MultiSelectLabel / MultiSelectEmpty',
+    type: 'composition',
+    defaultValue: '—',
+    description: 'Group options, label groups, and show an empty or loading message.',
+  },
+  {
+    name: 'MultiSelectSelectedList / MultiSelectClear',
+    type: 'composition',
+    defaultValue: '—',
+    description: 'Place removable selected badges or a clear action inside the root.',
+  },
+];

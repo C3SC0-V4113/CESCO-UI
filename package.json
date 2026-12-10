@@ -41,9 +41,11 @@
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
+    "@hookform/resolvers": "^7.0.13",
     "@playwright/test": "^1.64.1",
     "@shadcn/lint": "^0.2.3",
     "@tailwindcss/turbopack": "^4",
+    "@tanstack/react-form": "^1.33.6",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.5",
@@ -68,12 +70,14 @@
     "radix-ui": "^1.8.1",
     "react-aria-components": "^1.22.1",
     "react-doctor": "^0.9.18",
+    "react-hook-form": "^7.93.0",
     "shadcn": "^4.22.1",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vite": "^7.3.7",
     "vite-tsconfig-paths": "^6.1.1",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "zod": "^4.6.7"
   },
   "lint-staged": {
     "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}": [

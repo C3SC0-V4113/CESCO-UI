@@ -1,0 +1,546 @@
+'use client';
+
+import { createContext, useCallback, useContext, useMemo, useId, useState } from 'react';
+import {
+  Autocomplete,
+  ButtonContext,
+  Collection,
+  Header,
+  ListBoxSection,
+  SearchField,
+  TagGroup,
+  TagList,
+  useFilter,
+} from 'react-aria-components';
+
+import { Badge } from '@/registry/bases/aria/ui/badge';
+import { Button } from '@/registry/bases/aria/ui/button';
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxValue,
+} from '@/registry/bases/aria/ui/combobox';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/registry/bases/aria/ui/input-group';
+import {
+  Select,
+  SelectEmpty,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectList,
+  SelectPopover,
+  SelectTrigger,
+  SelectValue,
+} from '@/registry/bases/aria/ui/select';
+import {
+  MultiSelectRoot as SharedRoot,
+  useMultiSelect,
+  type MultiSelectOption,
+  type MultiSelectRootProps,
+  type MultiSelectValue as Value,
+} from '@/registry/shared/components/multi-select';
+import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
+
+import type * as React from 'react';
+
+export type {
+  MultiSelectOption,
+  MultiSelectRootProps,
+} from '@/registry/shared/components/multi-select';
+
+type Option = MultiSelectOption<Value>;
+type Presentation = 'chips' | 'trigger';
+const PresentationContext = createContext<Presentation>('chips');
+const optionKey = (value: Value) =>
+  `multi-select-option:${typeof value}:${encodeURIComponent(String(value))}`;
+const groupKey = (value: string) => `multi-select-group:${encodeURIComponent(value)}`;
+const SearchContext = createContext<{ value: string; onChange: (value: string) => void } | null>(
+  null
+);
+function useSearch() {
+  const context = useContext(SearchContext);
+  if (!context) throw new Error('Multi-select search requires MultiSelectRoot');
+  return context;
+}
+function usePresentation() {
+  return useContext(PresentationContext);
+}
+
+function Provider({
+  children,
+  presentation,
+}: {
+  children: React.ReactNode;
+  presentation: Presentation;
+}) {
+  const state = useMultiSelect();
+  const [search, setSearch] = useState('');
+  const { inputValue, onInputValueChange } = state;
+  const query = inputValue ?? search;
+  const onSearchChange = useCallback(
+    (next: string) => {
+      if (inputValue === undefined) setSearch(next);
+      onInputValueChange?.(next);
+    },
+    [inputValue, onInputValueChange]
+  );
+  const searchContext = useMemo(
+    () => ({ value: query, onChange: onSearchChange }),
+    [query, onSearchChange]
+  );
+  const optionValuesByKey = new Map(
+    [...state.options, ...state.selectedOptions].map((option) => [
+      optionKey(option.value),
+      option.value,
+    ])
+  );
+  const setValue = (next: readonly (string | number)[]) => {
+    if (state.formResetting.current) return;
+    state.setValue([
+      ...next.flatMap((key) => {
+        const value = optionValuesByKey.get(String(key));
+        return value === undefined ? [] : [value];
+      }),
+      ...state.value.filter((value) => !state.options.some((option) => option.value === value)),
+    ]);
+  };
+  const selectedKeys = state.value.map(optionKey);
+  const disabledKeys = state.options
+    .filter(
+      (item) =>
+        item.disabled ||
+        (state.maxSelected !== undefined &&
+          state.value.length >= state.maxSelected &&
+          !state.value.includes(item.value))
+    )
+    .map((item) => optionKey(item.value));
+  const control =
+    presentation === 'trigger' ? (
+      <Select
+        className="max-w-full min-w-0"
+        selectionMode="multiple"
+        aria-label={state.value.length ? ' ' : state.labels.placeholder}
+        value={selectedKeys}
+        onChange={setValue}
+        disabledKeys={disabledKeys}
+        isDisabled={state.disabled}
+        isInvalid={state.invalid}
+      >
+        {children}
+      </Select>
+    ) : (
+      <Combobox
+        selectionMode="multiple"
+        aria-label={state.labels.placeholder}
+        value={selectedKeys}
+        onChange={setValue}
+        disabledKeys={disabledKeys}
+        isDisabled={state.disabled}
+        isInvalid={state.invalid}
+        inputValue={query}
+        onInputChange={onSearchChange}
+        allowsEmptyCollection
+      >
+        {children}
+      </Combobox>
+    );
+  return <SearchContext.Provider value={searchContext}>{control}</SearchContext.Provider>;
+}
+
+export function MultiSelectRoot<T extends Value = string>({
+  children,
+  presentation = 'chips',
+  ...props
+}: MultiSelectRootProps<T>) {
+  return (
+    <SharedRoot {...props}>
+      <PresentationContext.Provider value={presentation}>
+        <Provider presentation={presentation}>{children}</Provider>
+      </PresentationContext.Provider>
+    </SharedRoot>
+  );
+}
+
+export function MultiSelectChips(props: React.ComponentProps<'div'>) {
+  return (
+    <ComboboxChips
+      {...(props as React.ComponentProps<typeof ComboboxChips>)}
+      data-slot="multi-select-chips"
+    />
+  );
+}
+function Remove({ option, slot }: { option: Option; slot?: string | null }) {
+  const { removeValue, labels, disabled } = useMultiSelect();
+  const presentation = usePresentation();
+  const id = useId();
+  const button = (
+    <Button
+      id={id}
+      slot={slot}
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      isDisabled={disabled}
+      aria-label={labels.remove(option.label)}
+      data-slot="combobox-chip-remove"
+      data-multi-select-value={`${typeof option.value}:${option.value}`}
+      onPress={() => removeValue(option.value)}
+    >
+      <IconPlaceholder
+        lucide="XIcon"
+        tabler="IconX"
+        hugeicons="Cancel01Icon"
+        phosphor="XIcon"
+        remixicon="RiCloseLine"
+      />
+    </Button>
+  );
+  if (presentation === 'trigger')
+    return <ButtonContext.Provider value={null}>{button}</ButtonContext.Provider>;
+  return button;
+}
+export function MultiSelectChipList({
+  max,
+  children,
+}: {
+  max?: number;
+  children?: (option: Option) => React.ReactNode;
+}) {
+  const { value, labels, selectedOptions: selected, setValue } = useMultiSelect();
+  const visible = max === undefined ? value.length : Math.min(value.length, Math.max(0, max));
+  return (
+    <div data-slot="multi-select-chip-list" className="contents">
+      <ComboboxValue<Option> className="contents">
+        {() => (
+          <TagGroup
+            aria-label={labels.placeholder}
+            className="contents"
+            data-slot="combobox-chip-list"
+            onRemove={(keys) => setValue(value.filter((item) => !keys.has(optionKey(item))))}
+          >
+            <TagList className="contents" items={selected.slice(0, visible)}>
+              {(option) => (
+                <ComboboxChip
+                  id={optionKey(option.value)}
+                  textValue={option.label}
+                  className="max-w-full min-w-0"
+                  showRemove={false}
+                >
+                  <span className="max-w-full min-w-0 truncate">
+                    {children ? children(option) : option.label}
+                  </span>
+                  <Remove slot={null} option={option} />
+                </ComboboxChip>
+              )}
+            </TagList>
+          </TagGroup>
+        )}
+      </ComboboxValue>
+      {value.length > visible && (
+        <Badge variant="secondary">{labels.overflow(value.length - visible)}</Badge>
+      )}
+    </div>
+  );
+}
+export function MultiSelectInput(props: React.ComponentProps<'input'>) {
+  const { labels, invalid, value, setValue } = useMultiSelect();
+  return (
+    <ComboboxChipsInput
+      placeholder={labels.searchPlaceholder}
+      aria-invalid={invalid || undefined}
+      {...props}
+      onKeyDownCapture={(event) => {
+        props.onKeyDownCapture?.(event);
+        if (event.defaultPrevented) return;
+        if (event.key === 'Backspace' && event.currentTarget.value === '' && value.length > 0) {
+          props.onKeyDown?.(event);
+          if (event.defaultPrevented) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setValue(value.slice(0, -1));
+        }
+      }}
+      data-slot="multi-select-input"
+    />
+  );
+}
+export function MultiSelectTrigger({
+  children,
+  disabled,
+  tabIndex,
+  ...props
+}: React.ComponentProps<'button'>) {
+  const { disabled: rootDisabled, invalid } = useMultiSelect();
+  return (
+    <SelectTrigger
+      {...(props as React.ComponentProps<typeof SelectTrigger>)}
+      isDisabled={rootDisabled || disabled}
+      excludeFromTabOrder={tabIndex === -1}
+      data-slot="multi-select-trigger"
+      data-invalid={invalid || undefined}
+    >
+      {children}
+    </SelectTrigger>
+  );
+}
+export function MultiSelectValue({ children }: { children?: (option: Option) => React.ReactNode }) {
+  const { value, labels, selectedOptions } = useMultiSelect();
+  return (
+    <SelectValue data-slot="multi-select-value" className="min-w-0 overflow-hidden">
+      {() =>
+        value.length ? (
+          children ? (
+            <>
+              <span className="sr-only">
+                {selectedOptions.map((option) => option.label).join(', ')}
+              </span>
+              <span aria-hidden="true" className="flex min-w-0 flex-nowrap overflow-hidden">
+                {selectedOptions.map((option) => (
+                  <span key={`${typeof option.value}:${option.value}`} className="min-w-0 truncate">
+                    {children(option)}
+                  </span>
+                ))}
+              </span>
+            </>
+          ) : (
+            labels.selectedCount(value.length)
+          )
+        ) : (
+          labels.placeholder
+        )
+      }
+    </SelectValue>
+  );
+}
+export function MultiSelectContent({ children, ...props }: React.ComponentProps<'div'>) {
+  const presentation = usePresentation();
+  const { contains } = useFilter({ sensitivity: 'base' });
+  const search = useSearch();
+  if (presentation === 'trigger')
+    return (
+      <SelectPopover {...props} data-slot="multi-select-content">
+        <Autocomplete filter={contains} inputValue={search.value} onInputChange={search.onChange}>
+          {children}
+        </Autocomplete>
+      </SelectPopover>
+    );
+  return (
+    <ComboboxContent {...props} data-slot="multi-select-content">
+      {children}
+    </ComboboxContent>
+  );
+}
+export function MultiSelectSearch(props: React.ComponentProps<'input'>) {
+  const { labels } = useMultiSelect();
+  const { 'aria-label': ariaLabel, placeholder, ...inputProps } = props;
+  return (
+    <div data-slot="multi-select-search">
+      <SearchField
+        aria-label={ariaLabel ?? labels.searchPlaceholder}
+        autoFocus
+        data-slot="multi-select-search-field"
+        className="p-1 pb-0"
+      >
+        <InputGroup>
+          <InputGroupInput
+            {...inputProps}
+            data-slot="multi-select-search-input"
+            placeholder={placeholder ?? labels.searchPlaceholder}
+            className="[&::-webkit-search-cancel-button]:hidden"
+          />
+          <InputGroupAddon>
+            <IconPlaceholder
+              lucide="SearchIcon"
+              tabler="IconSearch"
+              hugeicons="SearchIcon"
+              phosphor="MagnifyingGlassIcon"
+              remixicon="RiSearchLine"
+              className="size-4 shrink-0 opacity-50"
+            />
+          </InputGroupAddon>
+        </InputGroup>
+      </SearchField>
+    </div>
+  );
+}
+export function MultiSelectList({ children }: { children: (option: Option) => React.ReactNode }) {
+  const presentation = usePresentation();
+  const { options } = useMultiSelect();
+  const grouped = options.some((item) => item.group !== undefined);
+  const groups = Array.from(new Set(options.map((item) => item.group ?? ''))).map((group) => ({
+    id: groupKey(group),
+    label: group,
+    children: options.filter((item) => (item.group ?? '') === group),
+  }));
+  if (presentation === 'trigger') {
+    return (
+      <SelectList data-slot="multi-select-list" items={grouped ? groups : options}>
+        {(item: Option | (typeof groups)[number]) =>
+          'children' in item ? (
+            <ListBoxSection id={item.id} items={item.children} data-slot="multi-select-group">
+              <Header
+                className="px-2 py-1.5 text-xs text-muted-foreground"
+                data-slot="multi-select-label"
+              >
+                {item.label}
+              </Header>
+              <Collection items={item.children}>{children}</Collection>
+            </ListBoxSection>
+          ) : (
+            children(item)
+          )
+        }
+      </SelectList>
+    );
+  }
+  return (
+    <ComboboxList data-slot="multi-select-list" items={grouped ? groups : options}>
+      {(item: Option | (typeof groups)[number]) =>
+        'children' in item ? (
+          <ListBoxSection id={item.id} items={item.children} data-slot="multi-select-group">
+            <Header
+              className="px-2 py-1.5 text-xs text-muted-foreground"
+              data-slot="multi-select-label"
+            >
+              {item.label}
+            </Header>
+            <Collection items={item.children}>{children}</Collection>
+          </ListBoxSection>
+        ) : (
+          children(item)
+        )
+      }
+    </ComboboxList>
+  );
+}
+export function MultiSelectItem({
+  option,
+  children,
+}: {
+  option: Option;
+  children?: React.ReactNode;
+}) {
+  const presentation = usePresentation();
+  const props = {
+    id: optionKey(option.value),
+    textValue: option.label,
+    'data-slot': 'multi-select-item',
+  };
+  return presentation === 'trigger' ? (
+    <SelectItem {...props}>{children ?? option.label}</SelectItem>
+  ) : (
+    <ComboboxItem {...props}>{children ?? option.label}</ComboboxItem>
+  );
+}
+export function MultiSelectEmpty() {
+  const { labels, loading, options } = useMultiSelect();
+  const { value } = useSearch();
+  const { contains } = useFilter({ sensitivity: 'base' });
+  const presentation = usePresentation();
+  if (!loading && options.some((option) => contains(option.label, value))) return null;
+  const text = loading ? labels.loading : labels.empty;
+  return presentation === 'trigger' ? (
+    <SelectEmpty className="flex" role="status" data-slot="multi-select-empty">
+      {text}
+    </SelectEmpty>
+  ) : (
+    <ComboboxEmpty className="flex" role="status" data-slot="multi-select-empty">
+      {text}
+    </ComboboxEmpty>
+  );
+}
+export function MultiSelectGroup({
+  items,
+  ...props
+}: React.ComponentProps<'div'> & { items?: readonly Option[] }) {
+  const presentation = usePresentation();
+  return presentation === 'trigger' ? (
+    <SelectGroup {...props} items={items} data-slot="multi-select-group" />
+  ) : (
+    <ComboboxGroup {...props} items={items} data-slot="multi-select-group" />
+  );
+}
+export function MultiSelectLabel(props: React.ComponentProps<'div'>) {
+  const presentation = usePresentation();
+  return presentation === 'trigger' ? (
+    <SelectLabel {...props} data-slot="multi-select-label" />
+  ) : (
+    <ComboboxLabel {...props} data-slot="multi-select-label" />
+  );
+}
+export function MultiSelectClear() {
+  const { value, setValue, labels, disabled } = useMultiSelect();
+  return (
+    <ButtonContext.Provider value={null}>
+      <Button
+        data-slot="multi-select-clear"
+        type="button"
+        variant="ghost"
+        isDisabled={disabled || !value.length}
+        onPress={() => setValue([])}
+      >
+        {labels.clear}
+      </Button>
+    </ButtonContext.Provider>
+  );
+}
+export function MultiSelectSelectedList({
+  children,
+}: {
+  children?: (option: Option) => React.ReactNode;
+}) {
+  const { selectedOptions } = useMultiSelect();
+  return (
+    <ButtonContext.Provider value={null}>
+      <div data-slot="multi-select-selected-list" className="flex flex-wrap gap-1">
+        {selectedOptions.map((option) => (
+          <Badge key={`${typeof option.value}:${option.value}`} variant="secondary">
+            <span className="min-w-0 truncate">{children ? children(option) : option.label}</span>
+            <Remove option={option} />
+          </Badge>
+        ))}
+      </div>
+    </ButtonContext.Provider>
+  );
+}
+function MultiSelectPopup() {
+  return (
+    <MultiSelectContent>
+      <MultiSelectEmpty />
+      <MultiSelectList>
+        {(option) => (
+          <MultiSelectItem key={`${typeof option.value}:${option.value}`} option={option} />
+        )}
+      </MultiSelectList>
+    </MultiSelectContent>
+  );
+}
+function MultiSelectDefaultControl({ label }: { label: string }) {
+  return (
+    <MultiSelectChips>
+      <MultiSelectChipList />
+      <MultiSelectInput aria-label={label} />
+    </MultiSelectChips>
+  );
+}
+export function MultiSelect<T extends Value = string>(
+  props: Omit<MultiSelectRootProps<T>, 'children' | 'presentation'> & { 'aria-label'?: string }
+) {
+  const { 'aria-label': ariaLabel, ...root } = props;
+  return (
+    <MultiSelectRoot {...root}>
+      <MultiSelectDefaultControl
+        label={ariaLabel ?? root.labels?.placeholder ?? 'Select options'}
+      />
+      <MultiSelectPopup />
+    </MultiSelectRoot>
+  );
+}

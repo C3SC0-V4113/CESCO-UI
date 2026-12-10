@@ -1,0 +1,148 @@
+import Link from 'next/link';
+
+import { CodeBlock } from '@/app/components/_components/code-block';
+import { ExampleShowcase } from '@/app/components/_components/docs-sections';
+import { OnThisPage } from '@/app/components/_components/on-this-page';
+import { readFormExampleSource } from '@/app/components/_docs/code';
+import { defineExamples } from '@/app/components/_docs/types';
+
+import MultiSelectReactHookForm from './_examples/react-hook-form/multi-select';
+import PasswordInputReactHookForm from './_examples/react-hook-form/password-input';
+import PhoneInputReactHookForm from './_examples/react-hook-form/phone-input';
+import PasswordInputTanStackForm from './_examples/tanstack-form/password-input';
+import PhoneInputTanStackForm from './_examples/tanstack-form/phone-input';
+
+import type { PageSectionLink } from '@/app/components/_components/on-this-page';
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: 'Forms | Cesco UI',
+  description: 'Use Cesco UI components with React Hook Form and TanStack Form.',
+};
+
+const reactHookForm = defineExamples({
+  'phone-input-react-hook-form': {
+    title: 'Phone Input',
+    description: 'Validate an E.164 phone value with Zod.',
+    source: readFormExampleSource('react-hook-form', 'phone-input'),
+    preview: <PhoneInputReactHookForm />,
+  },
+  'password-input-react-hook-form': {
+    title: 'Password Input',
+    description: 'Require a minimum length and at least one number.',
+    source: readFormExampleSource('react-hook-form', 'password-input'),
+    preview: <PasswordInputReactHookForm />,
+  },
+  'multi-select-react-hook-form': {
+    title: 'Multi Select',
+    description: 'Require between one and three selected items.',
+    source: readFormExampleSource('react-hook-form', 'multi-select'),
+    preview: <MultiSelectReactHookForm />,
+  },
+});
+
+const tanstackForm = defineExamples({
+  'phone-input-tanstack-form': {
+    title: 'Phone Input',
+    description: 'Validate an E.164 phone value with Zod on submit.',
+    source: readFormExampleSource('tanstack-form', 'phone-input'),
+    preview: <PhoneInputTanStackForm />,
+  },
+  'password-input-tanstack-form': {
+    title: 'Password Input',
+    description: 'Require a minimum length and at least one number.',
+    source: readFormExampleSource('tanstack-form', 'password-input'),
+    preview: <PasswordInputTanStackForm />,
+  },
+});
+
+const groups = [
+  {
+    id: 'react-hook-form',
+    title: 'React Hook Form',
+    description:
+      'Wrap the control in a Controller, validate with zodResolver, and pass the field state to Field and FieldError.',
+    install: 'npm install react-hook-form @hookform/resolvers zod',
+    examples: reactHookForm,
+  },
+  {
+    id: 'tanstack-form',
+    title: 'TanStack Form',
+    description:
+      'Bind the control with form.Field, validate with a Zod schema on submit, and render field errors with FieldError.',
+    install: 'npm install @tanstack/react-form zod',
+    examples: tanstackForm,
+  },
+];
+
+const sections: PageSectionLink[] = groups.flatMap((group) => [
+  { id: group.id, title: group.title },
+  ...group.examples.map(({ id, title }) => ({
+    id: `example-${id}`,
+    title: `${group.title}: ${title}`,
+  })),
+]);
+
+export default function FormsPage() {
+  return (
+    <div className="mx-auto max-w-6xl">
+      <header className="space-y-3">
+        <p className="text-sm text-muted-foreground">Guide</p>
+        <h1 className="text-3xl font-semibold tracking-tight">Forms</h1>
+        <p className="max-w-2xl text-muted-foreground">
+          Cesco UI controls work with React Hook Form and TanStack Form through shadcn Field
+          primitives. The integration is identical across Base UI, Radix, and React Aria; only the
+          import path of the component changes. Add Field first with{' '}
+          <code>npx shadcn@latest add field</code>. Each library below also lists the packages its
+          snippets need; install them next to the shadcn components. Browse the{' '}
+          <Link className="underline underline-offset-4" href="/">
+            components
+          </Link>{' '}
+          for installation details.
+        </p>
+      </header>
+      <div className="mt-10 grid min-w-0 gap-10 xl:grid-cols-[minmax(0,1fr)_12rem]">
+        <article className="min-w-0 space-y-12">
+          {groups.map((group) => (
+            <section
+              key={group.id}
+              id={group.id}
+              aria-labelledby={`${group.id}-heading`}
+              className="min-w-0 space-y-8"
+            >
+              <div className="space-y-2">
+                <h2 id={`${group.id}-heading`} className="text-xl font-semibold tracking-tight">
+                  {group.title}
+                </h2>
+                <p className="text-sm text-muted-foreground">{group.description}</p>
+                <CodeBlock
+                  code={group.install}
+                  language="bash"
+                  title={`${group.title} install command`}
+                />
+              </div>
+              {group.examples.map((example) => (
+                <section
+                  key={example.id}
+                  id={`example-${example.id}`}
+                  aria-labelledby={`example-${example.id}-heading`}
+                  className="min-w-0 space-y-3"
+                >
+                  <h3
+                    id={`example-${example.id}-heading`}
+                    className="text-lg font-medium tracking-tight"
+                  >
+                    {example.title}
+                  </h3>
+                  <p className="text-sm text-muted-foreground">{example.description}</p>
+                  <ExampleShowcase example={example} />
+                </section>
+              ))}
+            </section>
+          ))}
+        </article>
+        <OnThisPage sections={sections} />
+      </div>
+    </div>
+  );
+}

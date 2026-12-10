@@ -5,6 +5,7 @@ import {
   ApiReference,
   ComponentPreview,
   ExamplesSection,
+  FormSection,
   InstallationSection,
   UsageSection,
 } from '@/app/components/_components/docs-sections';
@@ -88,6 +89,7 @@ export function PasswordInputDocsPage({ base }: { base: ComponentBase }) {
     { id: 'usage', title: 'Usage' },
     { id: 'examples', title: 'Examples' },
     ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
+    { id: 'form', title: 'Form' },
     { id: 'api-reference', title: 'API reference' },
   ];
 
@@ -105,6 +107,7 @@ export function PasswordInputDocsPage({ base }: { base: ComponentBase }) {
         usage={`import { PasswordInput } from '@/components/password-input';\n\n<PasswordInput id="password" autoComplete="current-password" />`}
       />
       <ExamplesSection examples={examples.slice(1)} />
+      <FormSection title="Password Input" />
       <ApiReference props={passwordInputApi} />
     </ComponentDocPage>
   );

@@ -64,6 +64,27 @@ export function AppSidebar() {
             </SidebarGroupContent>
           </SidebarGroup>
         </nav>
+        <nav aria-label="Guides">
+          <SidebarGroup>
+            <SidebarGroupLabel>Guides</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    render={<Link href="/forms" />}
+                    isActive={pathname === '/forms'}
+                    aria-current={pathname === '/forms' ? 'page' : undefined}
+                    onClick={() => {
+                      if (isMobile) setOpenMobile(false);
+                    }}
+                  >
+                    Forms
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </nav>
       </SidebarContent>
     </Sidebar>
   );

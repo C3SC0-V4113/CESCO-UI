@@ -1,0 +1,126 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+type FormCase = {
+  library: 'react-hook-form' | 'tanstack-form';
+  component: 'phone-input' | 'password-input' | 'multi-select';
+  label: string;
+  output: string;
+  invalid: (control: Locator, page: Page) => Promise<void>;
+  invalidMessage: string;
+  fill: (control: Locator, page: Page) => Promise<void>;
+};
+
+const phone = {
+  component: 'phone-input',
+  label: 'Phone number',
+  output: '+12025550123',
+  invalid: async (control: Locator) => control.fill('123'),
+  invalidMessage: 'Enter a valid phone number.',
+  fill: async (control: Locator) => control.fill('2025550123'),
+} as const;
+const password = {
+  component: 'password-input',
+  label: 'Password',
+  output: 'password submitted (13 characters)',
+  invalid: async (control: Locator) => control.fill('passwordonlyletters'),
+  invalidMessage: 'Include at least one number.',
+  fill: async (control: Locator) => control.fill('password12345'),
+} as const;
+const teams = {
+  component: 'multi-select',
+  label: 'Teams',
+  output: 'design',
+  invalid: async (control: Locator, page: Page) => {
+    await control.click();
+    for (const name of ['Design', 'Engineering', 'Support', 'Research']) {
+      await page.getByRole('option', { name, exact: true }).click();
+    }
+    await page.keyboard.press('Escape');
+  },
+  invalidMessage: 'Select at most three teams.',
+  fill: async (control: Locator, page: Page) => {
+    await control.click();
+    await page.getByRole('option', { name: 'Design', exact: true }).click();
+    await page.keyboard.press('Escape');
+  },
+} as const;
+
+const cases: FormCase[] = [
+  { library: 'react-hook-form', ...phone },
+  { library: 'react-hook-form', ...password },
+  { library: 'react-hook-form', ...teams },
+  { library: 'tanstack-form', ...phone },
+  { library: 'tanstack-form', ...password },
+];
+
+async function openExample(page: Page, id: string) {
+  await page.goto('/forms');
+  const example = page.locator(`#example-${id}`);
+  await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+    'data-preview-hydrated',
+    'true'
+  );
+  return example;
+}
+
+test('lists the forms guide in the sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/forms');
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Forms' })).toBeVisible();
+  const link = page
+    .getByRole('navigation', { name: 'Guides' })
+    .getByRole('link', { name: 'Forms' });
+  await expect(link).toHaveAttribute('aria-current', 'page');
+});
+
+for (const { library, component, label, output, fill, invalid, invalidMessage } of cases) {
+  test(`${component} validates and submits with ${library}`, async ({ page }) => {
+    const example = await openExample(page, `${component}-${library}`);
+    const control = example.getByLabel(label, { exact: true });
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(control).toHaveAttribute('aria-invalid', 'true');
+    await expect(example.getByRole('alert')).toBeVisible();
+    await fill(control, page);
+    await example.getByRole('button', { name: 'Submit' }).click();
+    const submitted = example.getByLabel('Submitted values');
+    await expect(submitted).toContainText(output, { ignoreCase: true });
+  });
+
+  test(`${component} shows a message for invalid input with ${library}`, async ({ page }) => {
+    const example = await openExample(page, `${component}-${library}`);
+    const control = example.getByLabel(label, { exact: true });
+    await invalid(control, page);
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(control).toHaveAttribute('aria-invalid', 'true');
+    await expect(example.getByRole('alert')).toContainText(invalidMessage);
+    await expect(example.getByLabel('Submitted values')).toHaveCount(0);
+  });
+}
+
+for (const { component, label } of cases.filter(({ library }) => library === 'react-hook-form')) {
+  test(`${component} focuses the first invalid control with react-hook-form`, async ({ page }) => {
+    const example = await openExample(page, `${component}-react-hook-form`);
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByLabel(label, { exact: true })).toBeFocused();
+  });
+}
+
+for (const library of ['react-hook-form', 'tanstack-form']) {
+  test(`password-input never displays the submitted password with ${library}`, async ({ page }) => {
+    const example = await openExample(page, `password-input-${library}`);
+    await example.getByLabel('Password', { exact: true }).fill('password12345');
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByLabel('Submitted values')).toBeVisible();
+    await expect(example).not.toContainText('password12345');
+  });
+}
+
+for (const component of ['phone-input', 'password-input', 'multi-select']) {
+  test(`${component} docs link to the forms guide`, async ({ page }) => {
+    await page.goto(`/components/base/${component}`);
+    await expect(page.locator('[id="form"]')).toHaveCount(1);
+    await page.getByRole('link', { name: 'Read the Forms guide' }).click();
+    await expect(page).toHaveURL(/\/forms$/);
+  });
+}

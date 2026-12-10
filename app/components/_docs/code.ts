@@ -11,3 +11,12 @@ export function readExampleSource(base: ComponentBase, name: string, file: strin
     .replaceAll(`@/registry/bases/${base}/${name}/${name}`, `@/components/${name}`)
     .trim();
 }
+
+export function readFormExampleSource(library: 'react-hook-form' | 'tanstack-form', name: string) {
+  const source = readFileSync(
+    resolve(process.cwd(), 'app/forms/_examples', library, `${name}.tsx`),
+    'utf8'
+  );
+
+  return source.replaceAll(`@/registry/bases/base/${name}/${name}`, `@/components/${name}`).trim();
+}

@@ -1,0 +1,266 @@
+'use client';
+
+import * as React from 'react';
+
+export type MultiSelectValue = string | number;
+
+export interface MultiSelectOption<T extends MultiSelectValue = string> {
+  value: T;
+  label: string;
+  disabled?: BooleanProp;
+  group?: string;
+}
+
+export interface MultiSelectLabels {
+  placeholder: string;
+  searchPlaceholder: string;
+  empty: string;
+  clear: string;
+  loading: string;
+  overflow: (count: number) => string;
+  remove: (label: string) => string;
+  selectedCount: (count: number) => string;
+}
+
+const defaultMultiSelectLabels: MultiSelectLabels = {
+  placeholder: 'Select options',
+  searchPlaceholder: 'Search options',
+  empty: 'No results',
+  clear: 'Clear selection',
+  loading: 'Loading options',
+  overflow: (count) => `+${count}`,
+  remove: (label) => `Remove ${label}`,
+  selectedCount: (count) => `${count} selected`,
+};
+const emptyValues: readonly MultiSelectValue[] = [];
+const hasSameSelection = (
+  current: readonly MultiSelectValue[],
+  next: readonly MultiSelectValue[]
+) => current.length === next.length && current.every((item, index) => item === next[index]);
+
+type BooleanProp = boolean;
+
+export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
+  options: readonly MultiSelectOption<T>[];
+  presentation?: 'chips' | 'trigger';
+  value?: readonly T[];
+  defaultValue?: readonly T[];
+  onValueChange?: (value: T[]) => void;
+  labels?: Partial<MultiSelectLabels>;
+  name?: string;
+  disabled?: BooleanProp;
+  invalid?: BooleanProp;
+  maxSelected?: number;
+  inputValue?: string;
+  onInputValueChange?: (value: string) => void;
+  loading?: BooleanProp;
+  children: React.ReactNode;
+}
+
+interface MultiSelectContextValue {
+  options: readonly MultiSelectOption<MultiSelectValue>[];
+  value: readonly MultiSelectValue[];
+  selectedOptions: readonly MultiSelectOption<MultiSelectValue>[];
+  labels: MultiSelectLabels;
+  disabled: boolean;
+  invalid: boolean;
+  maxSelected?: number;
+  inputValue?: string;
+  onInputValueChange?: (value: string) => void;
+  loading: boolean;
+  formResetting: React.RefObject<boolean>;
+  setValue: (value: MultiSelectValue[]) => void;
+  removeValue: (value: MultiSelectValue) => void;
+}
+
+const MultiSelectContext = React.createContext<MultiSelectContextValue | null>(null);
+
+export function useMultiSelect() {
+  const context = React.useContext(MultiSelectContext);
+  if (!context) throw new Error('Multi-select parts must be inside MultiSelectRoot');
+  return context;
+}
+
+export function MultiSelectRoot<T extends MultiSelectValue = string>({
+  options,
+  value,
+  defaultValue = emptyValues as readonly T[],
+  onValueChange,
+  labels,
+  name,
+  disabled = false,
+  invalid = false,
+  maxSelected,
+  inputValue,
+  onInputValueChange,
+  loading = false,
+  children,
+}: MultiSelectRootProps<T>) {
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const formResetting = React.useRef(false);
+  const [uncontrolled, setUncontrolled] = React.useState<readonly T[]>(defaultValue);
+  const selected = value ?? uncontrolled;
+  const [selectedOptionCache, setSelectedOptionCache] = React.useState<ReadonlyMap<T, string>>(
+    () => new Map()
+  );
+  const rememberedValues = new Set<T>([...defaultValue, ...selected]);
+  const nextSelectedOptionCache = new Map(selectedOptionCache);
+  for (const key of nextSelectedOptionCache.keys()) {
+    if (!rememberedValues.has(key)) nextSelectedOptionCache.delete(key);
+  }
+  for (const option of options) {
+    if (rememberedValues.has(option.value)) {
+      nextSelectedOptionCache.set(option.value, option.label);
+    }
+  }
+  if (
+    nextSelectedOptionCache.size !== selectedOptionCache.size ||
+    [...nextSelectedOptionCache].some(([key, label]) => selectedOptionCache.get(key) !== label)
+  ) {
+    setSelectedOptionCache(nextSelectedOptionCache);
+  }
+  const handleInputValueChange = React.useCallback(
+    (next: string) => {
+      onInputValueChange?.(next);
+    },
+    [onInputValueChange]
+  );
+  const selectedOptions = selected.map((item) => {
+    const option = options.find((candidate) => candidate.value === item);
+    if (option) return option;
+    return { value: item, label: nextSelectedOptionCache.get(item) ?? String(item) };
+  });
+  const handleReset = React.useEffectEvent(() => {
+    const resetValue = [...defaultValue];
+    if (hasSameSelection(selected, resetValue)) return;
+    if (value === undefined) setUncontrolled(resetValue);
+    else onValueChange?.(resetValue);
+  });
+  React.useEffect(() => {
+    const form = rootRef.current?.closest('form');
+    if (!form) return;
+    const disposed = { current: false };
+
+    const captureListener = () => {
+      formResetting.current = true;
+      queueMicrotask(() => {
+        if (disposed.current) return;
+        formResetting.current = false;
+      });
+    };
+    const listener = (event: Event) => {
+      queueMicrotask(() => {
+        if (disposed.current || event.defaultPrevented) return;
+        handleReset();
+      });
+    };
+    form.addEventListener('reset', captureListener, true);
+    form.addEventListener('reset', listener);
+    return () => {
+      disposed.current = true;
+      form.removeEventListener('reset', captureListener, true);
+      form.removeEventListener('reset', listener);
+    };
+  }, []);
+  const setValue = React.useCallback(
+    (next: MultiSelectValue[]) => {
+      if (disabled) return;
+      const unique = [...new Set(next)] as T[];
+      const uniqueValues = new Set(unique);
+      const selectedValues = new Set(selected);
+      const typed = [
+        ...selected.filter((item) => uniqueValues.has(item as T)),
+        ...unique.filter((item) => !selectedValues.has(item)),
+      ];
+      if (maxSelected != null && typed.length > maxSelected && typed.length > selected.length)
+        return;
+      if (hasSameSelection(selected, typed)) return;
+      if (value === undefined) setUncontrolled(typed);
+      onValueChange?.(typed);
+    },
+    [disabled, maxSelected, onValueChange, selected, value]
+  );
+  const removeValue = React.useCallback(
+    (removedValue: MultiSelectValue) => {
+      const index = selected.findIndex((item) => item === removedValue);
+      if (index < 0) return;
+      const next = selected.filter((item) => item !== removedValue);
+      setValue([...next]);
+      queueMicrotask(() => {
+        const root = rootRef.current;
+        if (!root) return;
+        const nextFocusValue = next[index] ?? next[index - 1];
+        if (nextFocusValue !== undefined) {
+          const valueKey = `${typeof nextFocusValue}:${nextFocusValue}`;
+          const removeButtons = root.querySelectorAll<HTMLButtonElement>(
+            '[data-slot="combobox-chip-remove"]'
+          );
+          const nextButton = [...removeButtons].find(
+            (button) => button.dataset.multiSelectValue === valueKey
+          );
+          if (nextButton) {
+            nextButton.focus();
+            return;
+          }
+        }
+        const input = root.querySelector<HTMLInputElement>('[data-slot="multi-select-input"]');
+        if (input) {
+          input.focus();
+          return;
+        }
+        root.querySelector<HTMLButtonElement>('[data-slot="multi-select-trigger"]')?.focus();
+      });
+    },
+    [selected, setValue]
+  );
+  const context = React.useMemo(
+    () => ({
+      options,
+      value: selected,
+      selectedOptions,
+      labels: { ...defaultMultiSelectLabels, ...labels },
+      disabled,
+      invalid,
+      maxSelected,
+      inputValue,
+      onInputValueChange: handleInputValueChange,
+      loading,
+      formResetting,
+      setValue,
+      removeValue,
+    }),
+    [
+      options,
+      selected,
+      selectedOptions,
+      labels,
+      disabled,
+      invalid,
+      maxSelected,
+      inputValue,
+      handleInputValueChange,
+      loading,
+      formResetting,
+      setValue,
+      removeValue,
+    ]
+  );
+  return (
+    <MultiSelectContext.Provider value={context}>
+      <div ref={rootRef} data-slot="multi-select-root">
+        {name &&
+          selected.map((item) => (
+            <input
+              key={`${typeof item}:${item}`}
+              type="hidden"
+              name={name}
+              value={String(item)}
+              disabled={disabled}
+              data-slot="multi-select-hidden-input"
+            />
+          ))}
+        {children}
+      </div>
+    </MultiSelectContext.Provider>
+  );
+}

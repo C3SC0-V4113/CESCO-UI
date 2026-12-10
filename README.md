@@ -95,13 +95,13 @@ Until `@cesco` is listed in the shadcn registry directory, users add it to their
 - `registry.json`: the source list of items. A file path with `{base}` ships one variant per base.
 - `registry/shared/`: base-agnostic components. They compose shadcn components declared in `registryDependencies`, which install in the user's base and style.
 - `registry/bases/<base>/`: per-base variants, for components that use base-specific props or state selectors (for example `pressed` in Radix and Base UI, `isSelected` in React Aria).
-- `registry/bases/<base>/ui/`: vendored shadcn primitives used only to develop and test each variant. They are not published; imports of `@/registry/bases/<base>/ui/*` become `@/components/ui/*` on install.
-- `registryDependenciesByBase` maps base names to the registry dependencies used by each base-specific variant; the build emits the matching standard `registryDependencies` for each base.
+- `registry/bases/<base>/ui/`: vendored shadcn primitives used to develop and test each variant. Imports normally resolve to `@/components/ui/*` on install. When an item explicitly includes a primitive with its own target, the build resolves its imports to that private target instead.
+- `registryDependenciesByBase`, `dependenciesByBase`, and `filesByBase` map each base to additions for that variant. The build merges the matching entries into the standard registry fields.
 - `registry/shared/lib/icon-placeholder.tsx`: write icons as `<IconPlaceholder lucide="…" tabler="…" hugeicons="…" phosphor="…" remixicon="…" />`. On install the shadcn CLI swaps it for the icon of the user's library.
 
 ### Base primitive mapping
 
-Use shadcn's official per-base implementation as the source of truth when adding a vendored primitive. Put only primitives imported by the component under `registry/bases/<base>/ui/`; registry items resolve those paths to the user's `components/ui/` directory on install.
+Use shadcn's official per-base implementation as the source of truth when adding a vendored primitive. Put only primitives imported by the component under `registry/bases/<base>/ui/`; registry items normally resolve those paths to the user's `components/ui/` directory on install.
 
 | Primitive  | Base UI (`base`)                                        | Radix (`radix`)                                                                | React Aria (`aria`)                                            |
 | ---------- | ------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- |
