@@ -58,7 +58,6 @@ export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
 }
 
 interface MultiSelectContextValue {
-  valueId: string;
   options: readonly MultiSelectOption<MultiSelectValue>[];
   value: readonly MultiSelectValue[];
   selectedOptions: readonly MultiSelectOption<MultiSelectValue>[];
@@ -97,7 +96,6 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   loading = false,
   children,
 }: MultiSelectRootProps<T>) {
-  const valueId = React.useId();
   const rootRef = React.useRef<HTMLDivElement>(null);
   const formResetting = React.useRef(false);
   const [uncontrolled, setUncontrolled] = React.useState<readonly T[]>(defaultValue);
@@ -217,7 +215,6 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   );
   const context = React.useMemo(
     () => ({
-      valueId,
       options,
       value: selected,
       selectedOptions,
@@ -233,7 +230,6 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       removeValue,
     }),
     [
-      valueId,
       options,
       selected,
       selectedOptions,

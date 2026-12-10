@@ -164,24 +164,21 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
 }
 
 export function MultiSelectTrigger(props: React.ComponentProps<'button'>) {
-  const { invalid, valueId } = useMultiSelect();
+  const { invalid } = useMultiSelect();
   return (
     <ComboboxTrigger
       aria-invalid={invalid || undefined}
       render={<Button variant="outline" />}
       {...props}
-      aria-labelledby={
-        props['aria-labelledby'] ?? (props['aria-label'] == null ? valueId : undefined)
-      }
       className={cn('max-w-full min-w-0', props.className)}
       data-slot="multi-select-trigger"
     />
   );
 }
 export function MultiSelectValue({ children }: { children?: (option: Option) => React.ReactNode }) {
-  const { value, labels, selectedOptions, valueId } = useMultiSelect();
+  const { value, labels, selectedOptions } = useMultiSelect();
   return (
-    <span id={valueId} data-slot="multi-select-value" className="min-w-0 overflow-hidden">
+    <span data-slot="multi-select-value" className="min-w-0 overflow-hidden">
       {value.length ? (
         children ? (
           <>

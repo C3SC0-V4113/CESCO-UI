@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import { Field, FieldLabel } from '@/components/ui/field';
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
@@ -45,42 +46,64 @@ describe.each([
   ['radix', Radix],
   ['aria', Aria],
 ] as const)('MultiSelect %s', (baseName, api) => {
-  it('names the default trigger with its visible summary', () => {
+  it('preserves the field label as the trigger name', () => {
+    render(
+      <Field>
+        <FieldLabel htmlFor="teams-trigger">Teams</FieldLabel>
+        <api.MultiSelectRoot
+          options={flatOptions}
+          defaultValue={['apple', 'carrot']}
+          presentation="trigger"
+        >
+          <api.MultiSelectTrigger id="teams-trigger">
+            <api.MultiSelectValue />
+          </api.MultiSelectTrigger>
+        </api.MultiSelectRoot>
+      </Field>
+    );
+    expect(
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: /Teams/ })
+    ).toBeTruthy();
+  });
+
+  it('keeps the field label as the name and exposes the custom summary as the value', () => {
+    render(
+      <Field>
+        <FieldLabel htmlFor="teams-custom-trigger">Teams</FieldLabel>
+        <api.MultiSelectRoot
+          options={flatOptions}
+          defaultValue={['apple', 'carrot']}
+          presentation="trigger"
+        >
+          <api.MultiSelectTrigger id="teams-custom-trigger">
+            <api.MultiSelectValue>{() => <svg aria-hidden="true" />}</api.MultiSelectValue>
+          </api.MultiSelectTrigger>
+        </api.MultiSelectRoot>
+      </Field>
+    );
+    const trigger = screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+      name: /Teams/,
+    });
+    expect(trigger.textContent).toContain('Apple, Carrot');
+  });
+
+  it('exposes the default summary as the trigger value', () => {
     render(
       <api.MultiSelectRoot
         options={flatOptions}
         defaultValue={['apple', 'carrot']}
         presentation="trigger"
       >
-        <api.MultiSelectTrigger>
+        <api.MultiSelectTrigger aria-label="Food">
           <api.MultiSelectValue />
         </api.MultiSelectTrigger>
       </api.MultiSelectRoot>
     );
-    expect(
-      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
-        name: '2 selected',
-      })
-    ).toBeTruthy();
-  });
-
-  it('keeps the custom summary name with an undefined aria-label', () => {
-    render(
-      <api.MultiSelectRoot
-        options={flatOptions}
-        defaultValue={['apple', 'carrot']}
-        presentation="trigger"
-      >
-        <api.MultiSelectTrigger aria-label={undefined}>
-          <api.MultiSelectValue>{() => <svg aria-hidden="true" />}</api.MultiSelectValue>
-        </api.MultiSelectTrigger>
-      </api.MultiSelectRoot>
-    );
-    expect(
-      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
-        name: 'Apple, Carrot',
-      })
-    ).toBeTruthy();
+    const trigger = screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+      name: /Food/,
+    });
+    expect(trigger.textContent).toContain('2 selected');
+    expect(trigger.textContent).not.toContain('Apple, Carrot');
   });
 
   it('respects an explicit trigger label', () => {
@@ -100,21 +123,22 @@ describe.each([
     ).toBeTruthy();
   });
 
-  it('names the trigger from selected labels when custom content is only decorative', () => {
+  it('exposes selected labels as the value when custom content is only decorative', () => {
     render(
       <api.MultiSelectRoot
         options={flatOptions}
         defaultValue={['apple', 'carrot']}
         presentation="trigger"
       >
-        <api.MultiSelectTrigger>
+        <api.MultiSelectTrigger aria-label="Food">
           <api.MultiSelectValue>{() => <svg aria-hidden="true" />}</api.MultiSelectValue>
         </api.MultiSelectTrigger>
       </api.MultiSelectRoot>
     );
-    expect(
-      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: 'Apple, Carrot' })
-    ).toBeTruthy();
+    const trigger = screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+      name: /Food/,
+    });
+    expect(trigger.textContent).toContain('Apple, Carrot');
   });
 
   it('renders custom chip content and retains the label for removal', () => {
@@ -560,7 +584,7 @@ describe.each([
     const labelledBy = trigger.getAttribute('aria-labelledby');
     const labelReferences = labelledBy?.split(/\s+/) ?? [];
     const valueId = screen.getByText('Select options').id;
-    expect(labelReferences).toEqual(baseName === 'aria' ? [valueId, trigger.id] : [valueId]);
+    expect(labelReferences).toEqual(baseName === 'aria' ? [valueId, trigger.id] : []);
   });
 
   it('clears selection without opening the popup and keeps its own accessible identity', () => {
