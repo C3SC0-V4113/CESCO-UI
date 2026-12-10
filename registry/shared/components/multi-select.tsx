@@ -83,24 +83,34 @@ export function useMultiSelect() {
 
 // A native reset restores each option to its defaultSelected state. React only sets
 // option.selected, so mirror the reset baseline and the current selection by option role.
-// While a native reset is waiting for its state restore, keep the reset DOM state and only
-// refresh the defaults so an unrelated commit cannot re-select the stale selection.
+// While a native reset waits for its state restore, the root carries data-reset-pending. Slots
+// then keep the reset DOM state and only refresh defaults, so an unrelated commit (or a slot that
+// mounts later) cannot re-select the stale selection.
+const rootSelector = '[data-slot="multi-select-root"]';
 const syncFormSlot = (control: HTMLSelectElement | null, atBaseline: boolean) => {
   if (!control) return;
-  if (atBaseline) delete control.dataset.resetPending;
-  const resetPending = control.dataset.resetPending === 'true';
+  const root = control.closest<HTMLElement>(rootSelector);
+  if (atBaseline && root) delete root.dataset.resetPending;
+  const resetPending = root?.dataset.resetPending === 'true';
   for (const option of control.options) {
     option.defaultSelected = option.dataset.baseline === 'true';
-    if (!resetPending) option.selected = option.dataset.current === 'true';
+    // A pending reset means the form data should show the baseline, also for slots that mounted
+    // after the native reset.
+    option.selected = (resetPending ? option.dataset.baseline : option.dataset.current) === 'true';
   }
 };
 
 const setResetPending = (root: HTMLElement | null, pending: boolean) => {
+  if (!root) return;
+  if (pending) root.dataset.resetPending = 'true';
+  else delete root.dataset.resetPending;
+};
+
+const resyncFormSlots = (root: HTMLElement | null) => {
   for (const control of root?.querySelectorAll<HTMLSelectElement>(
     '[data-slot="multi-select-form-control"]'
   ) ?? []) {
-    if (pending) control.dataset.resetPending = 'true';
-    else delete control.dataset.resetPending;
+    syncFormSlot(control, false);
   }
 };
 
@@ -171,35 +181,42 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   const markResetPending = React.useEffectEvent(() => {
     if (value === undefined) setResetPending(rootRef.current, true);
   });
+  const resetTimers = React.useRef(new Set<ReturnType<typeof setTimeout>>());
+  const scheduleResetDecision = React.useEffectEvent((event: Event) => {
+    // Decide in a task: for user-initiated resets, browsers run microtask checkpoints between
+    // listeners, so later listeners may still call preventDefault after a microtask.
+    const timer = setTimeout(() => {
+      resetTimers.current.delete(timer);
+      if (event.defaultPrevented) {
+        setResetPending(rootRef.current, false);
+        resyncFormSlots(rootRef.current);
+        return;
+      }
+      handleReset();
+    }, 0);
+    resetTimers.current.add(timer);
+  });
   React.useEffect(() => {
     const form = rootRef.current?.closest('form');
     if (!form) return;
     const disposed = { current: false };
+    const timers = resetTimers.current;
 
-    const captureListener = () => {
+    const captureListener = (event: Event) => {
       formResetting.current = true;
       markResetPending();
       queueMicrotask(() => {
         if (disposed.current) return;
         formResetting.current = false;
       });
-    };
-    const listener = (event: Event) => {
-      queueMicrotask(() => {
-        if (disposed.current) return;
-        if (event.defaultPrevented) {
-          setResetPending(rootRef.current, false);
-          return;
-        }
-        handleReset();
-      });
+      scheduleResetDecision(event);
     };
     form.addEventListener('reset', captureListener, true);
-    form.addEventListener('reset', listener);
     return () => {
       disposed.current = true;
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
       form.removeEventListener('reset', captureListener, true);
-      form.removeEventListener('reset', listener);
     };
   }, []);
   const setValue = React.useCallback(
