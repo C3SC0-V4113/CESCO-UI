@@ -130,6 +130,23 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     if (option) return option;
     return { value: item, label: nextSelectedOptionCache.get(item) ?? String(item) };
   });
+  const formControlRef = React.useRef<HTMLSelectElement>(null);
+  const baselineValues: readonly T[] = value ?? defaultValue;
+  const formValues = [...new Set<T>([...selected, ...baselineValues])];
+  const selectedKey = JSON.stringify(selected);
+  const baselineKey = JSON.stringify(baselineValues);
+  // A native reset restores each option to its defaultSelected state, so keep it in sync with the
+  // reset baseline (defaultValue, or the controlled value). React only sets option.selected.
+  React.useLayoutEffect(() => {
+    const control = formControlRef.current;
+    if (!control) return;
+    const baselineSet = new Set<string>((JSON.parse(baselineKey) as T[]).map(String));
+    const selectedSet = new Set<string>((JSON.parse(selectedKey) as T[]).map(String));
+    for (const option of control.options) {
+      option.defaultSelected = baselineSet.has(option.value);
+      option.selected = selectedSet.has(option.value);
+    }
+  }, [selectedKey, baselineKey, formValues.length]);
   const handleReset = React.useEffectEvent(() => {
     const resetValue = [...defaultValue];
     if (hasSameSelection(selected, resetValue)) return;
@@ -248,17 +265,23 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   return (
     <MultiSelectContext.Provider value={context}>
       <div ref={rootRef} data-slot="multi-select-root">
-        {name &&
-          selected.map((item) => (
-            <input
-              key={`${typeof item}:${item}`}
-              type="hidden"
-              name={name}
-              value={String(item)}
-              disabled={disabled}
-              data-slot="multi-select-hidden-input"
-            />
-          ))}
+        {name && (
+          <select
+            ref={formControlRef}
+            multiple
+            hidden
+            aria-hidden="true"
+            tabIndex={-1}
+            name={name}
+            disabled={disabled}
+            defaultValue={baselineValues.map(String)}
+            data-slot="multi-select-form-control"
+          >
+            {formValues.map((item) => (
+              <option key={`${typeof item}:${item}`} value={String(item)} />
+            ))}
+          </select>
+        )}
         {children}
       </div>
     </MultiSelectContext.Provider>
