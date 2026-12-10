@@ -81,6 +81,16 @@ export function useMultiSelect() {
   return context;
 }
 
+// A native reset restores each option to its defaultSelected state. React only sets
+// option.selected, so mirror the reset baseline and the current selection by option role.
+const syncFormSlot = (control: HTMLSelectElement | null) => {
+  if (!control) return;
+  for (const option of control.options) {
+    option.defaultSelected = option.dataset.baseline === 'true';
+    option.selected = option.dataset.current === 'true';
+  }
+};
+
 export function MultiSelectRoot<T extends MultiSelectValue = string>({
   options,
   value,
@@ -130,23 +140,11 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     if (option) return option;
     return { value: item, label: nextSelectedOptionCache.get(item) ?? String(item) };
   });
-  const formControlRef = React.useRef<HTMLSelectElement>(null);
   const baselineValues: readonly T[] = value ?? defaultValue;
-  const formValues = [...new Set<T>([...selected, ...baselineValues])];
-  const selectedKey = JSON.stringify(selected);
-  const baselineKey = JSON.stringify(baselineValues);
-  // A native reset restores each option to its defaultSelected state, so keep it in sync with the
-  // reset baseline (defaultValue, or the controlled value). React only sets option.selected.
-  React.useLayoutEffect(() => {
-    const control = formControlRef.current;
-    if (!control) return;
-    const baselineSet = new Set<string>((JSON.parse(baselineKey) as T[]).map(String));
-    const selectedSet = new Set<string>((JSON.parse(selectedKey) as T[]).map(String));
-    for (const option of control.options) {
-      option.defaultSelected = baselineSet.has(option.value);
-      option.selected = selectedSet.has(option.value);
-    }
-  }, [selectedKey, baselineKey, formValues.length]);
+  const formSlots = Array.from(
+    { length: Math.max(selected.length, baselineValues.length) },
+    (_, index) => ({ current: selected[index], baseline: baselineValues[index] })
+  );
   const handleReset = React.useEffectEvent(() => {
     const resetValue = [...defaultValue];
     if (hasSameSelection(selected, resetValue)) return;
@@ -265,23 +263,44 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   return (
     <MultiSelectContext.Provider value={context}>
       <div ref={rootRef} data-slot="multi-select-root">
-        {name && (
-          <select
-            ref={formControlRef}
-            multiple
-            hidden
-            aria-hidden="true"
-            tabIndex={-1}
-            name={name}
-            disabled={disabled}
-            defaultValue={baselineValues.map(String)}
-            data-slot="multi-select-form-control"
-          >
-            {formValues.map((item) => (
-              <option key={`${typeof item}:${item}`} value={String(item)} />
-            ))}
-          </select>
-        )}
+        {name &&
+          formSlots.map(({ current, baseline }, index) => {
+            const sameValue = current !== undefined && Object.is(current, baseline);
+            return (
+              <select
+                // Slots are positional: slot i submits selection[i] now and baseline[i] after a
+                // native reset, so FormData follows selection order and reset restores defaults.
+                key={index}
+                ref={(control) => syncFormSlot(control)}
+                multiple
+                hidden
+                aria-hidden="true"
+                tabIndex={-1}
+                autoComplete="off"
+                name={name}
+                disabled={disabled}
+                defaultValue={current === undefined ? [] : [String(current)]}
+                data-slot="multi-select-form-control"
+              >
+                {current !== undefined && (
+                  <option
+                    key="current"
+                    value={String(current)}
+                    data-current="true"
+                    data-baseline={sameValue ? 'true' : 'false'}
+                  />
+                )}
+                {baseline !== undefined && !sameValue && (
+                  <option
+                    key="baseline"
+                    value={String(baseline)}
+                    data-current="false"
+                    data-baseline="true"
+                  />
+                )}
+              </select>
+            );
+          })}
         {children}
       </div>
     </MultiSelectContext.Provider>
