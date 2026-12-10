@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
 import { passwordInputApi, phoneInputApi } from '@/app/components/_docs/api';
-import { readExampleSource } from '@/app/components/_docs/code';
+import { readExampleSource, readFormExampleSource } from '@/app/components/_docs/code';
 import {
   componentBaseFromPathname,
   componentBases,
@@ -204,6 +204,23 @@ describe('per-base example imports', () => {
         }
       }
     }
+  });
+});
+
+describe('form guide examples', () => {
+  const forms = [
+    ['react-hook-form', 'phone-input'],
+    ['react-hook-form', 'password-input'],
+    ['react-hook-form', 'multi-select'],
+    ['tanstack-form', 'phone-input'],
+    ['tanstack-form', 'password-input'],
+  ] as const;
+
+  it.each(forms)('shows an installable import for %s %s', (library, name) => {
+    const source = readFormExampleSource(library, name);
+    expect(source).toContain(`from '@/components/${name}'`);
+    expect(source).not.toContain('@/registry/bases/');
+    expect(source).toContain(library === 'react-hook-form' ? 'zodResolver' : 'form.Field');
   });
 });
 
