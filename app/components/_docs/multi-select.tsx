@@ -5,6 +5,7 @@ import {
   ApiReference,
   ComponentPreview,
   ExamplesSection,
+  FormSection,
   InstallationSection,
   UsageSection,
 } from '@/app/components/_components/docs-sections';
@@ -151,9 +152,9 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
     { id: 'preview', title: 'Preview' },
     { id: 'installation', title: 'Installation' },
     { id: 'usage', title: 'Usage' },
-    { id: 'form', title: 'Form' },
     { id: 'examples', title: 'Examples' },
     ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
+    { id: 'form', title: 'Form' },
     { id: 'api-reference', title: 'API reference' },
   ];
   return (
@@ -182,6 +183,7 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
         </p>
       </section>
       <ExamplesSection examples={examples.slice(1)} />
+      <FormSection title="Multi Select" />
       <ApiReference props={multiSelectApi} />
     </ComponentDocPage>
   );

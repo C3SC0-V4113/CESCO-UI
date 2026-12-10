@@ -5,6 +5,7 @@ import {
   ApiReference,
   ComponentPreview,
   ExamplesSection,
+  FormSection,
   InstallationSection,
   UsageSection,
 } from '@/app/components/_components/docs-sections';
@@ -145,6 +146,7 @@ export function PhoneInputDocsPage({ base }: { base: ComponentBase }) {
     { id: 'usage', title: 'Usage' },
     { id: 'examples', title: 'Examples' },
     ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
+    { id: 'form', title: 'Form' },
     { id: 'api-reference', title: 'API reference' },
   ];
 
@@ -162,6 +164,7 @@ export function PhoneInputDocsPage({ base }: { base: ComponentBase }) {
         usage={`import { PhoneInput, PhoneInputCountry, PhoneInputNumber, PhoneInputRoot } from '@/components/phone-input';\n\n// All-in-one\n<PhoneInput defaultCountry="US" onChange={(value) => console.log(value)} />\n\n// Compose only the parts you need\n<PhoneInputRoot defaultCountry="SV" onChange={(value) => console.log(value)}>\n  <PhoneInputCountry />\n  <PhoneInputNumber />\n</PhoneInputRoot>`}
       />
       <ExamplesSection examples={examples.slice(1)} />
+      <FormSection title="Phone Input" />
       <ApiReference props={[...phoneInputApi, ...phoneInputPartsApi]} />
     </ComponentDocPage>
   );
