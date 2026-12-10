@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from 'cn';
 import { createContext, useCallback, useContext, useMemo, useId, useState } from 'react';
 import {
   Autocomplete,
@@ -274,6 +275,7 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
 }
 export function MultiSelectTrigger({
   children,
+  className,
   disabled,
   tabIndex,
   ...props
@@ -282,6 +284,10 @@ export function MultiSelectTrigger({
   return (
     <SelectTrigger
       {...(props as React.ComponentProps<typeof SelectTrigger>)}
+      className={cn(
+        'data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20 dark:data-invalid:border-destructive/50 dark:data-invalid:ring-destructive/40',
+        className
+      )}
       isDisabled={rootDisabled || disabled}
       excludeFromTabOrder={tabIndex === -1}
       data-slot="multi-select-trigger"
