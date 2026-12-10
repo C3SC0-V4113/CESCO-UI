@@ -9,6 +9,8 @@ import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
 import { useMultiSelect } from '@/registry/shared/components/multi-select';
 
+import type * as React from 'react';
+
 const options = [
   { value: 'apple', label: 'Apple', group: 'Fruit' },
   { value: 'pear', label: 'Pear', group: 'Fruit', disabled: true },
@@ -46,6 +48,18 @@ const mixedOptions: { value: string | number; label: string }[] = [
   { value: 1, label: 'Number one' },
 ];
 const mixedDefault: (string | number)[] = ['1'];
+
+function Rerenderable({ render: renderForm }: { render: () => React.ReactNode }) {
+  const [count, setCount] = useState(0);
+  return (
+    <>
+      {renderForm()}
+      <button type="button" onClick={() => setCount(count + 1)}>
+        Count {count}
+      </button>
+    </>
+  );
+}
 
 function SetValues({ next }: { next: readonly (string | number)[] }) {
   const { setValue } = useMultiSelect();
@@ -781,6 +795,60 @@ describe.each([
     form.reset();
 
     expect(new FormData(form).getAll('food')).toEqual(['apple', 'carrot']);
+  });
+
+  it('keeps defaultValue in form data when a commit lands before the reset restore', () => {
+    render(
+      <Rerenderable
+        render={() => (
+          <form data-testid="form">
+            <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name="food">
+              <api.MultiSelectChips>
+                <api.MultiSelectChipList />
+                <api.MultiSelectInput aria-label="Food" />
+              </api.MultiSelectChips>
+              <SetSelection next={['carrot']} />
+            </api.MultiSelectRoot>
+          </form>
+        )}
+      />
+    );
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
+    expect(new FormData(form).getAll('food')).toEqual(['carrot']);
+
+    form.reset();
+    fireEvent.click(screen.getByRole('button', { name: 'Count 0' }));
+
+    expect(new FormData(form).getAll('food')).toEqual(['apple']);
+  });
+
+  it('keeps the visible selection in form data when the reset is prevented', async () => {
+    render(
+      <Rerenderable
+        render={() => (
+          <form data-testid="form" onReset={(event) => event.preventDefault()}>
+            <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name="food">
+              <api.MultiSelectChips>
+                <api.MultiSelectChipList />
+                <api.MultiSelectInput aria-label="Food" />
+              </api.MultiSelectChips>
+              <SetSelection next={['carrot']} />
+            </api.MultiSelectRoot>
+          </form>
+        )}
+      />
+    );
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
+
+    form.reset();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Count 0' }));
+
+    expect(new FormData(form).getAll('food')).toEqual(['carrot']);
   });
 
   it('keeps defaultValue order in form data when a reset overlaps the selection', () => {
