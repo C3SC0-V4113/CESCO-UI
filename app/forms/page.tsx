@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { CodeBlock } from '@/app/components/_components/code-block';
 import { ExampleShowcase } from '@/app/components/_components/docs-sections';
 import { OnThisPage } from '@/app/components/_components/on-this-page';
 import { readFormExampleSource } from '@/app/components/_docs/code';
@@ -61,6 +62,7 @@ const groups = [
     title: 'React Hook Form',
     description:
       'Wrap the control in a Controller, validate with zodResolver, and pass the field state to Field and FieldError.',
+    install: 'npm install react-hook-form @hookform/resolvers zod',
     examples: reactHookForm,
   },
   {
@@ -68,6 +70,7 @@ const groups = [
     title: 'TanStack Form',
     description:
       'Bind the control with form.Field, validate with a Zod schema on submit, and render field errors with FieldError.',
+    install: 'npm install @tanstack/react-form zod',
     examples: tanstackForm,
   },
 ];
@@ -90,7 +93,8 @@ export default function FormsPage() {
           Cesco UI controls work with React Hook Form and TanStack Form through shadcn Field
           primitives. The integration is identical across Base UI, Radix, and React Aria; only the
           import path of the component changes. Add Field first with{' '}
-          <code>npx shadcn@latest add field</code>. Browse the{' '}
+          <code>npx shadcn@latest add field</code>. Each library below also lists the packages its
+          snippets need; install them next to the shadcn components. Browse the{' '}
           <Link className="underline underline-offset-4" href="/">
             components
           </Link>{' '}
@@ -111,6 +115,11 @@ export default function FormsPage() {
                   {group.title}
                 </h2>
                 <p className="text-sm text-muted-foreground">{group.description}</p>
+                <CodeBlock
+                  code={group.install}
+                  language="bash"
+                  title={`${group.title} install command`}
+                />
               </div>
               {group.examples.map((example) => (
                 <section
