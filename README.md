@@ -8,6 +8,8 @@ Next.js app scaffolded with strict quality tooling, shadcn, React Doctor, React 
 npm run dev
 ```
 
+React Scan is disabled by default. To enable it in development, set `NEXT_PUBLIC_REACT_SCAN=1` before running `npm run dev` (or add it to `.env.local`). In development, Next.js loads the latest React Scan script from unpkg using the official App Router setup, so new React Scan releases (including its bundled react-grab) arrive automatically. The script is excluded from production builds.
+
 ## Quality
 
 ```bash
