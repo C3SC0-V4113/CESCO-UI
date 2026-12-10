@@ -46,6 +46,9 @@ for (const base of bases) {
       const example = page.locator('#example-with-icons');
       await expect(example.getByRole('heading', { name: 'With icons' })).toBeVisible();
       await expect(example.getByRole('button', { name: 'Remove Design' })).toBeVisible();
+      await expect(
+        example.locator('[data-slot="multi-select-chip-list"] span svg[aria-hidden="true"]')
+      ).toBeVisible();
     });
 
     test('supports keyboard selection, Backspace removal, and native form submission', async ({
@@ -54,7 +57,7 @@ for (const base of bases) {
       await page.goto('/e2e/multi-select');
       const fixture = page.getByTestId(`${base.id}-fixture`);
       const form = fixture.getByRole('form', { name: `${base.label} teams form` });
-      const input = fixture.getByRole('combobox', { name: 'Teams' });
+      const input = fixture.getByRole('combobox', { name: 'Teams', exact: true });
       const values = form.locator('input[type="hidden"][name="teams"]');
 
       await selectByKeyboard(page, input, 'Design Systems', 'Design Systems and Product Strategy');
@@ -109,7 +112,7 @@ for (const base of bases) {
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto('/e2e/multi-select');
       const fixture = page.getByTestId(`${base.id}-fixture`);
-      const input = fixture.getByRole('combobox', { name: 'Teams' });
+      const input = fixture.getByRole('combobox', { name: 'Teams', exact: true });
 
       await selectForResponsiveCheck(
         page,
@@ -164,7 +167,7 @@ for (const base of bases) {
       await page.goto('/e2e/multi-select');
       const fixture = page.getByTestId(`${base.id}-fixture`);
       const values = fixture.locator('input[type="hidden"][name="teams"]');
-      const input = fixture.getByRole('combobox', { name: 'Teams' });
+      const input = fixture.getByRole('combobox', { name: 'Teams', exact: true });
       await selectByKeyboard(
         page,
         input,
