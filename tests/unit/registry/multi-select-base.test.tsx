@@ -45,6 +45,61 @@ describe.each([
   ['radix', Radix],
   ['aria', Aria],
 ] as const)('MultiSelect %s', (baseName, api) => {
+  it('names the default trigger with its visible summary', () => {
+    render(
+      <api.MultiSelectRoot
+        options={flatOptions}
+        defaultValue={['apple', 'carrot']}
+        presentation="trigger"
+      >
+        <api.MultiSelectTrigger>
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+      </api.MultiSelectRoot>
+    );
+    expect(
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+        name: '2 selected',
+      })
+    ).toBeTruthy();
+  });
+
+  it('keeps the custom summary name with an undefined aria-label', () => {
+    render(
+      <api.MultiSelectRoot
+        options={flatOptions}
+        defaultValue={['apple', 'carrot']}
+        presentation="trigger"
+      >
+        <api.MultiSelectTrigger aria-label={undefined}>
+          <api.MultiSelectValue>{() => <svg aria-hidden="true" />}</api.MultiSelectValue>
+        </api.MultiSelectTrigger>
+      </api.MultiSelectRoot>
+    );
+    expect(
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
+        name: 'Apple, Carrot',
+      })
+    ).toBeTruthy();
+  });
+
+  it('respects an explicit trigger label', () => {
+    render(
+      <api.MultiSelectRoot
+        options={flatOptions}
+        defaultValue={['apple', 'carrot']}
+        presentation="trigger"
+      >
+        <api.MultiSelectTrigger aria-label="Food">
+          <api.MultiSelectValue>{() => <svg aria-hidden="true" />}</api.MultiSelectValue>
+        </api.MultiSelectTrigger>
+      </api.MultiSelectRoot>
+    );
+    expect(
+      screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: /Food/ })
+    ).toBeTruthy();
+  });
+
   it('names the trigger from selected labels when custom content is only decorative', () => {
     render(
       <api.MultiSelectRoot
@@ -505,7 +560,7 @@ describe.each([
     const labelledBy = trigger.getAttribute('aria-labelledby');
     const labelReferences = labelledBy?.split(/\s+/) ?? [];
     const valueId = screen.getByText('Select options').id;
-    expect(labelReferences).toEqual(baseName === 'aria' ? [valueId, trigger.id] : []);
+    expect(labelReferences).toEqual(baseName === 'aria' ? [valueId, trigger.id] : [valueId]);
   });
 
   it('clears selection without opening the popup and keeps its own accessible identity', () => {
