@@ -59,6 +59,7 @@ for (const base of bases) {
       page,
     }) => {
       await page.goto('/e2e/multi-select');
+      await waitForHydration(page);
       const fixture = page.getByTestId(`${base.id}-fixture`);
       const form = fixture.getByRole('form', { name: `${base.label} teams form` });
       const input = fixture.getByRole('combobox', { name: 'Teams', exact: true });
@@ -81,6 +82,7 @@ for (const base of bases) {
       page,
     }) => {
       await page.goto('/e2e/multi-select');
+      await waitForHydration(page);
       const fixture = page.getByTestId(`${base.id}-fixture`);
       const form = fixture.getByRole('form', { name: `${base.label} reset form` });
       const input = fixture.getByRole('combobox', { name: 'Squads', exact: true });
@@ -109,6 +111,7 @@ for (const base of bases) {
 
     test('restores defaultValue in form data from a native reset button', async ({ page }) => {
       await page.goto('/e2e/multi-select');
+      await waitForHydration(page);
       const fixture = page.getByTestId(`${base.id}-fixture`);
       const form = fixture.getByRole('form', { name: `${base.label} reset form` });
       const input = fixture.getByRole('combobox', { name: 'Squads', exact: true });
@@ -121,11 +124,9 @@ for (const base of bases) {
         'Engineering',
         'Engineering Productivity and Developer Tools'
       );
-      await form.evaluate((element) => {
-        const target = element as HTMLFormElement;
-        target.querySelector<HTMLButtonElement>('button[type="reset"]')?.click();
-        target.requestSubmit();
-      });
+      await input.press('Escape');
+      await form.getByRole('button', { name: 'Reset squads' }).click();
+      await form.getByRole('button', { name: 'Submit squads' }).click();
       await expect(fixture.getByLabel(`${base.label} submitted squads`)).toHaveText(
         JSON.stringify(['support'])
       );
@@ -135,6 +136,7 @@ for (const base of bases) {
     test('keeps a custom summary within the mobile viewport', async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto('/e2e/multi-select');
+      await waitForHydration(page);
       const container = page.getByTestId(`${base.id}-custom-container`);
       const trigger = container.locator('[data-slot="multi-select-trigger"]');
       const [containerBox, triggerBox] = await Promise.all([
@@ -153,6 +155,7 @@ for (const base of bases) {
 
     test('returns focus to its summary trigger when the popup closes', async ({ page }) => {
       await page.goto('/e2e/multi-select');
+      await waitForHydration(page);
       const fixture = page.getByTestId(`${base.id}-fixture`);
       const trigger = fixture.getByRole(base.id === 'aria' ? 'button' : 'combobox', {
         name: `${base.label} summary`,
@@ -171,8 +174,10 @@ for (const base of bases) {
     test('wraps chips and truncates long labels at a narrow viewport', async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto('/e2e/multi-select');
+      await waitForHydration(page);
       const fixture = page.getByTestId(`${base.id}-fixture`);
       const input = fixture.getByRole('combobox', { name: 'Teams', exact: true });
+      await waitForHydration(page);
 
       await selectForResponsiveCheck(
         page,
@@ -226,6 +231,7 @@ for (const base of bases) {
       });
 
       await page.goto('/e2e/multi-select');
+      await waitForHydration(page);
       const fixture = page.getByTestId(`${base.id}-fixture`);
       const values = fixture.locator('select[name="teams"] option:checked');
       const input = fixture.getByRole('combobox', { name: 'Teams', exact: true });

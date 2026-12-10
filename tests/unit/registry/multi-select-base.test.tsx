@@ -229,7 +229,7 @@ describe.each([
     fireEvent.click(screen.getByRole('button', { name: 'Parent selects Apple' }));
     expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Drop Apple option' }));
     expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
@@ -844,17 +844,49 @@ describe.each([
 
     form.reset();
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Count 0' }));
 
     expect(new FormData(form).getAll('food')).toEqual(['carrot']);
   });
 
-  it('submits defaults from a slot mounted while a reset is pending', async () => {
-    const tree = (name?: string) => (
-      <form data-testid="form">
-        <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name={name}>
+  it('keeps the visible selection when an unrelated commit follows a prevented reset', () => {
+    render(
+      <Rerenderable
+        render={() => (
+          <form data-testid="form" onReset={(event) => event.preventDefault()}>
+            <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name="food">
+              <api.MultiSelectChips>
+                <api.MultiSelectChipList />
+                <api.MultiSelectInput aria-label="Food" />
+              </api.MultiSelectChips>
+              <SetSelection next={['carrot']} />
+            </api.MultiSelectRoot>
+          </form>
+        )}
+      />
+    );
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
+
+    form.reset();
+    fireEvent.click(screen.getByRole('button', { name: 'Count 0' }));
+
+    expect(new FormData(form).getAll('food')).toEqual(['carrot']);
+  });
+
+  it('reads defaults between a cancelled and a successful reset in the same turn', async () => {
+    let cancel = true;
+    render(
+      <form
+        data-testid="form"
+        onReset={(event) => {
+          if (cancel) event.preventDefault();
+          cancel = false;
+        }}
+      >
+        <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name="food">
           <api.MultiSelectChips>
             <api.MultiSelectChipList />
             <api.MultiSelectInput aria-label="Food" />
@@ -863,18 +895,88 @@ describe.each([
         </api.MultiSelectRoot>
       </form>
     );
-    const view = render(tree());
-    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
     const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
 
     form.reset();
-    view.rerender(tree('food'));
+    form.reset();
 
     expect(new FormData(form).getAll('food')).toEqual(['apple']);
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
     expect(new FormData(form).getAll('food')).toEqual(['apple']);
+  });
+
+  it('notifies a controlled owner of the reset before a selection made right after it', async () => {
+    const onValueChange = vi.fn();
+    function Controlled() {
+      const [value, setValue] = useState<string[]>(['pear']);
+      return (
+        <form data-testid="form">
+          <api.MultiSelectRoot
+            options={flatOptions}
+            value={value}
+            defaultValue={['apple']}
+            name="food"
+            onValueChange={(next) => {
+              onValueChange(next);
+              setValue(next);
+            }}
+          >
+            <api.MultiSelectChips>
+              <api.MultiSelectChipList />
+              <api.MultiSelectInput aria-label="Food" />
+            </api.MultiSelectChips>
+            <SetSelection next={['carrot']} />
+          </api.MultiSelectRoot>
+        </form>
+      );
+    }
+    render(<Controlled />);
+    const form = screen.getByTestId('form') as HTMLFormElement;
+
+    form.reset();
+    queueMicrotask(() => fireEvent.click(screen.getByRole('button', { name: 'Set selection' })));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(onValueChange.mock.calls).toEqual([[['apple']], [['carrot']]]);
+  });
+
+  it('follows the selection after a reset with NaN and Infinity defaults', async () => {
+    render(
+      <form data-testid="form">
+        <api.MultiSelectRoot
+          options={[
+            { value: NaN, label: 'Not a number' },
+            { value: Infinity, label: 'Infinity' },
+            { value: 2, label: 'Two' },
+          ]}
+          defaultValue={[NaN, Infinity]}
+          name="num"
+        >
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Numbers" />
+          </api.MultiSelectChips>
+          <SetValues next={[2]} />
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Set values' }));
+    form.reset();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(new FormData(form).getAll('num')).toEqual(['NaN', 'Infinity']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set values' }));
+
+    expect(new FormData(form).getAll('num')).toEqual(['2']);
   });
 
   it('keeps a selection committed while a prevented reset is pending', async () => {
@@ -898,7 +1000,7 @@ describe.each([
 
     form.reset();
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
 
     expect(new FormData(form).getAll('food')).toEqual(['carrot']);
@@ -928,7 +1030,7 @@ describe.each([
 
     form.reset();
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
 
@@ -980,7 +1082,7 @@ describe.each([
 
     expect(new FormData(form).getAll('food')).toEqual(['1']);
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
     expect(new FormData(form).getAll('food')).toEqual(['1']);
     expect(screen.getByRole('button', { name: 'Remove Text one' })).toBeTruthy();
@@ -1048,7 +1150,7 @@ describe.each([
 
     fireEvent.reset(form);
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
 
     expect(new FormData(form).getAll('food')).toEqual(['apple']);
@@ -1080,7 +1182,7 @@ describe.each([
 
     form.reset();
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
 
     expect(onValueChange).not.toHaveBeenCalled();
@@ -1107,7 +1209,7 @@ describe.each([
     window.addEventListener('reset', preventReset, { once: true });
     fireEvent.reset(form);
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
 
     expect(new FormData(form).getAll('food')).toEqual(['carrot']);
@@ -1154,7 +1256,7 @@ describe.each([
 
     fireEvent.reset(firstForm);
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
 
     expect(new FormData(firstForm).getAll('first')).toEqual(['apple']);
@@ -1183,7 +1285,7 @@ describe.each([
 
     fireEvent.reset(screen.getByTestId('form'));
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
 
     expect(onValueChange).toHaveBeenCalledWith(['apple']);
@@ -1214,7 +1316,7 @@ describe.each([
     (screen.getByTestId('form') as HTMLFormElement).reset();
     view.unmount();
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
     });
 
     expect(onValueChange).not.toHaveBeenCalled();
