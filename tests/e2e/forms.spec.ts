@@ -53,6 +53,16 @@ const cases: FormCase[] = [
   { library: 'tanstack-form', ...password },
 ];
 
+async function openExample(page: Page, id: string) {
+  await page.goto('/forms');
+  const example = page.locator(`#example-${id}`);
+  await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+    'data-preview-hydrated',
+    'true'
+  );
+  return example;
+}
+
 test('lists the forms guide in the sidebar', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/forms');
@@ -66,8 +76,7 @@ test('lists the forms guide in the sidebar', async ({ page }) => {
 
 for (const { library, component, label, output, fill, invalid, invalidMessage } of cases) {
   test(`${component} validates and submits with ${library}`, async ({ page }) => {
-    await page.goto('/forms');
-    const example = page.locator(`#example-${component}-${library}`);
+    const example = await openExample(page, `${component}-${library}`);
     const control = example.getByLabel(label, { exact: true });
     await example.getByRole('button', { name: 'Submit' }).click();
     await expect(control).toHaveAttribute('aria-invalid', 'true');
@@ -79,8 +88,7 @@ for (const { library, component, label, output, fill, invalid, invalidMessage } 
   });
 
   test(`${component} shows a message for invalid input with ${library}`, async ({ page }) => {
-    await page.goto('/forms');
-    const example = page.locator(`#example-${component}-${library}`);
+    const example = await openExample(page, `${component}-${library}`);
     const control = example.getByLabel(label, { exact: true });
     await invalid(control, page);
     await example.getByRole('button', { name: 'Submit' }).click();
@@ -92,8 +100,7 @@ for (const { library, component, label, output, fill, invalid, invalidMessage } 
 
 for (const { component, label } of cases.filter(({ library }) => library === 'react-hook-form')) {
   test(`${component} focuses the first invalid control with react-hook-form`, async ({ page }) => {
-    await page.goto('/forms');
-    const example = page.locator(`#example-${component}-react-hook-form`);
+    const example = await openExample(page, `${component}-react-hook-form`);
     await example.getByRole('button', { name: 'Submit' }).click();
     await expect(example.getByLabel(label, { exact: true })).toBeFocused();
   });
@@ -101,8 +108,7 @@ for (const { component, label } of cases.filter(({ library }) => library === 're
 
 for (const library of ['react-hook-form', 'tanstack-form']) {
   test(`password-input never displays the submitted password with ${library}`, async ({ page }) => {
-    await page.goto('/forms');
-    const example = page.locator(`#example-password-input-${library}`);
+    const example = await openExample(page, `password-input-${library}`);
     await example.getByLabel('Password', { exact: true }).fill('password12345');
     await example.getByRole('button', { name: 'Submit' }).click();
     await expect(example.getByLabel('Submitted values')).toBeVisible();
