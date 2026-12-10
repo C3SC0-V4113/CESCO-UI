@@ -64,10 +64,15 @@ export default function FormExample() {
                 <MultiSelectChips>
                   <MultiSelectChipList />
                   <MultiSelectInput
+                    ref={field.ref}
                     id="multi-select-react-hook-form"
                     onBlur={field.onBlur}
                     aria-invalid={fieldState.invalid}
-                    aria-describedby="multi-select-react-hook-form-description multi-select-react-hook-form-error"
+                    aria-describedby={
+                      fieldState.invalid
+                        ? 'multi-select-react-hook-form-description multi-select-react-hook-form-error'
+                        : 'multi-select-react-hook-form-description'
+                    }
                   />
                 </MultiSelectChips>
                 <MultiSelectContent>

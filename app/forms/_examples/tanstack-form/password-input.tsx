@@ -45,7 +45,11 @@ export default function FormExample() {
                   onChange={(event) => field.handleChange(event.target.value)}
                   onBlur={field.handleBlur}
                   aria-invalid={isInvalid}
-                  aria-describedby="password-input-tanstack-form-description password-input-tanstack-form-error"
+                  aria-describedby={
+                    isInvalid
+                      ? 'password-input-tanstack-form-description password-input-tanstack-form-error'
+                      : 'password-input-tanstack-form-description'
+                  }
                   autoComplete="new-password"
                 />
                 <FieldDescription id="password-input-tanstack-form-description">
@@ -62,7 +66,11 @@ export default function FormExample() {
           }}
         </form.Field>
         <Button type="submit">Submit</Button>
-        {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
+        {submitted && (
+          <p role="status" aria-label="Submitted values">
+            Password submitted ({submitted.password.length} characters)
+          </p>
+        )}
       </FieldGroup>
     </form>
   );

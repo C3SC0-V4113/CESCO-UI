@@ -42,11 +42,16 @@ export default function FormExample() {
               <PhoneInput
                 id="phone-input-react-hook-form"
                 name={field.name}
+                ref={field.ref}
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}
                 aria-invalid={fieldState.invalid}
-                aria-describedby="phone-input-react-hook-form-description phone-input-react-hook-form-error"
+                aria-describedby={
+                  fieldState.invalid
+                    ? 'phone-input-react-hook-form-description phone-input-react-hook-form-error'
+                    : 'phone-input-react-hook-form-description'
+                }
               />
               <FieldDescription id="phone-input-react-hook-form-description">
                 Enter a valid phone number.

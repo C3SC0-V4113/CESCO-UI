@@ -41,11 +41,16 @@ export default function FormExample() {
               <PasswordInput
                 id="password-input-react-hook-form"
                 name={field.name}
+                ref={field.ref}
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}
                 aria-invalid={fieldState.invalid}
-                aria-describedby="password-input-react-hook-form-description password-input-react-hook-form-error"
+                aria-describedby={
+                  fieldState.invalid
+                    ? 'password-input-react-hook-form-description password-input-react-hook-form-error'
+                    : 'password-input-react-hook-form-description'
+                }
                 autoComplete="new-password"
               />
               <FieldDescription id="password-input-react-hook-form-description">
@@ -58,7 +63,11 @@ export default function FormExample() {
           )}
         />
         <Button type="submit">Submit</Button>
-        {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
+        {submitted && (
+          <p role="status" aria-label="Submitted values">
+            Password submitted ({submitted.password.length} characters)
+          </p>
+        )}
       </FieldGroup>
     </form>
   );

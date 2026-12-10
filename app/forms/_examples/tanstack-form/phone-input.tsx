@@ -46,7 +46,11 @@ export default function FormExample() {
                   onChange={field.handleChange}
                   onBlur={field.handleBlur}
                   aria-invalid={isInvalid}
-                  aria-describedby="phone-input-tanstack-form-description phone-input-tanstack-form-error"
+                  aria-describedby={
+                    isInvalid
+                      ? 'phone-input-tanstack-form-description phone-input-tanstack-form-error'
+                      : 'phone-input-tanstack-form-description'
+                  }
                 />
                 <FieldDescription id="phone-input-tanstack-form-description">
                   Enter a valid phone number.
