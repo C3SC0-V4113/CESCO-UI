@@ -1,0 +1,65 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { isValidPhoneNumber } from 'libphonenumber-js';
+import { useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { z } from 'zod';
+
+import { Button } from '@/components/ui/button';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { PhoneInput } from '@/registry/bases/base/phone-input/phone-input';
+
+const schema = z.object({
+  phone: z
+    .string()
+    .min(1, 'Phone number is required.')
+    .refine((value) => isValidPhoneNumber(value), 'Enter a valid phone number.'),
+});
+
+export default function FormExample() {
+  const [submitted, setSubmitted] = useState<z.infer<typeof schema> | null>(null);
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: { phone: '' },
+    mode: 'onTouched',
+  });
+  return (
+    <form
+      onSubmit={(event) => {
+        void form.handleSubmit((value) => setSubmitted(value))(event);
+      }}
+      noValidate
+      className="w-full max-w-sm"
+    >
+      <FieldGroup>
+        <Controller
+          name="phone"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor="phone-input-react-hook-form">Phone number</FieldLabel>
+              <PhoneInput
+                id="phone-input-react-hook-form"
+                name={field.name}
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                aria-invalid={fieldState.invalid}
+                aria-describedby="phone-input-react-hook-form-description phone-input-react-hook-form-error"
+              />
+              <FieldDescription id="phone-input-react-hook-form-description">
+                Enter a valid phone number.
+              </FieldDescription>
+              {fieldState.invalid && (
+                <FieldError id="phone-input-react-hook-form-error" errors={[fieldState.error]} />
+              )}
+            </Field>
+          )}
+        />
+        <Button type="submit">Submit</Button>
+        {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
+      </FieldGroup>
+    </form>
+  );
+}
