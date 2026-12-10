@@ -170,10 +170,8 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       <UsageSection
         usage={`import { MultiSelect } from '@/components/multi-select';\n\nconst options = [\n  { value: 'design', label: 'Design' },\n  { value: 'engineering', label: 'Engineering' },\n];\n\n<MultiSelect options={options} aria-label="Teams" />`}
       />
-      <section id="form" aria-labelledby="form-heading" className="min-w-0 space-y-4">
-        <h2 id="form-heading" className="text-xl font-semibold tracking-tight">
-          Form
-        </h2>
+      <ExamplesSection examples={examples.slice(1)} />
+      <FormSection title="Multi Select">
         <p className="text-sm text-muted-foreground">
           After the form reset event finishes, the selection is restored to{' '}
           <code>defaultValue</code>. Because restoration runs in a microtask, the selection has not
@@ -181,9 +179,7 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
           microtask with <code>await Promise.resolve()</code> before reading form data, or use
           controlled state and update <code>value</code> in response to <code>onValueChange</code>.
         </p>
-      </section>
-      <ExamplesSection examples={examples.slice(1)} />
-      <FormSection title="Multi Select" />
+      </FormSection>
       <ApiReference props={multiSelectApi} />
     </ComponentDocPage>
   );

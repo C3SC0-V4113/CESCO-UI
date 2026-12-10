@@ -17,6 +17,7 @@ import { ExampleCodeDisclosure } from './example-code-disclosure';
 import { ExamplePreview } from './example-preview';
 
 import type { ApiProp, ComponentExample } from '../_docs/types';
+import type { ReactNode } from 'react';
 
 function ExampleCode({ example }: { example: ComponentExample }) {
   return (
@@ -133,7 +134,7 @@ export function ExamplesSection({ examples }: { examples: ComponentExample[] }) 
   );
 }
 
-export function FormSection({ title }: { title: string }) {
+export function FormSection({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <section id="form" aria-labelledby="form-heading" className="min-w-0 space-y-4">
       <h2 id="form-heading" className="text-xl font-semibold tracking-tight">
@@ -143,6 +144,7 @@ export function FormSection({ title }: { title: string }) {
         Use {title} with React Hook Form or TanStack Form and shadcn Field primitives. The
         integration is the same across every base.
       </p>
+      {children}
       <Link href="/forms" className={buttonVariants({ variant: 'outline' })}>
         Read the Forms guide
       </Link>
