@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
@@ -15,6 +15,10 @@ const options = [
   { value: 'engineering', label: 'Engineering Productivity and Developer Tools' },
   { value: 'support', label: 'Customer Support and Success Operations' },
 ];
+
+const subscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 const bases = [
   { id: 'base', label: 'Base UI', api: Base },
@@ -123,8 +127,9 @@ function MultiSelectCase({
 }
 
 export function MultiSelectE2EFixture() {
+  const isHydrated = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
   return (
-    <main>
+    <main data-e2e-hydrated={isHydrated}>
       <h1>Multi Select E2E</h1>
       {bases.map((base) => (
         <MultiSelectCase key={base.id} {...base} />

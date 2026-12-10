@@ -8,15 +8,8 @@ const bases = [
   { id: 'aria', label: 'React Aria' },
 ] as const;
 
-async function waitForHydration(locator: Locator) {
-  await expect(locator).toBeVisible();
-  await expect
-    .poll(() =>
-      locator.evaluate((element) =>
-        Object.keys(element).some((key) => key.startsWith('__reactProps$'))
-      )
-    )
-    .toBe(true);
+async function waitForHydration(page: Page) {
+  await expect(page.locator('[data-e2e-hydrated="true"]')).toBeVisible();
 }
 
 async function selectByKeyboard(page: Page, input: Locator, query: string, optionName: string) {
@@ -91,7 +84,7 @@ for (const base of bases) {
       const fixture = page.getByTestId(`${base.id}-fixture`);
       const form = fixture.getByRole('form', { name: `${base.label} reset form` });
       const input = fixture.getByRole('combobox', { name: 'Squads', exact: true });
-      await waitForHydration(input);
+      await waitForHydration(page);
 
       await selectForResponsiveCheck(
         page,

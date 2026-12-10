@@ -41,6 +41,21 @@ function SetSelection({ next }: { next: readonly string[] }) {
   );
 }
 
+const mixedOptions: { value: string | number; label: string }[] = [
+  { value: '1', label: 'Text one' },
+  { value: 1, label: 'Number one' },
+];
+const mixedDefault: (string | number)[] = ['1'];
+
+function SetValues({ next }: { next: readonly (string | number)[] }) {
+  const { setValue } = useMultiSelect();
+  return (
+    <button type="button" onClick={() => setValue([...next])}>
+      Set values
+    </button>
+  );
+}
+
 describe.each([
   ['base', Base],
   ['radix', Radix],
@@ -766,6 +781,102 @@ describe.each([
     form.reset();
 
     expect(new FormData(form).getAll('food')).toEqual(['apple', 'carrot']);
+  });
+
+  it('keeps defaultValue order in form data when a reset overlaps the selection', () => {
+    render(
+      <form data-testid="form">
+        <api.MultiSelectRoot
+          options={flatOptions}
+          defaultValue={['apple', 'carrot', 'pear']}
+          name="food"
+        >
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+          <SetSelection next={['carrot', 'pear']} />
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
+    expect(new FormData(form).getAll('food')).toEqual(['carrot', 'pear']);
+
+    form.reset();
+
+    expect(new FormData(form).getAll('food')).toEqual(['apple', 'carrot', 'pear']);
+  });
+
+  it('does not mix the string "1" with the number 1 in form data', async () => {
+    render(
+      <form data-testid="form">
+        <api.MultiSelectRoot options={mixedOptions} defaultValue={mixedDefault} name="food">
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+          <SetValues next={[1]} />
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Set values' }));
+    expect(new FormData(form).getAll('food')).toEqual(['1']);
+
+    form.reset();
+
+    expect(new FormData(form).getAll('food')).toEqual(['1']);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(new FormData(form).getAll('food')).toEqual(['1']);
+    expect(screen.getByRole('button', { name: 'Remove Text one' })).toBeTruthy();
+  });
+
+  it('submits non-finite number values after rendering', () => {
+    render(
+      <form data-testid="form">
+        <api.MultiSelectRoot
+          options={[{ value: 2, label: 'Two' }]}
+          value={[Infinity, NaN, 2]}
+          name="num"
+        >
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Numbers" />
+          </api.MultiSelectChips>
+        </api.MultiSelectRoot>
+      </form>
+    );
+
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('num')).toEqual([
+      'Infinity',
+      'NaN',
+      '2',
+    ]);
+  });
+
+  it('submits the visible selection when name is added after a selection change', () => {
+    const tree = (name?: string) => (
+      <form data-testid="form">
+        <api.MultiSelectRoot options={flatOptions} defaultValue={['apple']} name={name}>
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+          <SetSelection next={['carrot']} />
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const view = render(tree());
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
+
+    view.rerender(tree('food'));
+
+    expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('food')).toEqual([
+      'carrot',
+    ]);
   });
 
   it('restores defaultValue when an onReset handler stops propagation', async () => {
