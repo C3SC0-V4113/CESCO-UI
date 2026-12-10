@@ -691,12 +691,6 @@ describe.each([
       'apple',
       'carrot',
     ]);
-    const hiddenInputs = screen.getAllByDisplayValue(/^(apple|carrot)$/);
-    expect(hiddenInputs).toHaveLength(2);
-    expect(hiddenInputs.map((input) => input.getAttribute('data-slot'))).toEqual([
-      'multi-select-hidden-input',
-      'multi-select-hidden-input',
-    ]);
     view.unmount();
     render(
       <form data-testid="form">
@@ -751,6 +745,27 @@ describe.each([
       'carrot',
     ]);
     expect(onValueChange).not.toHaveBeenCalledWith([]);
+  });
+
+  it('restores defaultValue in form data synchronously on native reset', () => {
+    render(
+      <form data-testid="form">
+        <api.MultiSelectRoot options={flatOptions} defaultValue={['apple', 'carrot']} name="food">
+          <api.MultiSelectChips>
+            <api.MultiSelectChipList />
+            <api.MultiSelectInput aria-label="Food" />
+          </api.MultiSelectChips>
+          <SetSelection next={['pear']} />
+        </api.MultiSelectRoot>
+      </form>
+    );
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Set selection' }));
+    expect(new FormData(form).getAll('food')).toEqual(['pear']);
+
+    form.reset();
+
+    expect(new FormData(form).getAll('food')).toEqual(['apple', 'carrot']);
   });
 
   it('restores defaultValue when an onReset handler stops propagation', async () => {

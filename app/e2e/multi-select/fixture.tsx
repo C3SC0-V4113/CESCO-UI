@@ -32,6 +32,7 @@ function MultiSelectCase({
   api: (typeof bases)[number]['api'];
 }) {
   const [submitted, setSubmitted] = useState('');
+  const [resetSubmitted, setResetSubmitted] = useState('');
   const { MultiSelectRoot, MultiSelectChips, MultiSelectChipList, MultiSelectInput } = api;
   const { MultiSelectTrigger, MultiSelectValue, MultiSelectContent, MultiSelectSearch } = api;
   const { MultiSelectEmpty, MultiSelectList, MultiSelectItem } = api;
@@ -65,6 +66,34 @@ function MultiSelectCase({
         <button type="submit">Submit teams</button>
       </form>
       <output aria-label={`${label} submitted teams`}>{submitted}</output>
+
+      <form
+        aria-label={`${label} reset form`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          setResetSubmitted(JSON.stringify(new FormData(event.currentTarget).getAll('squads')));
+        }}
+      >
+        <MultiSelectRoot
+          name="squads"
+          options={options}
+          defaultValue={['support']}
+          labels={{ placeholder: 'Squads', searchPlaceholder: 'Search squads' }}
+        >
+          <MultiSelectChips>
+            <MultiSelectChipList />
+            <MultiSelectInput aria-label="Squads" />
+          </MultiSelectChips>
+          <MultiSelectContent>
+            <MultiSelectEmpty />
+            <MultiSelectList>
+              {(option) => <MultiSelectItem key={option.value} option={option} />}
+            </MultiSelectList>
+          </MultiSelectContent>
+        </MultiSelectRoot>
+        <button type="submit">Submit squads</button>
+      </form>
+      <output aria-label={`${label} submitted squads`}>{resetSubmitted}</output>
 
       <div data-testid={`${id}-custom-container`} className="w-full min-w-0">
         <MultiSelectRoot

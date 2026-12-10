@@ -8,6 +8,17 @@ const bases = [
   { id: 'aria', label: 'React Aria' },
 ] as const;
 
+async function waitForHydration(locator: Locator) {
+  await expect(locator).toBeVisible();
+  await expect
+    .poll(() =>
+      locator.evaluate((element) =>
+        Object.keys(element).some((key) => key.startsWith('__reactProps$'))
+      )
+    )
+    .toBe(true);
+}
+
 async function selectByKeyboard(page: Page, input: Locator, query: string, optionName: string) {
   await input.focus();
   await input.press('Control+A');
@@ -58,10 +69,11 @@ for (const base of bases) {
       const fixture = page.getByTestId(`${base.id}-fixture`);
       const form = fixture.getByRole('form', { name: `${base.label} teams form` });
       const input = fixture.getByRole('combobox', { name: 'Teams', exact: true });
-      const values = form.locator('input[type="hidden"][name="teams"]');
+      const values = form.locator('select[name="teams"] option:checked');
 
       await selectByKeyboard(page, input, 'Design Systems', 'Design Systems and Product Strategy');
-      await expect(values).toHaveValue('design');
+      await expect(values).toHaveText(['']);
+      await expect(values).toHaveAttribute('value', 'design');
       await form.evaluate((element) => (element as HTMLFormElement).requestSubmit());
       await expect(fixture.getByLabel(`${base.label} submitted teams`)).toHaveText(
         JSON.stringify(['design'])
@@ -70,6 +82,36 @@ for (const base of bases) {
       await input.fill('');
       await input.press('Backspace');
       await expect(values).toHaveCount(0);
+    });
+
+    test('restores defaultValue in form data when reset and submit run in the same tick', async ({
+      page,
+    }) => {
+      await page.goto('/e2e/multi-select');
+      const fixture = page.getByTestId(`${base.id}-fixture`);
+      const form = fixture.getByRole('form', { name: `${base.label} reset form` });
+      const input = fixture.getByRole('combobox', { name: 'Squads', exact: true });
+      await waitForHydration(input);
+
+      await selectForResponsiveCheck(
+        page,
+        input,
+        base.id,
+        'Engineering',
+        'Engineering Productivity and Developer Tools'
+      );
+      const chips = form.locator('[data-slot="combobox-chip"]');
+      await expect(chips).toHaveCount(2);
+      await form.evaluate((element) => {
+        const target = element as HTMLFormElement;
+        target.reset();
+        target.requestSubmit();
+      });
+      await expect(fixture.getByLabel(`${base.label} submitted squads`)).toHaveText(
+        JSON.stringify(['support'])
+      );
+      await expect(chips).toHaveCount(1);
+      await expect(chips).toContainText(['Customer Support']);
     });
 
     test('keeps a custom summary within the mobile viewport', async ({ page }) => {
@@ -136,8 +178,9 @@ for (const base of bases) {
         'Customer Support and Success Operations'
       );
 
-      const chips = fixture.locator('[data-slot="combobox-chip"]');
-      const control = fixture.locator('[data-slot="multi-select-chips"]');
+      const teamsForm = fixture.getByRole('form', { name: `${base.label} teams form` });
+      const chips = teamsForm.locator('[data-slot="combobox-chip"]');
+      const control = teamsForm.locator('[data-slot="multi-select-chips"]');
       await expect(chips).toHaveCount(3);
       const controlBounds = await control.boundingBox();
       expect(controlBounds).not.toBeNull();
@@ -166,7 +209,7 @@ for (const base of bases) {
 
       await page.goto('/e2e/multi-select');
       const fixture = page.getByTestId(`${base.id}-fixture`);
-      const values = fixture.locator('input[type="hidden"][name="teams"]');
+      const values = fixture.locator('select[name="teams"] option:checked');
       const input = fixture.getByRole('combobox', { name: 'Teams', exact: true });
       await selectByKeyboard(
         page,
@@ -174,7 +217,7 @@ for (const base of bases) {
         'Engineering',
         'Engineering Productivity and Developer Tools'
       );
-      await expect(values).toHaveValue('engineering');
+      await expect(values).toHaveAttribute('value', 'engineering');
       expect(errors).toEqual([]);
     });
   });
