@@ -177,9 +177,10 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
           <code>select multiple</code> controls, one per position. A form reset restores its form
           data to <code>defaultValue</code> immediately, so <code>form.reset()</code> followed by{' '}
           <code>form.requestSubmit()</code> or <code>new FormData(form)</code> reads the defaults.
-          The visible selection updates right after the reset event, on the next render. For
-          controlled usage, form data keeps following <code>value</code>; update it in response to{' '}
-          <code>onValueChange</code>.
+          The visible selection updates right after the reset event, on the next render. Controls
+          that mount during that render (for example when <code>name</code> is added) start from the
+          previous selection. For controlled usage, form data keeps following <code>value</code>;
+          update it in response to <code>onValueChange</code>.
         </p>
       </FormSection>
       <ApiReference props={multiSelectApi} />
