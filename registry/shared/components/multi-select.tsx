@@ -83,11 +83,24 @@ export function useMultiSelect() {
 
 // A native reset restores each option to its defaultSelected state. React only sets
 // option.selected, so mirror the reset baseline and the current selection by option role.
-const syncFormSlot = (control: HTMLSelectElement | null) => {
+// While a native reset is waiting for its state restore, keep the reset DOM state and only
+// refresh the defaults so an unrelated commit cannot re-select the stale selection.
+const syncFormSlot = (control: HTMLSelectElement | null, atBaseline: boolean) => {
   if (!control) return;
+  if (atBaseline) delete control.dataset.resetPending;
+  const resetPending = control.dataset.resetPending === 'true';
   for (const option of control.options) {
     option.defaultSelected = option.dataset.baseline === 'true';
-    option.selected = option.dataset.current === 'true';
+    if (!resetPending) option.selected = option.dataset.current === 'true';
+  }
+};
+
+const setResetPending = (root: HTMLElement | null, pending: boolean) => {
+  for (const control of root?.querySelectorAll<HTMLSelectElement>(
+    '[data-slot="multi-select-form-control"]'
+  ) ?? []) {
+    if (pending) control.dataset.resetPending = 'true';
+    else delete control.dataset.resetPending;
   }
 };
 
@@ -141,15 +154,22 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     return { value: item, label: nextSelectedOptionCache.get(item) ?? String(item) };
   });
   const baselineValues: readonly T[] = value ?? defaultValue;
+  const atBaseline = hasSameSelection(selected, baselineValues);
   const formSlots = Array.from(
     { length: Math.max(selected.length, baselineValues.length) },
     (_, index) => ({ current: selected[index], baseline: baselineValues[index] })
   );
   const handleReset = React.useEffectEvent(() => {
     const resetValue = [...defaultValue];
-    if (hasSameSelection(selected, resetValue)) return;
+    if (hasSameSelection(selected, resetValue)) {
+      setResetPending(rootRef.current, false);
+      return;
+    }
     if (value === undefined) setUncontrolled(resetValue);
     else onValueChange?.(resetValue);
+  });
+  const markResetPending = React.useEffectEvent(() => {
+    if (value === undefined) setResetPending(rootRef.current, true);
   });
   React.useEffect(() => {
     const form = rootRef.current?.closest('form');
@@ -158,6 +178,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
 
     const captureListener = () => {
       formResetting.current = true;
+      markResetPending();
       queueMicrotask(() => {
         if (disposed.current) return;
         formResetting.current = false;
@@ -165,7 +186,11 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     };
     const listener = (event: Event) => {
       queueMicrotask(() => {
-        if (disposed.current || event.defaultPrevented) return;
+        if (disposed.current) return;
+        if (event.defaultPrevented) {
+          setResetPending(rootRef.current, false);
+          return;
+        }
         handleReset();
       });
     };
@@ -271,7 +296,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
                 // Slots are positional: slot i submits selection[i] now and baseline[i] after a
                 // native reset, so FormData follows selection order and reset restores defaults.
                 key={index}
-                ref={(control) => syncFormSlot(control)}
+                ref={(control) => syncFormSlot(control, atBaseline)}
                 multiple
                 hidden
                 aria-hidden="true"
