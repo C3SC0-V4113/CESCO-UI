@@ -73,6 +73,11 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/multi-select/invalid')),
     aria: lazy(() => import('../_examples/aria/multi-select/invalid')),
   },
+  'invalid-trigger': {
+    base: lazy(() => import('../_examples/base/multi-select/invalid-trigger')),
+    radix: lazy(() => import('../_examples/radix/multi-select/invalid-trigger')),
+    aria: lazy(() => import('../_examples/aria/multi-select/invalid-trigger')),
+  },
 };
 
 export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
@@ -146,6 +151,12 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       description: 'Associate the control with a label and validation message.',
       source: readExampleSource(base, 'multi-select', 'invalid.tsx'),
       preview: renderPreview(previews['invalid']),
+    },
+    'invalid-trigger': {
+      title: 'Invalid trigger',
+      description: 'Show the invalid state on a trigger summary inside a Field.',
+      source: readExampleSource(base, 'multi-select', 'invalid-trigger.tsx'),
+      preview: renderPreview(previews['invalid-trigger']),
     },
   });
   const sections: PageSectionLink[] = [
