@@ -173,9 +173,9 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       <ExamplesSection examples={examples.slice(1)} />
       <FormSection title="Multi Select">
         <p className="text-sm text-muted-foreground">
-          When <code>name</code> is set, the selection is submitted through a hidden native{' '}
-          <code>select multiple</code>. A form reset restores its form data to{' '}
-          <code>defaultValue</code> immediately, so <code>form.reset()</code> followed by{' '}
+          When <code>name</code> is set, the selection is submitted through hidden native{' '}
+          <code>select multiple</code> controls, one per position. A form reset restores its form
+          data to <code>defaultValue</code> immediately, so <code>form.reset()</code> followed by{' '}
           <code>form.requestSubmit()</code> or <code>new FormData(form)</code> reads the defaults.
           The visible selection catches up on the next render. For controlled usage, form data keeps
           following <code>value</code>; update it in response to <code>onValueChange</code>.
