@@ -107,6 +107,31 @@ for (const base of bases) {
       await expect(chips).toContainText(['Customer Support']);
     });
 
+    test('restores defaultValue in form data from a native reset button', async ({ page }) => {
+      await page.goto('/e2e/multi-select');
+      const fixture = page.getByTestId(`${base.id}-fixture`);
+      const form = fixture.getByRole('form', { name: `${base.label} reset form` });
+      const input = fixture.getByRole('combobox', { name: 'Squads', exact: true });
+      await waitForHydration(page);
+
+      await selectForResponsiveCheck(
+        page,
+        input,
+        base.id,
+        'Engineering',
+        'Engineering Productivity and Developer Tools'
+      );
+      await form.evaluate((element) => {
+        const target = element as HTMLFormElement;
+        target.querySelector<HTMLButtonElement>('button[type="reset"]')?.click();
+        target.requestSubmit();
+      });
+      await expect(fixture.getByLabel(`${base.label} submitted squads`)).toHaveText(
+        JSON.stringify(['support'])
+      );
+      await expect(form.locator('[data-slot="combobox-chip"]')).toHaveCount(1);
+    });
+
     test('keeps a custom summary within the mobile viewport', async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto('/e2e/multi-select');

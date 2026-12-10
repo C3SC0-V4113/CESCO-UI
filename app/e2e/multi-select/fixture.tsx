@@ -95,6 +95,7 @@ function MultiSelectCase({
             </MultiSelectList>
           </MultiSelectContent>
         </MultiSelectRoot>
+        <button type="reset">Reset squads</button>
         <button type="submit">Submit squads</button>
       </form>
       <output aria-label={`${label} submitted squads`}>{resetSubmitted}</output>
