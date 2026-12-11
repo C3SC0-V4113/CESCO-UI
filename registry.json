@@ -4,6 +4,19 @@
   "homepage": "https://ui.cescovalle.com",
   "items": [
     {
+      "name": "use-hydrated",
+      "type": "registry:hook",
+      "title": "Use Hydrated",
+      "description": "A hook that returns false until the client has hydrated, then true.",
+      "files": [
+        {
+          "path": "registry/shared/hooks/use-hydrated.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-hydrated.ts"
+        }
+      ]
+    },
+    {
       "name": "multi-select",
       "type": "registry:component",
       "title": "Multi Select",

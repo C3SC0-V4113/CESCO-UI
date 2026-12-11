@@ -176,7 +176,7 @@ describe('per-base example imports', () => {
   };
 
   it('keeps all examples in sync across bases and shows installable imports', () => {
-    for (const { name } of registry.items) {
+    for (const { name } of registry.items.filter((item) => item.type === 'registry:component')) {
       const expectedFiles = expectedExamples[name as keyof typeof expectedExamples];
       expect(expectedFiles).toBeDefined();
       const normalizedSourceByFile = new Map<string, string>();

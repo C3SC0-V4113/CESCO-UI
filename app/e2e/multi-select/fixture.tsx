@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 
-import { useHydrated } from '@/hooks/use-hydrated';
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
+import { useHydrated } from '@/registry/shared/hooks/use-hydrated';
 
 const options = [
   {
