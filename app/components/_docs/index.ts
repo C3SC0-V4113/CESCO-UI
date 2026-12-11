@@ -4,6 +4,7 @@ export const componentDocs = {
   'multi-select': () => import('./multi-select').then((module) => module.MultiSelectDocsPage),
   'password-input': () => import('./password-input').then((module) => module.PasswordInputDocsPage),
   'phone-input': () => import('./phone-input').then((module) => module.PhoneInputDocsPage),
+  'use-hydrated': () => import('./use-hydrated').then((module) => module.UseHydratedDocsPage),
 } satisfies Record<string, () => Promise<ComponentDocsPage>>;
 
 export type ComponentName = keyof typeof componentDocs;

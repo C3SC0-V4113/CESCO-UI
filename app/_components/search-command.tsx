@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 
 import { searchShortcut } from '@/app/_components/search-shortcut';
 import { componentBaseFromPathname } from '@/app/components/_docs/routes';
-import { components } from '@/app/registry';
+import { components, hooks } from '@/app/registry';
 import { Button } from '@/components/ui/button';
 import {
   Command,
@@ -19,7 +19,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Kbd } from '@/components/ui/kbd';
-import { useHydrated } from '@/hooks/use-hydrated';
+import { useHydrated } from '@/registry/shared/hooks/use-hydrated';
 
 export function SearchCommand() {
   const [open, setOpen] = useState(false);
@@ -74,6 +74,18 @@ export function SearchCommand() {
                 </CommandItem>
               ))}
             </CommandGroup>
+            {hooks.length ? (
+              <CommandGroup heading="Hooks">
+                {hooks.map((hook) => (
+                  <CommandItem
+                    key={hook.name}
+                    onSelect={() => navigate(`/components/${base}/${hook.name}`)}
+                  >
+                    {hook.title}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : null}
             <CommandGroup heading="Theme">
               {['Light', 'Dark', 'System'].map((label) => (
                 <CommandItem

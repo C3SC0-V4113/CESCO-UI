@@ -3,7 +3,7 @@
 import { Suspense, type ReactNode } from 'react';
 
 import { Skeleton } from '@/components/ui/skeleton';
-import { useHydrated } from '@/hooks/use-hydrated';
+import { useHydrated } from '@/registry/shared/hooks/use-hydrated';
 
 export function ExamplePreview({ preview }: { preview: ReactNode }) {
   const isHydrated = useHydrated();

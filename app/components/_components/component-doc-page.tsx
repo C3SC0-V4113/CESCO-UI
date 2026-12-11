@@ -10,26 +10,28 @@ export function ComponentDocPage({
   title,
   description,
   base,
+  kind = 'Component',
   sections,
   children,
 }: {
   name: string;
   title: string;
   description: string;
-  base: ComponentBase;
+  base?: ComponentBase;
+  kind?: 'Component' | 'Hook';
   sections: PageSectionLink[];
   children: ReactNode;
 }) {
   return (
     <div className="mx-auto max-w-6xl">
       <header className="space-y-3">
-        <p className="text-sm text-muted-foreground">Component</p>
+        <p className="text-sm text-muted-foreground">{kind}</p>
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="min-w-0">
             <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
             <p className="mt-3 max-w-2xl text-muted-foreground">{description}</p>
           </div>
-          <BaseNavigation name={name} base={base} />
+          {base ? <BaseNavigation name={name} base={base} /> : null}
         </div>
       </header>
       <div className="mt-10 grid min-w-0 gap-10 xl:grid-cols-[minmax(0,1fr)_12rem]">

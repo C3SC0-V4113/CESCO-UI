@@ -93,7 +93,8 @@ Until `@cesco` is listed in the shadcn registry directory, users add it to their
 ### Layout
 
 - `registry.json`: the source list of items. A file path with `{base}` ships one variant per base.
-- `registry/shared/`: base-agnostic components. They compose shadcn components declared in `registryDependencies`, which install in the user's base and style.
+- `registry/shared/`: base-agnostic components and hooks (hooks are `registry:hook` items that have no `target`, so the shadcn CLI installs them into the user's `aliases.hooks` folder, for example `use-hydrated`).
+- `registry/shared/` components compose shadcn components declared in `registryDependencies`, which install in the user's base and style.
 - `registry/bases/<base>/`: per-base variants, for components that use base-specific props or state selectors (for example `pressed` in Radix and Base UI, `isSelected` in React Aria).
 - `registry/bases/<base>/ui/`: vendored shadcn primitives used to develop and test each variant. Imports normally resolve to `@/components/ui/*` on install. When an item explicitly includes a primitive with its own target, the build resolves its imports to that private target instead.
 - `registryDependenciesByBase`, `dependenciesByBase`, and `filesByBase` map each base to additions for that variant. The build merges the matching entries into the standard registry fields.

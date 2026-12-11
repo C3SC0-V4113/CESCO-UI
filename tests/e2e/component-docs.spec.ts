@@ -132,11 +132,24 @@ for (const component of pages) {
       );
 
       await page.getByRole('row', { name: new RegExp(component.apiRow) }).waitFor();
+      await page.locator('#usage').evaluate((element) => {
+        window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - 100);
+      });
+      await expect(toc.getByRole('link', { name: 'Usage', exact: true })).toHaveAttribute(
+        'aria-current',
+        'location'
+      );
+      await expect(toc.getByRole('link', { name: 'Installation' })).not.toHaveAttribute(
+        'aria-current',
+        'location'
+      );
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
       const tocBox = await toc.boundingBox();
+      const headerBox = await page.locator('header').first().boundingBox();
       expect(tocBox).not.toBeNull();
-      expect(tocBox!.y).toBeGreaterThanOrEqual(31);
-      expect(tocBox!.y + tocBox!.height).toBeLessThanOrEqual(900);
+      expect(headerBox).not.toBeNull();
+      expect(tocBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height);
+      expect(tocBox!.y + tocBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await expect(toc.getByRole('link', { name: 'API reference' })).toHaveAttribute(
         'aria-current',

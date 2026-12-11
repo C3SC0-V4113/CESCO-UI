@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { components } from '@/app/registry';
+import { components, hooks } from '@/app/registry';
 import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
 
 import type { Metadata } from 'next';
@@ -24,6 +24,28 @@ export default function ComponentsPage() {
           </Item>
         ))}
       </div>
+      {hooks.length ? (
+        <section aria-labelledby="hooks-heading" className="mt-12">
+          <h2 id="hooks-heading" className="text-xl font-semibold tracking-tight">
+            Hooks
+          </h2>
+          <p className="mt-2 text-muted-foreground">Framework-agnostic React hooks.</p>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            {hooks.map(({ name, title, description }) => (
+              <Item
+                key={name}
+                variant="outline"
+                render={<Link href={`/components/base/${name}`} />}
+              >
+                <ItemContent>
+                  <ItemTitle>{title}</ItemTitle>
+                  <ItemDescription>{description}</ItemDescription>
+                </ItemContent>
+              </Item>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
