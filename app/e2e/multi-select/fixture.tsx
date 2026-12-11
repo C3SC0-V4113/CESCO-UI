@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
@@ -15,6 +15,10 @@ const options = [
   { value: 'engineering', label: 'Engineering Productivity and Developer Tools' },
   { value: 'support', label: 'Customer Support and Success Operations' },
 ];
+
+const subscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 const bases = [
   { id: 'base', label: 'Base UI', api: Base },
@@ -32,6 +36,7 @@ function MultiSelectCase({
   api: (typeof bases)[number]['api'];
 }) {
   const [submitted, setSubmitted] = useState('');
+  const [resetSubmitted, setResetSubmitted] = useState('');
   const { MultiSelectRoot, MultiSelectChips, MultiSelectChipList, MultiSelectInput } = api;
   const { MultiSelectTrigger, MultiSelectValue, MultiSelectContent, MultiSelectSearch } = api;
   const { MultiSelectEmpty, MultiSelectList, MultiSelectItem } = api;
@@ -66,6 +71,35 @@ function MultiSelectCase({
       </form>
       <output aria-label={`${label} submitted teams`}>{submitted}</output>
 
+      <form
+        aria-label={`${label} reset form`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          setResetSubmitted(JSON.stringify(new FormData(event.currentTarget).getAll('squads')));
+        }}
+      >
+        <MultiSelectRoot
+          name="squads"
+          options={options}
+          defaultValue={['support']}
+          labels={{ placeholder: 'Squads', searchPlaceholder: 'Search squads' }}
+        >
+          <MultiSelectChips>
+            <MultiSelectChipList />
+            <MultiSelectInput aria-label="Squads" />
+          </MultiSelectChips>
+          <MultiSelectContent>
+            <MultiSelectEmpty />
+            <MultiSelectList>
+              {(option) => <MultiSelectItem key={option.value} option={option} />}
+            </MultiSelectList>
+          </MultiSelectContent>
+        </MultiSelectRoot>
+        <button type="reset">Reset squads</button>
+        <button type="submit">Submit squads</button>
+      </form>
+      <output aria-label={`${label} submitted squads`}>{resetSubmitted}</output>
+
       <div data-testid={`${id}-custom-container`} className="w-full min-w-0">
         <MultiSelectRoot
           options={options}
@@ -94,8 +128,9 @@ function MultiSelectCase({
 }
 
 export function MultiSelectE2EFixture() {
+  const isHydrated = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
   return (
-    <main>
+    <main data-e2e-hydrated={isHydrated}>
       <h1>Multi Select E2E</h1>
       {bases.map((base) => (
         <MultiSelectCase key={base.id} {...base} />

@@ -81,6 +81,24 @@ export function useMultiSelect() {
   return context;
 }
 
+// A native reset restores each option to its defaultSelected state. React only sets
+// option.selected, so defaultSelected mirrors the reset baseline on every commit, while
+// option.selected is written only when the slot's current value changed. Commits that keep the
+// selection therefore never overwrite what a native reset restored. A slot that mounts between a
+// native reset and its restore commit starts from the current selection.
+const slotKey = (current: MultiSelectValue | undefined) =>
+  current === undefined ? 'empty' : `${typeof current}:${String(current)}`;
+const writtenSlotKeys = new WeakMap<HTMLSelectElement, string>();
+const syncFormSlot = (control: HTMLSelectElement | null, currentKey: string) => {
+  if (!control) return;
+  const write = writtenSlotKeys.get(control) !== currentKey;
+  writtenSlotKeys.set(control, currentKey);
+  for (const option of control.options) {
+    option.defaultSelected = option.dataset.baseline === 'true';
+    if (write) option.selected = option.dataset.current === 'true';
+  }
+};
+
 export function MultiSelectRoot<T extends MultiSelectValue = string>({
   options,
   value,
@@ -130,6 +148,11 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     if (option) return option;
     return { value: item, label: nextSelectedOptionCache.get(item) ?? String(item) };
   });
+  const baselineValues: readonly T[] = value ?? defaultValue;
+  const formSlots = Array.from(
+    { length: Math.max(selected.length, baselineValues.length) },
+    (_, index) => ({ current: selected[index], baseline: baselineValues[index] })
+  );
   const handleReset = React.useEffectEvent(() => {
     const resetValue = [...defaultValue];
     if (hasSameSelection(selected, resetValue)) return;
@@ -249,16 +272,43 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     <MultiSelectContext.Provider value={context}>
       <div ref={rootRef} data-slot="multi-select-root">
         {name &&
-          selected.map((item) => (
-            <input
-              key={`${typeof item}:${item}`}
-              type="hidden"
-              name={name}
-              value={String(item)}
-              disabled={disabled}
-              data-slot="multi-select-hidden-input"
-            />
-          ))}
+          formSlots.map(({ current, baseline }, index) => {
+            const sameValue = current !== undefined && Object.is(current, baseline);
+            return (
+              <select
+                // Slots are positional: slot i submits selection[i] now and baseline[i] after a
+                // native reset, so FormData follows selection order and reset restores defaults.
+                key={index}
+                ref={(control) => syncFormSlot(control, slotKey(current))}
+                multiple
+                hidden
+                aria-hidden="true"
+                tabIndex={-1}
+                autoComplete="off"
+                name={name}
+                disabled={disabled}
+                defaultValue={current === undefined ? [] : [String(current)]}
+                data-slot="multi-select-form-control"
+              >
+                {current !== undefined && (
+                  <option
+                    key="current"
+                    value={String(current)}
+                    data-current="true"
+                    data-baseline={sameValue ? 'true' : 'false'}
+                  />
+                )}
+                {baseline !== undefined && !sameValue && (
+                  <option
+                    key="baseline"
+                    value={String(baseline)}
+                    data-current="false"
+                    data-baseline="true"
+                  />
+                )}
+              </select>
+            );
+          })}
         {children}
       </div>
     </MultiSelectContext.Provider>

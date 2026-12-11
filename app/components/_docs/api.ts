@@ -165,7 +165,8 @@ export const multiSelectApi: ApiProp[] = [
     name: 'name',
     type: 'string',
     defaultValue: 'undefined',
-    description: 'Submits each selected value as a hidden input with this name.',
+    description:
+      'Submits the selected values through hidden native multiple selects (one per position) with this name.',
   },
   {
     name: 'disabled / invalid',
