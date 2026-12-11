@@ -32,13 +32,13 @@ describe('search shortcuts', () => {
     }
   });
 
-  it('ignores a prevented slash but still toggles for prevented control K', () => {
+  it('ignores prevented slash and control K events', () => {
     const slash = new KeyboardEvent('keydown', { key: '/', cancelable: true });
     slash.preventDefault();
     expect(searchShortcut(slash)).toBeNull();
     const toggle = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true });
     toggle.preventDefault();
-    expect(searchShortcut(toggle)).toBe('toggle');
+    expect(searchShortcut(toggle)).toBeNull();
   });
 
   it.each(['altKey', 'ctrlKey', 'metaKey'] as const)('ignores slash with %s', (modifier) => {
