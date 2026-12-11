@@ -45,7 +45,13 @@ test('search shortcuts preserve the current base', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+k');
   const dialog = page.getByRole('dialog', { name: 'Search' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('combobox', { name: 'Search documentation' }).fill('phone');
+  const searchInput = dialog.getByRole('combobox', { name: 'Search documentation' });
+  await expect(searchInput).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(dialog).toBeVisible();
+  await searchInput.fill('phone');
   await dialog.getByRole('combobox', { name: 'Search documentation' }).press('Enter');
   await expect(page).toHaveURL('/components/radix/phone-input');
   await expect(dialog).toBeHidden();
@@ -84,6 +90,7 @@ test('on this page anchors remain visible below the sticky header', async ({ pag
   await page.goto('/components/base/phone-input');
   const toc = page.getByRole('navigation', { name: 'On this page' });
   await toc.getByRole('link', { name: 'Usage', exact: true }).click();
+  await expect(page).toHaveURL(/#usage$/);
   const heading = page.getByRole('heading', { name: 'Usage', exact: true });
   const header = page
     .locator('header')
@@ -95,6 +102,8 @@ test('on this page anchors remain visible below the sticky header', async ({ pag
       return headingBox && headerBox ? headingBox.y - (headerBox.y + headerBox.height) : -1;
     })
     .toBeGreaterThanOrEqual(0);
+  const headingBox = await heading.boundingBox();
+  expect(headingBox!.y).toBeLessThan(page.viewportSize()!.height);
   const tocBox = await toc.boundingBox();
   const headerBox = await header.boundingBox();
   expect(tocBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height);
