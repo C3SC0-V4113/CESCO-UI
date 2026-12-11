@@ -1075,6 +1075,32 @@ describe.each([
     expect(trigger.getAttribute(invalidAttribute)).toBe('true');
   });
 
+  it.runIf(baseName === 'aria')(
+    'styles the invalid trigger with data-invalid border classes',
+    () => {
+      render(
+        <api.MultiSelectRoot options={flatOptions} presentation="trigger" invalid>
+          <api.MultiSelectTrigger aria-label="Food" className="w-48">
+            <api.MultiSelectValue />
+          </api.MultiSelectTrigger>
+        </api.MultiSelectRoot>
+      );
+
+      const trigger = screen.getByRole('button', { name: /Food/ });
+      const classes = trigger.className.split(/\s+/);
+      expect(classes).toEqual(
+        expect.arrayContaining([
+          'data-invalid:border-destructive',
+          'data-invalid:ring-3',
+          'data-invalid:ring-destructive/20',
+          'dark:data-invalid:border-destructive/50',
+          'dark:data-invalid:ring-destructive/40',
+          'w-48',
+        ])
+      );
+    }
+  );
+
   it('forwards popup id, className, and other props in trigger mode', async () => {
     render(
       <api.MultiSelectRoot options={flatOptions} presentation="trigger">

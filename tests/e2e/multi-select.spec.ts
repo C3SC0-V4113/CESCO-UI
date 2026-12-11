@@ -39,8 +39,52 @@ async function selectForResponsiveCheck(
   }
 }
 
+async function waitForExample(page: Page, id: string) {
+  const example = page.locator(`#${id}`);
+  await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+    'data-preview-hydrated',
+    'true'
+  );
+  return example;
+}
+
+function borderColor(locator: Locator) {
+  return locator.evaluate((element) => getComputedStyle(element).borderTopColor);
+}
+
 for (const base of bases) {
   test.describe(`Multi Select on ${base.label}`, () => {
+    test('shows the destructive border when invalid in trigger and chips modes', async ({
+      page,
+    }) => {
+      await page.goto(`/components/${base.id}/multi-select`, { waitUntil: 'domcontentloaded' });
+      const validTrigger = (await waitForExample(page, 'example-trigger')).locator(
+        '[data-slot="multi-select-trigger"]'
+      );
+      const invalidTrigger = (await waitForExample(page, 'example-invalid-trigger')).locator(
+        '[data-slot="multi-select-trigger"]'
+      );
+      const validChips = (await waitForExample(page, 'preview')).locator(
+        '[data-slot="multi-select-chips"]'
+      );
+      const invalidChips = (await waitForExample(page, 'example-invalid')).locator(
+        '[data-slot="multi-select-chips"]'
+      );
+      const destructive = await page.evaluate(() => {
+        const probe = document.createElement('div');
+        probe.style.borderTop = '1px solid var(--destructive)';
+        document.body.appendChild(probe);
+        const color = getComputedStyle(probe).borderTopColor;
+        probe.remove();
+        return color;
+      });
+
+      await expect.poll(() => borderColor(invalidTrigger)).toBe(destructive);
+      await expect.poll(() => borderColor(invalidChips)).toBe(destructive);
+      expect(await borderColor(validTrigger)).not.toBe(destructive);
+      expect(await borderColor(validChips)).not.toBe(destructive);
+    });
+
     test('shows the icons example in the documentation', async ({ page }) => {
       await page.goto(`/components/${base.id}/multi-select`);
       const example = page.locator('#example-with-icons');
