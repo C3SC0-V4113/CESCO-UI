@@ -45,11 +45,19 @@ test('search shortcuts preserve the current base', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+k');
   const dialog = page.getByRole('dialog', { name: 'Search' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('combobox').fill('phone');
-  await dialog.getByRole('combobox').press('Enter');
+  await dialog.getByRole('combobox', { name: 'Search documentation' }).fill('phone');
+  await dialog.getByRole('combobox', { name: 'Search documentation' }).press('Enter');
   await expect(page).toHaveURL('/components/radix/phone-input');
+  await expect(dialog).toBeHidden();
   await page.keyboard.press('/');
   await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  const searchButton = page.getByRole('button', { name: 'Search documentation' });
+  await searchButton.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(searchButton).toBeFocused();
 });
 
 test('theme persists and can be changed', async ({ page }) => {
@@ -69,4 +77,25 @@ test('mobile header retains sidebar and search controls', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Toggle Sidebar' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Search documentation' })).toBeVisible();
+});
+
+test('on this page anchors remain visible below the sticky header', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/components/base/phone-input');
+  const toc = page.getByRole('navigation', { name: 'On this page' });
+  await toc.getByRole('link', { name: 'Usage', exact: true }).click();
+  const heading = page.getByRole('heading', { name: 'Usage', exact: true });
+  const header = page
+    .locator('header')
+    .filter({ has: page.getByRole('button', { name: 'Search documentation' }) });
+  await expect
+    .poll(async () => {
+      const headingBox = await heading.boundingBox();
+      const headerBox = await header.boundingBox();
+      return headingBox && headerBox ? headingBox.y - (headerBox.y + headerBox.height) : -1;
+    })
+    .toBeGreaterThanOrEqual(0);
+  const tocBox = await toc.boundingBox();
+  const headerBox = await header.boundingBox();
+  expect(tocBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height);
 });
