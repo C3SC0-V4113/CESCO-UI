@@ -20,3 +20,7 @@ export function readFormExampleSource(library: 'react-hook-form' | 'tanstack-for
 
   return source.replaceAll(`@/registry/bases/base/${name}/${name}`, `@/components/${name}`).trim();
 }
+
+export function readRegistrySource(file: string) {
+  return readFileSync(resolve(process.cwd(), file), 'utf8').trim();
+}

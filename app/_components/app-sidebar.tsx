@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { componentBaseFromPathname } from '@/app/components/_docs/routes';
-import { components } from '@/app/registry';
+import { components, hooks } from '@/app/registry';
 import {
   Sidebar,
   SidebarContent,
@@ -76,6 +76,36 @@ export function AppSidebar() {
             </SidebarGroupContent>
           </SidebarGroup>
         </nav>
+        {hooks.length ? (
+          <nav aria-label="Registry hooks">
+            <SidebarGroup>
+              <SidebarGroupLabel>Hooks</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {hooks.map((hook) => {
+                    const href = `/components/${base}/${hook.name}`;
+                    const isActive = pathname === href;
+
+                    return (
+                      <SidebarMenuItem key={hook.name}>
+                        <SidebarMenuButton
+                          render={<Link href={href} />}
+                          isActive={isActive}
+                          aria-current={isActive ? 'page' : undefined}
+                          onClick={() => {
+                            if (isMobile) setOpenMobile(false);
+                          }}
+                        >
+                          {hook.title}
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </nav>
+        ) : null}
         <nav aria-label="Guides">
           <SidebarGroup>
             <SidebarGroupLabel>Guides</SidebarGroupLabel>

@@ -51,7 +51,13 @@ export function ComponentPreview({ example }: { example: ComponentExample }) {
   );
 }
 
-export function InstallationSection({ name }: { name: string }) {
+export function InstallationSection({
+  name,
+  manual,
+}: {
+  name: string;
+  manual?: { target: string; code: string };
+}) {
   const commands = [
     { value: 'pnpm', label: 'pnpm', command: `pnpm dlx shadcn@latest add @cesco/${name}` },
     { value: 'npm', label: 'npm', command: `npx shadcn@latest add @cesco/${name}` },
@@ -93,6 +99,15 @@ export function InstallationSection({ name }: { name: string }) {
           size="sm"
         />
       </div>
+      {manual ? (
+        <div className="space-y-2">
+          <h3 className="text-lg font-medium tracking-tight">Manual</h3>
+          <p className="text-sm text-muted-foreground">
+            Or copy the source into <code>{manual.target}</code>.
+          </p>
+          <CodeBlock code={manual.code} language="tsx" title={`${name} source`} />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -198,6 +213,36 @@ export function ApiReference({ props }: { props: ApiProp[] }) {
           </div>
           <ScrollBar orientation="horizontal" />
         </ScrollArea>
+      </div>
+    </section>
+  );
+}
+
+export function ReturnValueReference({ type, description }: { type: string; description: string }) {
+  return (
+    <section id="api-reference" aria-labelledby="api-heading" className="min-w-0 space-y-4">
+      <h2 id="api-heading" className="text-xl font-semibold tracking-tight">
+        API reference
+      </h2>
+      <div className="min-w-0 rounded-lg border">
+        <Table className="table-fixed text-left">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Returns</TableHead>
+              <TableHead>Description</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell className="break-words whitespace-normal">
+                <code>{type}</code>
+              </TableCell>
+              <TableCell className="break-words whitespace-normal">
+                <span className="text-muted-foreground">{description}</span>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
       </div>
     </section>
   );

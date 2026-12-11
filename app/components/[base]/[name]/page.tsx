@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 
 import { componentDocs, isComponentName } from '@/app/components/_docs';
 import { generateComponentParams, isComponentBase } from '@/app/components/_docs/routes';
-import { components } from '@/app/registry';
+import { registryItems } from '@/app/registry';
 
 import type { Metadata } from 'next';
 
@@ -21,7 +21,7 @@ export async function generateMetadata({
   const { base, name } = await params;
   if (!isComponentBase(base) || !isComponentName(name)) notFound();
 
-  const component = components.find((item) => item.name === name);
+  const component = registryItems.find((item) => item.name === name);
   if (!component) notFound();
 
   return { title: `${component.title} | Cesco UI`, description: component.description };
@@ -35,7 +35,7 @@ export default async function ComponentPage({
   const { base, name } = await params;
   if (!isComponentBase(base) || !isComponentName(name)) notFound();
 
-  const component = components.find((item) => item.name === name);
+  const component = registryItems.find((item) => item.name === name);
   if (!component) notFound();
 
   const DocsPage = await componentDocs[name]();
