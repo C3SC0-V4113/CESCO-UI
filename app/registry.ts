@@ -8,5 +8,5 @@ export type RegistryItem = {
 };
 
 export const registryItems = registry.items as RegistryItem[];
-export const components = registryItems.filter((item) => item.type === 'registry:component');
+export const components = registryItems.filter((item) => item.type !== 'registry:hook');
 export const hooks = registryItems.filter((item) => item.type === 'registry:hook');

@@ -11,8 +11,7 @@
       "files": [
         {
           "path": "registry/shared/hooks/use-hydrated.ts",
-          "type": "registry:hook",
-          "target": "hooks/use-hydrated.ts"
+          "type": "registry:hook"
         }
       ]
     },

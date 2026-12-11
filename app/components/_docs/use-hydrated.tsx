@@ -32,7 +32,7 @@ export function UseHydratedDocsPage() {
         }}
       />
       <UsageSection
-        usage={`import { useHydrated } from '@/hooks/use-hydrated';\n\nexport function SaveButton() {\n  const isHydrated = useHydrated();\n\n  return <button disabled={!isHydrated}>Save</button>;\n}`}
+        usage={`'use client';\n\nimport { useHydrated } from '@/hooks/use-hydrated';\n\nexport function SaveButton() {\n  const isHydrated = useHydrated();\n\n  return <button disabled={!isHydrated}>Save</button>;\n}`}
       />
       <ReturnValueReference
         type="boolean"

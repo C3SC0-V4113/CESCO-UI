@@ -49,6 +49,10 @@ for ICON in $ICONS; do
   # shellcheck disable=SC2086
   "$SHADCN" add $FILES --yes --overwrite
 
+  if [ ! -f hooks/use-hydrated.ts ]; then
+    echo "use-hydrated was not installed at hooks/use-hydrated.ts for $ICON" >&2
+    exit 1
+  fi
   if grep -rlE "IconPlaceholder|icon-placeholder" components; then
     echo "IconPlaceholder was not replaced for $ICON" >&2
     exit 1

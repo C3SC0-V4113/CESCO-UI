@@ -34,12 +34,20 @@ describe('registry.json', () => {
 });
 
 describe('registry hooks', () => {
-  it('installs hooks into the hooks folder', () => {
+  it('classifies every item as a component or a hook', () => {
+    const unknown = registry.items.filter(
+      (item) => item.type !== 'registry:component' && item.type !== 'registry:hook'
+    );
+    expect(unknown).toEqual([]);
+  });
+
+  it('leaves hook targets unset so the CLI uses the hooks alias', () => {
     const hooks = registry.items.filter((item) => item.type === 'registry:hook');
     expect(hooks.length).toBeGreaterThan(0);
     for (const hook of hooks) {
       expect(hook.files?.every((file) => file.type === 'registry:hook')).toBe(true);
-      expect(hook.files?.map((file) => file.target)).toEqual([`hooks/${hook.name}.ts`]);
+      expect(hook.files?.some((file) => file.target)).toBe(false);
+      expect(hook.files?.map((file) => path.basename(file.path))).toEqual([`${hook.name}.ts`]);
     }
   });
 });
