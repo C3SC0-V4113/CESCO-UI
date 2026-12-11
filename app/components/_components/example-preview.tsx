@@ -1,15 +1,12 @@
 'use client';
 
-import { Suspense, type ReactNode, useSyncExternalStore } from 'react';
+import { Suspense, type ReactNode } from 'react';
 
 import { Skeleton } from '@/components/ui/skeleton';
-
-const subscribe = () => () => {};
-const getClientSnapshot = () => true;
-const getServerSnapshot = () => false;
+import { useHydrated } from '@/hooks/use-hydrated';
 
 export function ExamplePreview({ preview }: { preview: ReactNode }) {
-  const isHydrated = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
+  const isHydrated = useHydrated();
 
   return (
     <div data-preview-hydrated={isHydrated}>
