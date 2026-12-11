@@ -8,7 +8,7 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur">
+    <header className="sticky top-0 z-40 flex h-(--site-header-height) shrink-0 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur">
       <div className="md:hidden">
         <SidebarTrigger />
       </div>
