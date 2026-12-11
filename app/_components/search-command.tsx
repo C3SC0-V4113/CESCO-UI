@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { isEditableTarget } from '@/app/_components/search-shortcut';
+import { searchShortcut } from '@/app/_components/search-shortcut';
 import { componentBaseFromPathname } from '@/app/components/_docs/routes';
 import { components } from '@/app/registry';
 import { Button } from '@/components/ui/button';
@@ -34,14 +34,11 @@ export function SearchCommand() {
   const { setTheme } = useTheme();
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        setOpen((value) => !value);
-      } else if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        if (isEditableTarget(event.target)) return;
-        event.preventDefault();
-        setOpen(true);
-      }
+      const shortcut = searchShortcut(event);
+      if (!shortcut) return;
+      event.preventDefault();
+      if (shortcut === 'toggle') setOpen((value) => !value);
+      else setOpen(true);
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -64,7 +61,7 @@ export function SearchCommand() {
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search">
         <Command>
-          <CommandInput placeholder="Search documentation..." />
+          <CommandInput aria-label="Search documentation" placeholder="Search documentation..." />
           <CommandList>
             <CommandEmpty>No results found.</CommandEmpty>
             <CommandGroup heading="Pages">
