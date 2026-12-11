@@ -60,8 +60,8 @@ export function SearchCommand() {
         <span className="sm:hidden">Search...</span> <Kbd>⌘K</Kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search">
-        <Command>
-          <CommandInput aria-label="Search documentation" placeholder="Search documentation..." />
+        <Command label="Search documentation">
+          <CommandInput placeholder="Search documentation..." />
           <CommandList>
             <CommandEmpty>No results found.</CommandEmpty>
             <CommandGroup heading="Pages">
