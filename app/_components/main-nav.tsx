@@ -3,24 +3,32 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import {
+  NavigationMenu,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+} from '@/components/ui/navigation-menu';
+
 export function MainNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="hidden items-center gap-6 text-sm font-medium md:flex">
-      <Link
-        href="/components"
-        aria-current={
-          pathname === '/components' || pathname.startsWith('/components/') ? 'page' : undefined
-        }
-      >
-        Components
-      </Link>
-      <Link
-        href="/forms"
-        aria-current={pathname === '/forms' || pathname.startsWith('/forms/') ? 'page' : undefined}
-      >
-        Forms
-      </Link>
-    </nav>
+    <NavigationMenu aria-label="Main" className="hidden md:flex">
+      <NavigationMenuList>
+        <NavigationMenuItem>
+          <NavigationMenuLink
+            render={<Link href="/components" />}
+            active={pathname === '/components' || pathname.startsWith('/components/')}
+          >
+            Components
+          </NavigationMenuLink>
+        </NavigationMenuItem>
+        <NavigationMenuItem>
+          <NavigationMenuLink render={<Link href="/forms" />} active={pathname === '/forms'}>
+            Forms
+          </NavigationMenuLink>
+        </NavigationMenuItem>
+      </NavigationMenuList>
+    </NavigationMenu>
   );
 }

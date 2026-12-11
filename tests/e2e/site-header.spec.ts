@@ -12,6 +12,8 @@ test('main navigation and components overview', async ({ page }) => {
     'aria-current',
     'page'
   );
+  await expect(nav.getByRole('link', { name: 'Components' })).toHaveAttribute('data-active', '');
+  await expect(nav.getByRole('link', { name: 'Forms' })).not.toHaveAttribute('data-active');
   await expect(nav.getByRole('link', { name: 'Forms' })).toHaveAttribute('href', '/forms');
   await expect(
     page
@@ -33,6 +35,8 @@ test('main navigation and components overview', async ({ page }) => {
   await expect(page).toHaveURL('/components/base/phone-input');
   await nav.getByRole('link', { name: 'Forms' }).click();
   await expect(nav.getByRole('link', { name: 'Forms' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Forms' })).toHaveAttribute('data-active', '');
+  await expect(nav.getByRole('link', { name: 'Components' })).not.toHaveAttribute('data-active');
   await expect(page.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
     'href',
     'https://github.com/C3SC0-V4113/CESCO-UI'
