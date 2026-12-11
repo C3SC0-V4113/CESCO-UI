@@ -3,7 +3,7 @@
 import { SearchIcon } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 
 import { searchShortcut } from '@/app/_components/search-shortcut';
 import { componentBaseFromPathname } from '@/app/components/_docs/routes';
@@ -19,16 +19,11 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Kbd } from '@/components/ui/kbd';
-
-const subscribe = () => () => {};
+import { useHydrated } from '@/hooks/use-hydrated';
 
 export function SearchCommand() {
   const [open, setOpen] = useState(false);
-  const ready = useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false
-  );
+  const ready = useHydrated();
   const base = componentBaseFromPathname(usePathname());
   const router = useRouter();
   const { setTheme } = useTheme();
