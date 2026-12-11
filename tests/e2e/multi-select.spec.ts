@@ -58,6 +58,48 @@ function borderColor(locator: Locator) {
 
 for (const base of bases) {
   test.describe(`Multi Select on ${base.label}`, () => {
+    for (const presentation of ['chips', 'trigger'] as const) {
+      test(`click opens the full list in ${presentation} presentation`, async ({ page }) => {
+        await page.goto(`/components/${base.id}/multi-select`);
+        const example = await waitForExample(
+          page,
+          presentation === 'chips' ? 'preview' : 'example-trigger'
+        );
+        const control = example.locator(
+          presentation === 'chips'
+            ? '[data-slot="multi-select-input"]'
+            : '[data-slot="multi-select-trigger"]'
+        );
+        await control.click();
+        const list = page.getByRole('listbox');
+        await expect(list.getByRole('option')).toHaveText([
+          'Design',
+          'Engineering',
+          'Support',
+          'Research',
+        ]);
+      });
+    }
+
+    test('opens from the chips area and supports keyboard dismissal', async ({ page }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'preview');
+      const input = example.locator('[data-slot="multi-select-input"]');
+      const chips = example.locator('[data-slot="multi-select-chips"]');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await chips.click({ position: { x: 2, y: 2 } });
+      await expect(page.getByRole('listbox')).toBeVisible();
+      await expect(input).toBeFocused();
+      await input.press('Escape');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await expect(input).toBeFocused();
+      await input.press('ArrowDown');
+      await expect(page.getByRole('listbox')).toBeVisible();
+      await input.press('Tab');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await expect(input).not.toBeFocused();
+    });
+
     test('shows the destructive border when invalid in trigger and chips modes', async ({
       page,
     }) => {
@@ -290,3 +332,20 @@ for (const base of bases) {
     });
   });
 }
+
+test('React Aria stays closed on programmatic focus and reopens on input click', async ({
+  page,
+}) => {
+  await page.goto('/components/aria/multi-select');
+  const example = await waitForExample(page, 'preview');
+  const input = example.locator('[data-slot="multi-select-input"]');
+  await input.focus();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await input.click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await input.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await input.click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+});

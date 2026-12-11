@@ -10,6 +10,17 @@ const options = [
 ];
 
 describe('aria multi-select', () => {
+  it('opens all options on click without typing', async () => {
+    render(<api.MultiSelect options={options} aria-label="Food" />);
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.pointerDown(input, { button: 0 });
+    expect(await screen.findByRole('listbox')).toBeTruthy();
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Apple',
+      'Pear',
+    ]);
+  });
   it('shows selected chips with removable labels', () => {
     render(<api.MultiSelect options={options} defaultValue={['apple']} aria-label="Food" />);
     expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();

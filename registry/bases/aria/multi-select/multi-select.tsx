@@ -6,6 +6,7 @@ import {
   Autocomplete,
   ButtonContext,
   Collection,
+  ComboBoxStateContext,
   Header,
   ListBoxSection,
   SearchField,
@@ -171,10 +172,21 @@ export function MultiSelectRoot<T extends Value = string>({
 }
 
 export function MultiSelectChips(props: React.ComponentProps<'div'>) {
+  const state = useContext(ComboBoxStateContext);
+  const { disabled } = useMultiSelect();
   return (
     <ComboboxChips
       {...(props as React.ComponentProps<typeof ComboboxChips>)}
       data-slot="multi-select-chips"
+      onPointerDown={(event) => {
+        props.onPointerDown?.(event as React.PointerEvent<HTMLDivElement>);
+        if (event.defaultPrevented || disabled || event.button !== 0) return;
+        const target = event.target as HTMLElement;
+        if (target.closest('[data-slot="combobox-chip"]')) return;
+        if (target.tagName !== 'INPUT') event.preventDefault();
+        event.currentTarget.querySelector<HTMLInputElement>('input')?.focus();
+        state?.open(null, 'manual');
+      }}
     />
   );
 }
