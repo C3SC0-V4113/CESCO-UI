@@ -1,9 +1,10 @@
 import { Geist, Geist_Mono } from 'next/font/google';
-import Link from 'next/link';
 import Script from 'next/script';
 
 import { AppSidebar } from '@/app/_components/app-sidebar';
-import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { SiteHeader } from '@/app/_components/site-header';
+import { ThemeProvider } from '@/app/_components/theme-provider';
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 
 import type { Metadata } from 'next';
 
@@ -30,7 +31,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html
+      suppressHydrationWarning
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+    >
       <head>
         {process.env.NODE_ENV === 'development' && process.env.PLAYWRIGHT_E2E !== '1' && (
           <Script
@@ -41,18 +46,15 @@ export default function RootLayout({
         )}
       </head>
       <body className="min-h-dvh">
-        <SidebarProvider>
-          <AppSidebar />
-          <SidebarInset className="min-h-svh">
-            <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4 md:hidden">
-              <SidebarTrigger />
-              <Link className="font-semibold tracking-tight" href="/">
-                Cesco UI
-              </Link>
-            </header>
-            <div className="min-w-0 flex-1 p-6 md:p-10">{children}</div>
-          </SidebarInset>
-        </SidebarProvider>
+        <ThemeProvider>
+          <SidebarProvider>
+            <AppSidebar />
+            <SidebarInset className="min-h-svh">
+              <SiteHeader />
+              <div className="min-w-0 flex-1 p-6 md:p-10">{children}</div>
+            </SidebarInset>
+          </SidebarProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

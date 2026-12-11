@@ -38,6 +38,18 @@ export function AppSidebar() {
             <SidebarGroupContent>
               {components.length ? (
                 <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      render={<Link href="/components" />}
+                      isActive={pathname === '/components'}
+                      aria-current={pathname === '/components' ? 'page' : undefined}
+                      onClick={() => {
+                        if (isMobile) setOpenMobile(false);
+                      }}
+                    >
+                      Overview
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
                   {components.map((component) => {
                     const href = `/components/${base}/${component.name}`;
                     const isActive = pathname === href;
