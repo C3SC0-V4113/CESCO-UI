@@ -6,6 +6,7 @@ import {
   Autocomplete,
   ButtonContext,
   Collection,
+  ComboBoxStateContext,
   Header,
   ListBoxSection,
   SearchField,
@@ -171,10 +172,44 @@ export function MultiSelectRoot<T extends Value = string>({
 }
 
 export function MultiSelectChips(props: React.ComponentProps<'div'>) {
+  const state = useContext(ComboBoxStateContext);
+  const { disabled } = useMultiSelect();
+  const getInput = (group: HTMLElement, target: EventTarget | null) => {
+    const input = group.querySelector<HTMLInputElement>(
+      '[data-slot="multi-select-input"], input[role="combobox"]'
+    );
+    if (disabled || !input || input.matches(':disabled') || !(target instanceof Element))
+      return null;
+    const interactive = target.closest(
+      '[data-slot="combobox-chip"], button, a[href], input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [tabindex], [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="slider"], [role="combobox"], [role="textbox"]'
+    );
+    if (
+      interactive &&
+      interactive !== input &&
+      interactive !== group &&
+      group.contains(interactive)
+    )
+      return null;
+    return input;
+  };
   return (
     <ComboboxChips
       {...(props as React.ComponentProps<typeof ComboboxChips>)}
       data-slot="multi-select-chips"
+      onPointerDown={(event) => {
+        props.onPointerDown?.(event as React.PointerEvent<HTMLDivElement>);
+        if (event.defaultPrevented || event.pointerType === 'touch' || event.button !== 0) return;
+        const input = getInput(event.currentTarget, event.target);
+        if (input && event.target !== input) event.preventDefault();
+      }}
+      onClick={(event) => {
+        props.onClick?.(event as React.MouseEvent<HTMLDivElement>);
+        if (event.defaultPrevented || event.button !== 0) return;
+        const input = getInput(event.currentTarget, event.target);
+        if (!input) return;
+        input.focus();
+        state?.open(null, 'manual');
+      }}
     />
   );
 }
