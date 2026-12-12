@@ -42,6 +42,28 @@ const hasSameSelection = (
   next: readonly MultiSelectValue[]
 ) => current.length === next.length && current.every((item, index) => Object.is(item, next[index]));
 
+function selectionMessage<T extends MultiSelectValue>(
+  previous: readonly MultiSelectValue[],
+  next: readonly MultiSelectValue[],
+  options: readonly MultiSelectOption<T>[],
+  cache: ReadonlyMap<T, string>,
+  labels: MultiSelectLabels
+) {
+  const previousSet = new Set(previous);
+  const nextSet = new Set(next);
+  const added = next.filter((item) => !previousSet.has(item));
+  const removed = previous.filter((item) => !nextSet.has(item));
+  if (added.length + removed.length !== 1) return null;
+  const changed = added[0] ?? removed[0];
+  const label =
+    options.find((option) => Object.is(option.value, changed))?.label ??
+    cache.get(changed as T) ??
+    String(changed);
+  return added.length
+    ? labels.optionSelected(label, next.length)
+    : labels.optionRemoved(label, next.length);
+}
+
 type BooleanProp = boolean;
 
 export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
@@ -85,7 +107,7 @@ interface MultiSelectContextValue {
   setValue: (value: MultiSelectValue[]) => void;
   removeValue: (value: MultiSelectValue, restoreFocus?: boolean) => void;
   /** Applies a selection coming from the option list. Returns true when it changed. */
-  commitSelection: (value: MultiSelectValue[]) => boolean;
+  commitSelection: (value: MultiSelectValue[], onCommitted?: () => void) => boolean;
 }
 
 const MultiSelectContext = React.createContext<MultiSelectContextValue | null>(null);
@@ -110,9 +132,9 @@ export function useMultiSelectSearchOwner() {
     [inputValue, onInputValueChange]
   );
   const selectFromList = (next: MultiSelectValue[]) => {
-    const changed = commitSelection(next);
-    if (changed && !keepSearchOnSelect && query !== '') onSearchChange('');
-    return changed;
+    return commitSelection(next, () => {
+      if (!keepSearchOnSelect && query !== '') onSearchChange('');
+    });
   };
   return { query, onSearchChange, selectFromList };
 }
@@ -153,7 +175,11 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
 }: MultiSelectRootProps<T>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const formResetting = React.useRef(false);
-  const pendingAnnouncement = React.useRef<{ previous: readonly MultiSelectValue[] } | null>(null);
+  const pendingAnnouncement = React.useRef<{
+    previous: readonly MultiSelectValue[];
+    expected: readonly MultiSelectValue[];
+    onCommitted?: () => void;
+  } | null>(null);
   const [uncontrolled, setUncontrolled] = React.useState<readonly T[]>(defaultValue);
   const selected = value ?? uncontrolled;
   const [selectedOptionCache, setSelectedOptionCache] = React.useState<ReadonlyMap<T, string>>(
@@ -235,20 +261,9 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   const mergedLabels = React.useMemo(() => ({ ...defaultMultiSelectLabels, ...labels }), [labels]);
   const announceChange = React.useCallback(
     (previous: readonly MultiSelectValue[], next: readonly MultiSelectValue[]) => {
-      const previousSet = new Set(previous);
-      const nextSet = new Set(next);
-      const added = next.filter((item) => !previousSet.has(item));
-      const removed = previous.filter((item) => !nextSet.has(item));
-      if (added.length + removed.length !== 1) return;
-      const changed = added[0] ?? removed[0];
-      const option = options.find((candidate) => Object.is(candidate.value, changed));
-      const label = option?.label ?? selectedOptionCache.get(changed as T) ?? String(changed);
-      setAnnouncement((previous) => ({
-        id: (previous?.id ?? 0) + 1,
-        message: added.length
-          ? mergedLabels.optionSelected(label, next.length)
-          : mergedLabels.optionRemoved(label, next.length),
-      }));
+      const message = selectionMessage(previous, next, options, selectedOptionCache, mergedLabels);
+      if (message === null) return;
+      setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
     },
     [mergedLabels, options, selectedOptionCache]
   );
@@ -257,10 +272,18 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     const pending = pendingAnnouncement.current;
     if (!pending || hasSameSelection(selected, pending.previous)) return;
     pendingAnnouncement.current = null;
-    queueMicrotask(() => announceCommitted(pending.previous, selected));
+    if (!hasSameSelection(selected, pending.expected)) return;
+    queueMicrotask(() => {
+      announceCommitted(pending.previous, selected);
+      pending.onCommitted?.();
+    });
   }, [selected]);
   const applyValue = React.useCallback(
-    (next: MultiSelectValue[]): MultiSelectValue[] | null => {
+    (
+      next: MultiSelectValue[],
+      announce = false,
+      onCommitted?: () => void
+    ): MultiSelectValue[] | null => {
       if (disabled) return null;
       const unique = [...new Set(next)] as T[];
       const uniqueValues = new Set(unique);
@@ -272,11 +295,18 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       if (maxSelected != null && typed.length > maxSelected && typed.length > selected.length)
         return null;
       if (hasSameSelection(selected, typed)) return null;
+      pendingAnnouncement.current = null;
       if (value === undefined) setUncontrolled(typed);
+      else if (announce)
+        pendingAnnouncement.current = { previous: selected, expected: typed, onCommitted };
       onValueChange?.(typed);
+      if (value === undefined && announce) {
+        announceChange(selected, typed);
+        onCommitted?.();
+      }
       return typed;
     },
-    [disabled, maxSelected, onValueChange, selected, value]
+    [announceChange, disabled, maxSelected, onValueChange, selected, value]
   );
   const setValue = React.useCallback(
     (next: MultiSelectValue[]) => {
@@ -286,25 +316,16 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     [applyValue]
   );
   const commitSelection = React.useCallback(
-    (next: MultiSelectValue[]) => {
-      pendingAnnouncement.current = null;
-      const typed = applyValue(next);
-      if (!typed) return false;
-      if (value === undefined) announceChange(selected, typed);
-      else pendingAnnouncement.current = { previous: selected };
-      return true;
-    },
-    [announceChange, applyValue, selected, value]
+    (next: MultiSelectValue[], onCommitted?: () => void) =>
+      applyValue(next, true, onCommitted) !== null,
+    [applyValue]
   );
   const removeValue = React.useCallback(
     (removedValue: MultiSelectValue, restoreFocus = true) => {
       const index = selected.findIndex((item) => Object.is(item, removedValue));
       if (index < 0) return;
       const next = selected.filter((item) => !Object.is(item, removedValue));
-      pendingAnnouncement.current = null;
-      const applied = applyValue([...next]);
-      if (applied && value === undefined) announceChange(selected, applied);
-      else if (applied) pendingAnnouncement.current = { previous: selected };
+      applyValue([...next], true);
       if (!restoreFocus) return;
       queueMicrotask(() => {
         const root = rootRef.current;
@@ -331,7 +352,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
         root.querySelector<HTMLButtonElement>('[data-slot="multi-select-trigger"]')?.focus();
       });
     },
-    [announceChange, applyValue, selected, value]
+    [applyValue, selected]
   );
   const context = React.useMemo(
     () => ({

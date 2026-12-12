@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
@@ -268,9 +269,9 @@ describe.each([
     });
   }
 
-  it('does not announce a rejected controlled selection', async () => {
+  it('keeps the query and stays silent for rejection and an unrelated controlled change', async () => {
     const onValueChange = vi.fn();
-    render(
+    const { rerender } = render(
       <api.MultiSelect
         options={options}
         aria-label="Food"
@@ -286,7 +287,42 @@ describe.each([
     await act(async () => {
       await Promise.resolve();
     });
+    expect((input as HTMLInputElement).value).toBe('pe');
     expect(liveRegion()?.textContent).toBe('');
+    rerender(
+      <api.MultiSelect
+        options={options}
+        aria-label="Food"
+        value={['carrot']}
+        onValueChange={onValueChange}
+      />
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect((input as HTMLInputElement).value).toBe('pe');
+    expect(liveRegion()?.textContent).toBe('');
+  });
+
+  it('announces and clears when the parent accepts synchronously with flushSync', async () => {
+    function AcceptedSynchronously() {
+      const [value, setValue] = useState<string[]>([]);
+      return (
+        <api.MultiSelect
+          options={options}
+          aria-label="Food"
+          value={value}
+          onValueChange={(next) => flushSync(() => setValue(next))}
+        />
+      );
+    }
+    render(<AcceptedSynchronously />);
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    focus(input);
+    type(baseName, input, 'pe');
+    fireEvent.click(await screen.findByRole('option', { name: 'Pear' }));
+    await waitFor(() => expect(liveRegion()?.textContent).toBe('Pear selected, 1 selected'));
+    await waitFor(() => expect((input as HTMLInputElement).value).toBe(''));
   });
 
   it('announces a controlled selection accepted by the parent', async () => {

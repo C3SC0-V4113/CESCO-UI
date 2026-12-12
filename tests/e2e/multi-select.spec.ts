@@ -261,9 +261,11 @@ for (const base of bases) {
         page,
         browserName,
       }) => {
+        // Minimal repro: tap the filtered option after tapping and typing in the input.
+        // WebKit automation leaves the query unchanged; verify the same tap in real Safari.
         test.fixme(
           browserName === 'webkit' && base.id !== 'aria',
-          'Playwright WebKit touch emulation omits the native click after Base UI prevents pointerdown; verify on a real touch device.'
+          'Automated WebKit leaves the typed query unchanged after the option tap; real Safari needs verification.'
         );
         await page.goto(`/components/${base.id}/multi-select`);
         const example = await waitForExample(page, 'preview');
