@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from 'cn';
-import { createContext, useCallback, useContext, useMemo, useId, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useId } from 'react';
 import {
   Autocomplete,
   ButtonContext,
@@ -9,6 +9,7 @@ import {
   ComboBoxStateContext,
   Header,
   ListBoxSection,
+  ListStateContext,
   SearchField,
   TagGroup,
   TagList,
@@ -45,6 +46,7 @@ import {
 import {
   MultiSelectRoot as SharedRoot,
   useMultiSelect,
+  useMultiSelectSearchOwner,
   type MultiSelectOption,
   type MultiSelectRootProps,
   type MultiSelectValue as Value,
@@ -59,6 +61,8 @@ export type {
 } from '@/registry/shared/components/multi-select';
 
 type Option = MultiSelectOption<Value>;
+type ComboBoxStateValue = NonNullable<React.ContextType<typeof ComboBoxStateContext>>;
+type ListStateValue = NonNullable<React.ContextType<typeof ListStateContext>>;
 type Presentation = 'chips' | 'trigger';
 const PresentationContext = createContext<Presentation>('chips');
 const optionKey = (value: Value) =>
@@ -72,8 +76,32 @@ function useSearch() {
   if (!context) throw new Error('Multi-select search requires MultiSelectRoot');
   return context;
 }
+const ListStateRefContext = createContext<{ current: ListStateValue | null } | null>(null);
 function usePresentation() {
   return useContext(PresentationContext);
+}
+
+// The trigger's list state is only visible inside an item, so each item captures it. jsdom passes
+// without this sync, but real browsers fall back to the first option after the filter clears, so
+// the next Enter would toggle a different option than the one announced as active.
+function CaptureListState() {
+  const state = useContext(ListStateContext);
+  const stateRef = useContext(ListStateRefContext);
+  useEffect(() => {
+    if (!stateRef || !state) return;
+    stateRef.current = state;
+    return () => {
+      if (stateRef.current === state) stateRef.current = null;
+    };
+  }, [state, stateRef]);
+  return null;
+}
+function CaptureComboBoxState({ stateRef }: { stateRef: { current: ComboBoxStateValue | null } }) {
+  const state = useContext(ComboBoxStateContext);
+  useEffect(() => {
+    stateRef.current = state;
+  });
+  return null;
 }
 
 function Provider({
@@ -84,16 +112,7 @@ function Provider({
   presentation: Presentation;
 }) {
   const state = useMultiSelect();
-  const [search, setSearch] = useState('');
-  const { inputValue, onInputValueChange } = state;
-  const query = inputValue ?? search;
-  const onSearchChange = useCallback(
-    (next: string) => {
-      if (inputValue === undefined) setSearch(next);
-      onInputValueChange?.(next);
-    },
-    [inputValue, onInputValueChange]
-  );
+  const { query, onSearchChange, selectFromList } = useMultiSelectSearchOwner();
   const searchContext = useMemo(
     () => ({ value: query, onChange: onSearchChange }),
     [query, onSearchChange]
@@ -104,15 +123,47 @@ function Provider({
       option.value,
     ])
   );
+  const comboBoxStateRef = useRef<ComboBoxStateValue | null>(null);
+  const listStateRef = useRef<ListStateValue | null>(null);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    },
+    []
+  );
   const setValue = (next: readonly (string | number)[]) => {
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
     if (state.formResetting.current) return;
-    state.setValue([
+    const currentKeys = new Set(state.value.map(optionKey));
+    const nextKeys = new Set(next.map(String));
+    const toggledKey =
+      [...nextKeys].find((key) => !currentKeys.has(key)) ??
+      [...currentKeys].find((key) => !nextKeys.has(key));
+    const changed = selectFromList([
       ...next.flatMap((key) => {
         const value = optionValuesByKey.get(String(key));
         return value === undefined ? [] : [value];
       }),
       ...state.value.filter((value) => !state.options.some((option) => option.value === value)),
     ]);
+    if (!changed || state.keepSearchOnSelect || toggledKey === undefined) return;
+    // React Aria drops the active option when the filter text changes. Make the toggled option
+    // active again once the cleared list has rendered and React Aria has reset its own state.
+    highlightTimer.current = setTimeout(() => {
+      if (presentation === 'trigger') {
+        const listState = listStateRef.current;
+        if (!listState?.collection.getItem(toggledKey)) return;
+        if (!listState.selectionManager.canSelectItem(toggledKey)) return;
+        listState.selectionManager.setFocusedKey(toggledKey);
+        return;
+      }
+      const comboBoxState = comboBoxStateRef.current;
+      if (!comboBoxState?.isOpen || comboBoxState.inputValue !== '') return;
+      if (!comboBoxState.collection.getItem(toggledKey)) return;
+      if (!comboBoxState.selectionManager.canSelectItem(toggledKey)) return;
+      comboBoxState.selectionManager.setFocusedKey(toggledKey);
+    }, 0);
   };
   const selectedKeys = state.value.map(optionKey);
   const disabledKeys = state.options
@@ -151,10 +202,15 @@ function Provider({
         onInputChange={onSearchChange}
         allowsEmptyCollection
       >
+        <CaptureComboBoxState stateRef={comboBoxStateRef} />
         {children}
       </Combobox>
     );
-  return <SearchContext.Provider value={searchContext}>{control}</SearchContext.Provider>;
+  return (
+    <SearchContext.Provider value={searchContext}>
+      <ListStateRefContext.Provider value={listStateRef}>{control}</ListStateRefContext.Provider>
+    </SearchContext.Provider>
+  );
 }
 
 export function MultiSelectRoot<T extends Value = string>({
@@ -250,7 +306,7 @@ export function MultiSelectChipList({
   max?: number;
   children?: (option: Option) => React.ReactNode;
 }) {
-  const { value, labels, selectedOptions: selected, setValue } = useMultiSelect();
+  const { value, labels, selectedOptions: selected, removeValue } = useMultiSelect();
   const visible = max === undefined ? value.length : Math.min(value.length, Math.max(0, max));
   return (
     <div data-slot="multi-select-chip-list" className="contents">
@@ -260,7 +316,10 @@ export function MultiSelectChipList({
             aria-label={labels.placeholder}
             className="contents"
             data-slot="combobox-chip-list"
-            onRemove={(keys) => setValue(value.filter((item) => !keys.has(optionKey(item))))}
+            onRemove={(keys) => {
+              const removed = value.find((item) => keys.has(optionKey(item)));
+              if (removed !== undefined) removeValue(removed);
+            }}
           >
             <TagList className="contents" items={selected.slice(0, visible)}>
               {(option) => (
@@ -287,7 +346,7 @@ export function MultiSelectChipList({
   );
 }
 export function MultiSelectInput(props: React.ComponentProps<'input'>) {
-  const { labels, invalid, value, setValue } = useMultiSelect();
+  const { labels, invalid, value, removeValue } = useMultiSelect();
   return (
     <ComboboxChipsInput
       placeholder={labels.searchPlaceholder}
@@ -296,12 +355,18 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
       onKeyDownCapture={(event) => {
         props.onKeyDownCapture?.(event);
         if (event.defaultPrevented) return;
+        // React Aria does not check for IME composition: an Enter that commits a composition
+        // must not select the active option.
+        if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) {
+          event.stopPropagation();
+          return;
+        }
         if (event.key === 'Backspace' && event.currentTarget.value === '' && value.length > 0) {
           props.onKeyDown?.(event);
           if (event.defaultPrevented) return;
           event.preventDefault();
           event.stopPropagation();
-          setValue(value.slice(0, -1));
+          removeValue(value[value.length - 1]!, false);
         }
       }}
       data-slot="multi-select-input"
@@ -393,6 +458,11 @@ export function MultiSelectSearch(props: React.ComponentProps<'input'>) {
         <InputGroup>
           <InputGroupInput
             {...inputProps}
+            onKeyDownCapture={(event) => {
+              inputProps.onKeyDownCapture?.(event);
+              if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229))
+                event.stopPropagation();
+            }}
             data-slot="multi-select-search-input"
             placeholder={placeholder ?? labels.searchPlaceholder}
             className="[&::-webkit-search-cancel-button]:hidden"
@@ -476,7 +546,10 @@ export function MultiSelectItem({
     'data-slot': 'multi-select-item',
   };
   return presentation === 'trigger' ? (
-    <SelectItem {...props}>{children ?? option.label}</SelectItem>
+    <SelectItem {...props}>
+      <CaptureListState />
+      {children ?? option.label}
+    </SelectItem>
   ) : (
     <ComboboxItem {...props}>{children ?? option.label}</ComboboxItem>
   );

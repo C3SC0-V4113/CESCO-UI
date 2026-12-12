@@ -148,6 +148,7 @@ describe('per-base example imports', () => {
       'grouped.tsx',
       'invalid-trigger.tsx',
       'invalid.tsx',
+      'keep-search.tsx',
       'max-selected.tsx',
       'overflow.tsx',
       'selected-list.tsx',

@@ -63,6 +63,11 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/multi-select/max-selected')),
     aria: lazy(() => import('../_examples/aria/multi-select/max-selected')),
   },
+  'keep-search': {
+    base: lazy(() => import('../_examples/base/multi-select/keep-search')),
+    radix: lazy(() => import('../_examples/radix/multi-select/keep-search')),
+    aria: lazy(() => import('../_examples/aria/multi-select/keep-search')),
+  },
   disabled: {
     base: lazy(() => import('../_examples/base/multi-select/disabled')),
     radix: lazy(() => import('../_examples/radix/multi-select/disabled')),
@@ -139,6 +144,13 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       description: 'Prevent selecting more than the configured limit.',
       source: readExampleSource(base, 'multi-select', 'max-selected.tsx'),
       preview: renderPreview(previews['max-selected']),
+    },
+    'keep-search': {
+      title: 'Keep search text',
+      description:
+        'By default the search text is cleared after selecting or deselecting an option, and focus stays in the input. Base UI and Radix chips close the list after selecting from a filtered list, which is the Base UI default (Base UI has no public way to reset the highlight after an external clear while open); ArrowDown reopens it, and selecting with an empty search leaves it open. React Aria and the Base UI and Radix trigger presentation keep the list open. The selection stays perceivable without the text: chips or the trigger summary update, options expose aria-selected, and a polite live region announces the change. Use keepSearchOnSelect to keep the text, for example to pick several matches of the same query. With keepSearchOnSelect, Base UI and Radix chips keep the list open to preserve the text; they reset it when the list closes.',
+      source: readExampleSource(base, 'multi-select', 'keep-search.tsx'),
+      preview: renderPreview(previews['keep-search']),
     },
     disabled: {
       title: 'Disabled',
