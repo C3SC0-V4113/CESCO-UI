@@ -79,6 +79,27 @@ async function expectListStillOpenAndUnfiltered(page: Page, input: Locator, pres
   await expect(page.getByRole('listbox').getByRole('option')).toHaveText(allTeams);
 }
 
+async function expectAfterSelection(
+  page: Page,
+  input: Locator,
+  baseId: string,
+  presentation: string
+) {
+  if (baseId !== 'aria' && presentation === 'chips') {
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('');
+    await expect(input).toHaveAttribute('aria-expanded', 'false');
+    await expect(input).not.toHaveAttribute('aria-activedescendant', /.+/);
+    await input.press('ArrowDown');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveText(allTeams);
+    const active = await input.getAttribute('aria-activedescendant');
+    if (active) await expect(page.locator(`[id="${active}"]`)).toHaveAccessibleName('Design');
+  } else {
+    await expectListStillOpenAndUnfiltered(page, input, presentation);
+  }
+}
+
 function searchInput(page: Page, baseId: string, example: Locator, presentation: string) {
   return presentation === 'chips'
     ? example.locator('[data-slot="multi-select-input"]')
@@ -142,9 +163,7 @@ for (const base of bases) {
 
     for (const presentation of ['chips', 'trigger'] as const) {
       const exampleId = presentation === 'chips' ? 'preview' : 'example-trigger';
-      // React Aria trigger keeps the active item in its list rather than on the search input.
-      const keepsToggledActive = base.id !== 'aria' || presentation === 'chips';
-      const activeName = keepsToggledActive ? 'Support' : undefined;
+      const activeName = base.id === 'aria' && presentation === 'chips' ? 'Support' : undefined;
       const liveRegion = (example: Locator) =>
         example.locator('[data-slot="multi-select-live-region"]');
 
@@ -158,7 +177,7 @@ for (const base of bases) {
         await input.pressSequentially('eng');
         await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Engineering']);
         await page.getByRole('option', { name: 'Engineering' }).click();
-        await expectListStillOpenAndUnfiltered(page, input, presentation);
+        await expectAfterSelection(page, input, base.id, presentation);
         await expect(page.getByRole('option', { name: 'Engineering' })).toHaveAttribute(
           'aria-selected',
           'true'
@@ -174,7 +193,7 @@ for (const base of bases) {
 
         await input.pressSequentially('eng');
         await page.getByRole('option', { name: 'Engineering' }).click();
-        await expectListStillOpenAndUnfiltered(page, input, presentation);
+        await expectAfterSelection(page, input, base.id, presentation);
         await expect(liveRegion(example)).toHaveText('Engineering removed, 0 selected');
       });
 
@@ -189,7 +208,7 @@ for (const base of bases) {
         await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Support']);
         await input.press('ArrowDown');
         await input.press('Enter');
-        await expectListStillOpenAndUnfiltered(page, input, presentation);
+        await expectAfterSelection(page, input, base.id, presentation);
         await expect(liveRegion(example)).toHaveText('Support selected, 1 selected');
         await expectActiveDescendantValid(page, input, activeName);
         await input.press('ArrowDown');
@@ -201,41 +220,6 @@ for (const base of bases) {
     }
 
     if (base.id !== 'aria') {
-      test('keeps the deselected option active in the trigger', async ({ page }) => {
-        await page.goto(`/components/${base.id}/multi-select`);
-        const example = await waitForExample(page, 'example-trigger');
-        await openControl(example, 'trigger');
-        const input = searchInput(page, base.id, example, 'trigger');
-        await input.pressSequentially('des');
-        await input.press('ArrowDown');
-        await input.press('Enter');
-        await expect(input).toHaveValue('');
-        await input.pressSequentially('sup');
-        await input.press('ArrowDown');
-        await input.press('Enter');
-        await expect(input).toHaveValue('');
-        await input.pressSequentially('sup');
-        await input.press('ArrowDown');
-        await input.press('Enter');
-        await expect(input).toHaveValue('');
-        await expectActiveDescendantValid(page, input, 'Support');
-      });
-
-      test('keeps the toggled option active after clearing', async ({ page }) => {
-        await page.goto(`/components/${base.id}/multi-select`);
-        const example = await waitForExample(page, 'preview');
-        const input = example.locator('[data-slot="multi-select-input"]');
-        await input.click();
-        await input.pressSequentially('sup');
-        await input.press('ArrowDown');
-        await input.press('Enter');
-        await expect(input).toHaveValue('');
-        await expectActiveDescendantValid(page, input, 'Support');
-        await input.press('Home');
-        await input.press('Enter');
-        await expect(example.locator('[data-slot="combobox-chip"]')).toHaveCount(0);
-      });
-
       test('does not keep a disabled active option when selection reaches the limit', async ({
         page,
       }) => {
@@ -246,6 +230,8 @@ for (const base of bases) {
         await input.pressSequentially('design');
         await input.press('ArrowDown');
         await input.press('Enter');
+        await expect(input).toHaveAttribute('aria-expanded', 'false');
+        await input.press('ArrowDown');
         await input.pressSequentially('eng');
         await input.press('ArrowDown');
         await input.press('Enter');
@@ -275,7 +261,7 @@ for (const base of bases) {
         await page.getByRole('option', { name: 'Engineering' }).tap();
         await expect(input).toBeFocused();
         await expect(input).toHaveValue('');
-        await expect(page.getByRole('listbox')).toBeVisible();
+        await expectAfterSelection(page, input, base.id, 'chips');
         await expect(page.getByRole('option', { name: 'Engineering' })).toHaveAttribute(
           'aria-selected',
           'true'

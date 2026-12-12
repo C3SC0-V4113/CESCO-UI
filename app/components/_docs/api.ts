@@ -192,7 +192,7 @@ export const multiSelectApi: ApiProp[] = [
     type: 'boolean',
     defaultValue: 'false',
     description:
-      "Keep the typed search text after selecting or deselecting an option from the list. By default the text is cleared, the full list is shown again and the list stays open with focus in the input. The component does not clear the search when removing a chip, using Backspace or the clear button; on Base UI and Radix, moving focus to a chip removal button can close the list and reset the text. In controlled mode the text is cleared with onInputValueChange(''). Closing the list with Escape or by leaving the control resets text on Base UI and Radix.",
+      "Keep the typed search text after selecting or deselecting an option from the list. By default the text is cleared and focus stays in the input. Base UI and Radix chips close the list after selection because Base UI provides no public way to reset a stale highlight after clearing; ArrowDown reopens it. React Aria and the Base UI and Radix trigger presentation keep the list open. With keepSearchOnSelect, Base UI and Radix chips keep the list open to preserve the search text. The component does not clear the search when removing a chip, using Backspace or the clear button; on Base UI and Radix, moving focus to a chip removal button can close the list and reset the text. In controlled mode the text is cleared with onInputValueChange(''). Closing the list with Escape or by leaving the control resets text on Base UI and Radix.",
   },
   {
     name: 'loading',

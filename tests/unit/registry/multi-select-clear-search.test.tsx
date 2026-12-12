@@ -60,12 +60,17 @@ describe.each([
     return input;
   };
 
-  it('clears the text, keeps focus and the open list, and shows every option', async () => {
+  it('clears the text, keeps focus and shows every option on reopening', async () => {
     const input = setup();
     type(baseName, input, 'app');
     fireEvent.click(await screen.findByRole('option', { name: 'Apple' }));
     await waitFor(() => expect(input.value).toBe(''));
     expect(input.matches(':focus')).toBe(true);
+    expect(input.getAttribute('aria-expanded')).toBe(baseName === 'aria' ? 'true' : 'false');
+    if (baseName !== 'aria') {
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      await screen.findByRole('listbox');
+    }
     expect(screen.getByRole('listbox')).toBeTruthy();
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Apple',
@@ -79,7 +84,7 @@ describe.each([
     type(baseName, input, 'app');
     fireEvent.click(await screen.findByRole('option', { name: 'Apple' }));
     await waitFor(() => expect(input.value).toBe(''));
-    expect(screen.getByRole('listbox')).toBeTruthy();
+    expect(input.getAttribute('aria-expanded')).toBe(baseName === 'aria' ? 'true' : 'false');
   });
 
   it('keeps the text with keepSearchOnSelect', async () => {
@@ -223,40 +228,30 @@ describe.each([
   });
 
   if (baseName !== 'aria') {
-    it('keeps the toggled option active after clearing', async () => {
+    it('closes after an unfiltered list selection', async () => {
       const input = setup();
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      fireEvent.click(await screen.findByRole('option', { name: 'Pear' }));
+      await waitFor(() => expect(input.getAttribute('aria-expanded')).toBe('false'));
+      expect(input.matches(':focus')).toBe(true);
+    });
+
+    it('reopens without a stale or disabled active option', async () => {
+      const input = setup({
+        options: [{ ...options[0]!, disabled: true }, options[1]!, options[2]!],
+      });
       type(baseName, input, 'pe');
       fireEvent.keyDown(input, { key: 'ArrowDown' });
       fireEvent.keyDown(input, { key: 'Enter' });
       await waitFor(() => expect(input.value).toBe(''));
-      expect(input.getAttribute('aria-activedescendant')).toBe(
-        screen.getByRole('option', { name: 'Pear' }).id
-      );
-      fireEvent.keyDown(input, { key: 'Home' });
-      fireEvent.keyDown(input, { key: 'Enter' });
-      expect(screen.queryByRole('button', { name: 'Remove Apple', hidden: true })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Remove Pear', hidden: true })).toBeNull();
+      expect(input.getAttribute('aria-expanded')).toBe('false');
+      expect(input.getAttribute('aria-activedescendant')).toBeFalsy();
+      expect(input.matches(':focus')).toBe(true);
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      await screen.findByRole('listbox');
+      const active = input.getAttribute('aria-activedescendant');
+      expect([null, '', screen.getByRole('option', { name: 'Pear' }).id]).toContain(active);
     });
-
-    it.each(['Home', 'End'])(
-      'never leaves a disabled option active after clear and %s',
-      async (key) => {
-        const input = setup({
-          options: [{ ...options[0]!, disabled: true }, options[1]!, options[2]!],
-        });
-        type(baseName, input, 'pe');
-        fireEvent.keyDown(input, { key: 'ArrowDown' });
-        fireEvent.keyDown(input, { key: 'Enter' });
-        await waitFor(() => expect(input.value).toBe(''));
-        expect(input.getAttribute('aria-activedescendant')).toBe(
-          screen.getByRole('option', { name: 'Pear' }).id
-        );
-        fireEvent.keyDown(input, { key });
-        fireEvent.keyDown(input, { key: 'Enter' });
-        expect(screen.queryByRole('button', { name: 'Remove Apple', hidden: true })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Remove Pear', hidden: true })).toBeNull();
-      }
-    );
 
     it('closes the filtered list on reaching maxSelected', async () => {
       const input = setup({ defaultValue: ['carrot'], maxSelected: 2 });

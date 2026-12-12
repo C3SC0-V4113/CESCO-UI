@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from 'cn';
-import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react';
+import { useRef, useState } from 'react';
 
 import { Badge } from '@/registry/bases/base/ui/badge';
 import { Button } from '@/registry/bases/base/ui/button';
@@ -39,33 +39,17 @@ export type {
 
 type Option = MultiSelectOption<Value>;
 
-const HighlightOwnerContext = createContext('');
-
-function Provider({ children }: { children: React.ReactNode; presentation: 'chips' | 'trigger' }) {
+function Provider({
+  children,
+  presentation,
+}: {
+  children: React.ReactNode;
+  presentation: 'chips' | 'trigger';
+}) {
   const state = useMultiSelect();
   const { query, onSearchChange, selectFromList } = useMultiSelectSearchOwner();
-  const reachedLimit = useRef(false);
-  const highlightOwner = useId();
-  const pendingHighlight = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const target = pendingHighlight.current;
-    if (query !== '' || target === null) return;
-    pendingHighlight.current = null;
-    const item = [
-      ...document.querySelectorAll<HTMLElement>('[data-multi-select-highlight-owner]'),
-    ].find(
-      (element) =>
-        element.dataset.multiSelectHighlightOwner === highlightOwner &&
-        element.dataset.multiSelectHighlightValue === target &&
-        element.getAttribute('aria-disabled') !== 'true'
-    );
-    if (!item) return;
-    // Base UI exposes no controlled highlight. Use its hover navigation to restore the
-    // toggled item without moving DOM focus after the filtered items are reindexed.
-    const move = new MouseEvent('mousemove', { bubbles: true });
-    Object.defineProperty(move, 'movementX', { value: 1 });
-    item.dispatchEvent(move);
-  }, [query, state.value, highlightOwner]);
+  const [open, setOpen] = useState(false);
+  const selectionCommitted = useRef(false);
   const selected = state.selectedOptions;
   const grouped = state.options.some((item) => item.group !== undefined);
   const groups = Array.from(new Set(state.options.map((item) => item.group ?? ''))).map(
@@ -75,55 +59,49 @@ function Provider({ children }: { children: React.ReactNode; presentation: 'chip
     })
   );
   return (
-    <HighlightOwnerContext.Provider value={highlightOwner}>
-      <Combobox
-        multiple
-        items={grouped ? groups : state.options}
-        inputValue={query}
-        // Keep the popup open and own the item-press clear so both presentations use the same
-        // search and highlight restoration path.
-        onOpenChange={(open, eventDetails) => {
-          if (!open && eventDetails.reason === 'item-press' && !reachedLimit.current)
-            eventDetails.cancel();
-        }}
-        onInputValueChange={(next, eventDetails) => {
-          if (eventDetails.isItemPress) {
-            eventDetails.cancel();
-            return;
-          }
-          onSearchChange(next);
-        }}
-        value={selected}
-        disabled={state.disabled}
-        isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
-        itemToStringLabel={(item: Option) => item.label}
-        onValueChange={(items: Option[], eventDetails) => {
-          if (eventDetails.reason === 'escape-key') return;
-          const next = [
-            ...items.map((item) => item.value),
-            ...state.value.filter(
-              (value) => !state.options.some((option) => option.value === value)
-            ),
-          ];
-          reachedLimit.current =
-            state.maxSelected !== undefined &&
-            next.length >= state.maxSelected &&
-            next.length > state.value.length;
-          if (eventDetails.reason === 'item-press') {
-            const nextSet = new Set(next);
-            const previousSet = new Set(state.value);
-            const toggled = [...next, ...state.value].find(
-              (value) => nextSet.has(value) !== previousSet.has(value)
-            );
-            if (query && !state.keepSearchOnSelect && toggled !== undefined)
-              pendingHighlight.current = `${typeof toggled}:${String(toggled)}`;
-            selectFromList(next);
-          } else state.setValue(next);
-        }}
-      >
-        {children}
-      </Combobox>
-    </HighlightOwnerContext.Provider>
+    <Combobox
+      multiple
+      items={grouped ? groups : state.options}
+      inputValue={query}
+      open={open}
+      onOpenChange={(nextOpen, eventDetails) => {
+        // Close after a confirmed selection, so a controlled parent can reject it.
+        if (
+          !nextOpen &&
+          eventDetails.reason === 'item-press' &&
+          (presentation !== 'chips' || state.keepSearchOnSelect || !selectionCommitted.current)
+        )
+          eventDetails.cancel();
+        else setOpen(nextOpen);
+      }}
+      onInputValueChange={(next, eventDetails) => {
+        if (eventDetails.isItemPress) {
+          eventDetails.cancel();
+          return;
+        }
+        onSearchChange(next);
+      }}
+      value={selected}
+      disabled={state.disabled}
+      isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
+      itemToStringLabel={(item: Option) => item.label}
+      onValueChange={(items: Option[], eventDetails) => {
+        if (eventDetails.reason === 'escape-key') return;
+        const next = [
+          ...items.map((item) => item.value),
+          ...state.value.filter((value) => !state.options.some((option) => option.value === value)),
+        ];
+        if (eventDetails.reason === 'item-press') {
+          selectionCommitted.current = false;
+          selectFromList(next, () => {
+            selectionCommitted.current = true;
+            if (presentation === 'chips' && !state.keepSearchOnSelect) setOpen(false);
+          });
+        } else state.setValue(next);
+      }}
+    >
+      {children}
+    </Combobox>
   );
 }
 
@@ -300,11 +278,8 @@ export function MultiSelectItem({
   children?: React.ReactNode;
 }) {
   const { value, maxSelected } = useMultiSelect();
-  const highlightOwner = useContext(HighlightOwnerContext);
   return (
     <ComboboxItem
-      data-multi-select-highlight-owner={highlightOwner}
-      data-multi-select-highlight-value={`${typeof option.value}:${String(option.value)}`}
       data-slot="multi-select-item"
       value={option}
       disabled={
