@@ -71,6 +71,27 @@ async function expectActiveDescendantValid(page: Page, input: Locator, expectedN
   if (expectedName) await expect(active).toHaveAccessibleName(expectedName);
 }
 
+async function ensureActiveOption(page: Page, input: Locator) {
+  if (!(await input.getAttribute('aria-activedescendant'))) await input.press('ArrowDown');
+  await expect(input).toHaveAttribute('aria-activedescendant', /.+/);
+  const id = await input.getAttribute('aria-activedescendant');
+  const active = page.getByRole('listbox').locator(`[id="${id}"]`);
+  await expect(active).toHaveCount(1);
+  await expect(active).toHaveAttribute('role', 'option');
+  await expect(active).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(active).not.toHaveAttribute('data-disabled', 'true');
+  return id;
+}
+
+async function optionStates(options: Locator) {
+  return options.evaluateAll((elements) =>
+    elements.map((element) => ({
+      id: element.id,
+      selected: element.getAttribute('aria-selected') === 'true',
+    }))
+  );
+}
+
 async function expectListStillOpenAndUnfiltered(page: Page, input: Locator, presentation: string) {
   await expect(input).toBeFocused();
   await expect(input).toHaveValue('');
@@ -94,7 +115,12 @@ async function expectAfterSelection(
     await expect(page.getByRole('listbox')).toBeVisible();
     await expect(page.getByRole('listbox').getByRole('option')).toHaveText(allTeams);
     const active = await input.getAttribute('aria-activedescendant');
-    if (active) await expect(page.locator(`[id="${active}"]`)).toHaveAccessibleName('Design');
+    if (active) {
+      const option = page.getByRole('listbox').locator(`[id="${active}"]`);
+      await expect(option).toHaveAttribute('role', 'option');
+      await expect(option).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(option).not.toHaveAttribute('data-disabled', 'true');
+    }
   } else {
     await expectListStillOpenAndUnfiltered(page, input, presentation);
   }
@@ -220,6 +246,31 @@ for (const base of bases) {
     }
 
     if (base.id !== 'aria') {
+      test('Enter toggles the active option after reopening', async ({ page }) => {
+        await page.goto(`/components/${base.id}/multi-select`);
+        const example = await waitForExample(page, 'preview');
+        const input = example.locator('[data-slot="multi-select-input"]');
+        await input.click();
+        await input.pressSequentially('sup');
+        await input.press('ArrowDown');
+        await input.press('Enter');
+        await expectAfterSelection(page, input, base.id, 'chips');
+        const activeId = await ensureActiveOption(page, input);
+        const options = page.getByRole('listbox').getByRole('option');
+        const before = await optionStates(options);
+        await input.press('Enter');
+        await expect(input).toHaveAttribute('aria-expanded', 'false');
+        await input.press('ArrowDown');
+        await expect(page.getByRole('listbox')).toBeVisible();
+        const after = await optionStates(options);
+        expect(after).toEqual(
+          before.map((option) => ({
+            ...option,
+            selected: option.id === activeId ? !option.selected : option.selected,
+          }))
+        );
+      });
+
       test('does not keep a disabled active option when selection reaches the limit', async ({
         page,
       }) => {

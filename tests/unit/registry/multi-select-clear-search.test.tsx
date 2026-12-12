@@ -249,8 +249,37 @@ describe.each([
       expect(input.matches(':focus')).toBe(true);
       fireEvent.keyDown(input, { key: 'ArrowDown' });
       await screen.findByRole('listbox');
-      const active = input.getAttribute('aria-activedescendant');
-      expect([null, '', screen.getByRole('option', { name: 'Pear' }).id]).toContain(active);
+      let active = input.getAttribute('aria-activedescendant');
+      if (!active) {
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        active = input.getAttribute('aria-activedescendant');
+      }
+      const list = screen.getByRole('listbox');
+      const before = within(list)
+        .getAllByRole('option')
+        .map((option) => ({
+          id: option.id,
+          disabled: option.getAttribute('aria-disabled') === 'true',
+          selected: option.getAttribute('aria-selected') === 'true',
+        }));
+      expect(before.find((option) => option.id === active)).toMatchObject({ disabled: false });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(input.getAttribute('aria-expanded')).toBe('false'));
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      const reopened = await screen.findByRole('listbox');
+      const after = within(reopened)
+        .getAllByRole('option')
+        .map((option) => ({
+          id: option.id,
+          disabled: option.getAttribute('aria-disabled') === 'true',
+          selected: option.getAttribute('aria-selected') === 'true',
+        }));
+      expect(after).toEqual(
+        before.map((option) => ({
+          ...option,
+          selected: option.id === active ? !option.selected : option.selected,
+        }))
+      );
     });
 
     it('closes the filtered list on reaching maxSelected', async () => {
