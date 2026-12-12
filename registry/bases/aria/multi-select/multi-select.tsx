@@ -175,7 +175,9 @@ export function MultiSelectChips(props: React.ComponentProps<'div'>) {
   const state = useContext(ComboBoxStateContext);
   const { disabled } = useMultiSelect();
   const getInput = (group: HTMLElement, target: EventTarget | null) => {
-    const input = group.querySelector<HTMLInputElement>('[data-slot="multi-select-input"]');
+    const input = group.querySelector<HTMLInputElement>(
+      '[data-slot="multi-select-input"], input[role="combobox"]'
+    );
     if (disabled || !input || input.matches(':disabled') || !(target instanceof Element))
       return null;
     const interactive = target.closest(
