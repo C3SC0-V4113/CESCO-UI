@@ -40,7 +40,7 @@ const emptyValues: readonly MultiSelectValue[] = [];
 const hasSameSelection = (
   current: readonly MultiSelectValue[],
   next: readonly MultiSelectValue[]
-) => current.length === next.length && current.every((item, index) => item === next[index]);
+) => current.length === next.length && current.every((item, index) => Object.is(item, next[index]));
 
 type BooleanProp = boolean;
 
@@ -153,6 +153,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
 }: MultiSelectRootProps<T>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const formResetting = React.useRef(false);
+  const pendingAnnouncement = React.useRef<{ previous: readonly MultiSelectValue[] } | null>(null);
   const [uncontrolled, setUncontrolled] = React.useState<readonly T[]>(defaultValue);
   const selected = value ?? uncontrolled;
   const [selectedOptionCache, setSelectedOptionCache] = React.useState<ReadonlyMap<T, string>>(
@@ -191,6 +192,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     (_, index) => ({ current: selected[index], baseline: baselineValues[index] })
   );
   const handleReset = React.useEffectEvent(() => {
+    pendingAnnouncement.current = null;
     const resetValue = [...defaultValue];
     if (hasSameSelection(selected, resetValue)) return;
     if (value === undefined) setUncontrolled(resetValue);
@@ -239,7 +241,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       const removed = previous.filter((item) => !nextSet.has(item));
       if (added.length + removed.length !== 1) return;
       const changed = added[0] ?? removed[0];
-      const option = options.find((candidate) => candidate.value === changed);
+      const option = options.find((candidate) => Object.is(candidate.value, changed));
       const label = option?.label ?? selectedOptionCache.get(changed as T) ?? String(changed);
       setAnnouncement((previous) => ({
         id: (previous?.id ?? 0) + 1,
@@ -250,6 +252,13 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     },
     [mergedLabels, options, selectedOptionCache]
   );
+  const announceCommitted = React.useEffectEvent(announceChange);
+  React.useEffect(() => {
+    const pending = pendingAnnouncement.current;
+    if (!pending || hasSameSelection(selected, pending.previous)) return;
+    pendingAnnouncement.current = null;
+    queueMicrotask(() => announceCommitted(pending.previous, selected));
+  }, [selected]);
   const applyValue = React.useCallback(
     (next: MultiSelectValue[]): MultiSelectValue[] | null => {
       if (disabled) return null;
@@ -271,26 +280,31 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   );
   const setValue = React.useCallback(
     (next: MultiSelectValue[]) => {
+      pendingAnnouncement.current = null;
       applyValue(next);
     },
     [applyValue]
   );
   const commitSelection = React.useCallback(
     (next: MultiSelectValue[]) => {
+      pendingAnnouncement.current = null;
       const typed = applyValue(next);
       if (!typed) return false;
-      announceChange(selected, typed);
+      if (value === undefined) announceChange(selected, typed);
+      else pendingAnnouncement.current = { previous: selected };
       return true;
     },
-    [announceChange, applyValue, selected]
+    [announceChange, applyValue, selected, value]
   );
   const removeValue = React.useCallback(
     (removedValue: MultiSelectValue, restoreFocus = true) => {
-      const index = selected.findIndex((item) => item === removedValue);
+      const index = selected.findIndex((item) => Object.is(item, removedValue));
       if (index < 0) return;
-      const next = selected.filter((item) => item !== removedValue);
+      const next = selected.filter((item) => !Object.is(item, removedValue));
+      pendingAnnouncement.current = null;
       const applied = applyValue([...next]);
-      if (applied) announceChange(selected, applied);
+      if (applied && value === undefined) announceChange(selected, applied);
+      else if (applied) pendingAnnouncement.current = { previous: selected };
       if (!restoreFocus) return;
       queueMicrotask(() => {
         const root = rootRef.current;
@@ -317,7 +331,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
         root.querySelector<HTMLButtonElement>('[data-slot="multi-select-trigger"]')?.focus();
       });
     },
-    [announceChange, applyValue, selected]
+    [announceChange, applyValue, selected, value]
   );
   const context = React.useMemo(
     () => ({

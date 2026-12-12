@@ -430,6 +430,11 @@ export function MultiSelectSearch(props: React.ComponentProps<'input'>) {
         <InputGroup>
           <InputGroupInput
             {...inputProps}
+            onKeyDownCapture={(event) => {
+              inputProps.onKeyDownCapture?.(event);
+              if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229))
+                event.stopPropagation();
+            }}
             data-slot="multi-select-search-input"
             placeholder={placeholder ?? labels.searchPlaceholder}
             className="[&::-webkit-search-cancel-button]:hidden"

@@ -222,16 +222,40 @@ describe.each([
   });
 
   if (baseName !== 'aria') {
-    it('does not toggle the stale index on a second Enter', async () => {
+    it('keeps the toggled option active after clearing', async () => {
       const input = setup();
       type(baseName, input, 'pe');
       fireEvent.keyDown(input, { key: 'ArrowDown' });
       fireEvent.keyDown(input, { key: 'Enter' });
       await waitFor(() => expect(input.value).toBe(''));
+      expect(input.getAttribute('aria-activedescendant')).toBe(
+        screen.getByRole('option', { name: 'Pear' }).id
+      );
+      fireEvent.keyDown(input, { key: 'Home' });
       fireEvent.keyDown(input, { key: 'Enter' });
       expect(screen.queryByRole('button', { name: 'Remove Apple', hidden: true })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Remove Pear', hidden: true })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Remove Pear', hidden: true })).toBeNull();
     });
+
+    it.each(['Home', 'End'])(
+      'never leaves a disabled option active after clear and %s',
+      async (key) => {
+        const input = setup({
+          options: [{ ...options[0]!, disabled: true }, options[1]!, options[2]!],
+        });
+        type(baseName, input, 'pe');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        await waitFor(() => expect(input.value).toBe(''));
+        expect(input.getAttribute('aria-activedescendant')).toBe(
+          screen.getByRole('option', { name: 'Pear' }).id
+        );
+        fireEvent.keyDown(input, { key });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(screen.queryByRole('button', { name: 'Remove Apple', hidden: true })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Remove Pear', hidden: true })).toBeNull();
+      }
+    );
 
     it('closes the filtered list on reaching maxSelected', async () => {
       const input = setup({ defaultValue: ['carrot'], maxSelected: 2 });
@@ -243,6 +267,61 @@ describe.each([
       expect(input.getAttribute('aria-activedescendant')).toBeFalsy();
     });
   }
+
+  it('does not announce a rejected controlled selection', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <api.MultiSelect
+        options={options}
+        aria-label="Food"
+        value={[]}
+        onValueChange={onValueChange}
+      />
+    );
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    focus(input);
+    type(baseName, input, 'pe');
+    fireEvent.click(await screen.findByRole('option', { name: 'Pear' }));
+    expect(onValueChange).toHaveBeenCalledWith(['pear']);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(liveRegion()?.textContent).toBe('');
+  });
+
+  it('announces a controlled selection accepted by the parent', async () => {
+    function Accepted() {
+      const [value, setValue] = useState<string[]>([]);
+      return (
+        <api.MultiSelect
+          options={options}
+          aria-label="Food"
+          value={value}
+          onValueChange={setValue}
+        />
+      );
+    }
+    render(<Accepted />);
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    focus(input);
+    type(baseName, input, 'pe');
+    fireEvent.click(await screen.findByRole('option', { name: 'Pear' }));
+    await waitFor(() => expect(liveRegion()?.textContent).toBe('Pear selected, 1 selected'));
+  });
+
+  it('removes NaN on Backspace', async () => {
+    render(
+      <api.MultiSelect
+        options={[{ value: NaN, label: 'Not a number' }]}
+        defaultValue={[NaN]}
+        aria-label="Number"
+      />
+    );
+    const input = screen.getByRole('combobox', { name: 'Number' });
+    focus(input);
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    await waitFor(() => expect(liveRegion()?.textContent).toBe('Not a number removed, 0 selected'));
+  });
 
   it('announces Backspace removal', async () => {
     const input = setup({ defaultValue: ['apple'] });
@@ -276,4 +355,35 @@ describe.each([
       expect(within(liveRegion()!).getByText('Apple selected, 1 selected')).not.toBe(first)
     );
   });
+});
+
+describe('React Aria trigger IME', () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    'does not select on a composition Enter: %o',
+    async (composition) => {
+      render(
+        <Aria.MultiSelectRoot options={options} presentation="trigger">
+          <Aria.MultiSelectTrigger aria-label="Food">
+            <Aria.MultiSelectValue />
+          </Aria.MultiSelectTrigger>
+          <Aria.MultiSelectContent>
+            <Aria.MultiSelectSearch aria-label="Search food" />
+            <Aria.MultiSelectList>
+              {(option) => <Aria.MultiSelectItem key={option.value} option={option} />}
+            </Aria.MultiSelectList>
+          </Aria.MultiSelectContent>
+        </Aria.MultiSelectRoot>
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Food/ }));
+      const input = await screen.findByRole('searchbox', { name: 'Search food' });
+      type('aria', input, 'pe');
+      await screen.findByRole('option', { name: 'Pear' });
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      fireEvent.keyDown(input, { key: 'Enter', ...composition });
+      expect((input as HTMLInputElement).value).toBe('pe');
+      expect(screen.getByRole('option', { name: 'Pear' }).getAttribute('aria-selected')).toBe(
+        'false'
+      );
+    }
+  );
 });
