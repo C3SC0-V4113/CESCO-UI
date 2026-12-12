@@ -34,8 +34,21 @@ describe('aria multi-select', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
   it('does not open on a cancelled touch and opens on a confirmed tap', async () => {
-    render(<api.MultiSelect options={options} aria-label="Food" />);
+    render(
+      <api.MultiSelectRoot options={options}>
+        <api.MultiSelectChips data-testid="chips">
+          <api.MultiSelectInput aria-label="Food" />
+        </api.MultiSelectChips>
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
     const input = screen.getByRole('combobox', { name: 'Food' });
+    const chips = screen.getByTestId('chips');
+    expect(fireEvent.pointerDown(chips, { pointerType: 'touch', button: 0 })).toBe(true);
     fireEvent.pointerDown(input, { pointerType: 'touch', button: 0 });
     expect(screen.queryByRole('listbox')).toBeNull();
     fireEvent.pointerCancel(input, { pointerType: 'touch' });

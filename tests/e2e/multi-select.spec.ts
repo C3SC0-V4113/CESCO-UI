@@ -87,7 +87,8 @@ for (const base of bases) {
       const input = example.locator('[data-slot="multi-select-input"]');
       const chips = example.locator('[data-slot="multi-select-chips"]');
       await expect(page.getByRole('listbox')).toHaveCount(0);
-      await chips.click({ position: { x: 2, y: 2 } });
+      const box = await chips.boundingBox();
+      await chips.click({ position: { x: 3, y: box!.height / 2 } });
       await expect(page.getByRole('listbox')).toBeVisible();
       await expect(input).toBeFocused();
       await input.press('Escape');
@@ -358,7 +359,8 @@ test('React Aria ignores disabled inputs and other interactive descendants', asy
   await input.evaluate((element: HTMLInputElement) => {
     element.disabled = true;
   });
-  await chips.click({ position: { x: 2, y: 2 } });
+  const box = await chips.boundingBox();
+  await chips.click({ position: { x: 3, y: box!.height / 2 } });
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(input).toHaveAttribute('aria-expanded', 'false');
   await input.evaluate((element: HTMLInputElement) => {
@@ -395,7 +397,8 @@ test.describe('React Aria touch', () => {
     await expect(page.getByRole('listbox')).toHaveCount(0);
     await chips.dispatchEvent('pointercancel', { pointerType: 'touch', pointerId: 1 });
     await expect(page.getByRole('listbox')).toHaveCount(0);
-    await chips.tap({ position: { x: 2, y: 2 } });
+    const box = await chips.boundingBox();
+    await chips.tap({ position: { x: 3, y: box!.height / 2 } });
     await expect(page.getByRole('listbox')).toBeVisible();
     await expect(example.locator('[data-slot="multi-select-input"]')).toBeFocused();
   });
