@@ -349,3 +349,54 @@ test('React Aria stays closed on programmatic focus and reopens on input click',
   await input.click();
   await expect(page.getByRole('listbox')).toBeVisible();
 });
+
+test('React Aria ignores disabled inputs and other interactive descendants', async ({ page }) => {
+  await page.goto('/components/aria/multi-select');
+  const example = await waitForExample(page, 'preview');
+  const chips = example.locator('[data-slot="multi-select-chips"]');
+  const input = example.locator('[data-slot="multi-select-input"]');
+  await input.evaluate((element: HTMLInputElement) => {
+    element.disabled = true;
+  });
+  await chips.click({ position: { x: 2, y: 2 } });
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(input).toHaveAttribute('aria-expanded', 'false');
+  await input.evaluate((element: HTMLInputElement) => {
+    element.disabled = false;
+  });
+  await chips.evaluate((element) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Other action';
+    element.append(button);
+  });
+  const button = example.getByRole('button', { name: 'Other action' });
+  await button.click();
+  await expect(button).toBeFocused();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+});
+
+test('React Aria removes a chip without opening the list', async ({ page }) => {
+  await page.goto('/components/aria/multi-select');
+  const example = await waitForExample(page, 'example-with-icons');
+  await example.getByRole('button', { name: 'Remove Design' }).click();
+  await expect(example.getByRole('button', { name: 'Remove Design' })).toHaveCount(0);
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+});
+
+test.describe('React Aria touch', () => {
+  test.use({ hasTouch: true });
+
+  test('opens on a tap but not a cancelled touch', async ({ page }) => {
+    await page.goto('/components/aria/multi-select');
+    const example = await waitForExample(page, 'preview');
+    const chips = example.locator('[data-slot="multi-select-chips"]');
+    await chips.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 1, button: 0 });
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await chips.dispatchEvent('pointercancel', { pointerType: 'touch', pointerId: 1 });
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await chips.tap({ position: { x: 2, y: 2 } });
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await expect(example.locator('[data-slot="multi-select-input"]')).toBeFocused();
+  });
+});

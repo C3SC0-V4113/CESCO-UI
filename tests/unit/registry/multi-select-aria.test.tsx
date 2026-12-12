@@ -15,6 +15,8 @@ describe('aria multi-select', () => {
     const input = screen.getByRole('combobox', { name: 'Food' });
     expect(screen.queryByRole('listbox')).toBeNull();
     fireEvent.pointerDown(input, { button: 0 });
+    fireEvent.pointerUp(input, { button: 0 });
+    fireEvent.click(input);
     expect(await screen.findByRole('listbox')).toBeTruthy();
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Apple',
@@ -24,8 +26,67 @@ describe('aria multi-select', () => {
   it('shows selected chips with removable labels', () => {
     render(<api.MultiSelect options={options} defaultValue={['apple']} aria-label="Food" />);
     expect(screen.getByRole('button', { name: 'Remove Apple' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Apple' }));
+    const remove = screen.getByRole('button', { name: 'Remove Apple' });
+    fireEvent.pointerDown(remove, { button: 0 });
+    fireEvent.pointerUp(remove, { button: 0 });
+    fireEvent.click(remove);
     expect(screen.queryByRole('button', { name: 'Remove Apple' })).toBeNull();
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+  it('does not open on a cancelled touch and opens on a confirmed tap', async () => {
+    render(<api.MultiSelect options={options} aria-label="Food" />);
+    const input = screen.getByRole('combobox', { name: 'Food' });
+    fireEvent.pointerDown(input, { pointerType: 'touch', button: 0 });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.pointerCancel(input, { pointerType: 'touch' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.pointerDown(input, { pointerType: 'touch', button: 0 });
+    fireEvent.pointerUp(input, { pointerType: 'touch', button: 0 });
+    fireEvent.click(input);
+    expect(await screen.findByRole('listbox')).toBeTruthy();
+  });
+  it('ignores the chips area when its input is disabled', () => {
+    render(
+      <api.MultiSelectRoot options={options}>
+        <api.MultiSelectChips data-testid="chips">
+          <api.MultiSelectInput aria-label="Food" disabled />
+        </api.MultiSelectChips>
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+    const chips = screen.getByTestId('chips');
+    fireEvent.pointerDown(chips, { button: 0 });
+    fireEvent.pointerUp(chips, { button: 0 });
+    fireEvent.click(chips);
+    expect(screen.getByRole('combobox', { name: 'Food' }).getAttribute('aria-expanded')).toBe(
+      'false'
+    );
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+  it('leaves other interactive descendants alone', () => {
+    render(
+      <api.MultiSelectRoot options={options}>
+        <api.MultiSelectChips>
+          <api.MultiSelectInput aria-label="Food" />
+          <button type="button">Other action</button>
+        </api.MultiSelectChips>
+        <api.MultiSelectContent>
+          <api.MultiSelectList>
+            {(option) => <api.MultiSelectItem key={option.value} option={option} />}
+          </api.MultiSelectList>
+        </api.MultiSelectContent>
+      </api.MultiSelectRoot>
+    );
+    const button = screen.getByRole('button', { name: 'Other action' });
+    expect(fireEvent.pointerDown(button, { button: 0 })).toBe(true);
+    fireEvent.pointerUp(button, { button: 0 });
+    fireEvent.click(button);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Food' })).not.toHaveFocus();
   });
   it('filters and selects options using the chips input', async () => {
     render(<api.MultiSelect options={options} aria-label="Food" />);
