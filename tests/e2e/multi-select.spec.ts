@@ -59,6 +59,8 @@ function borderColor(locator: Locator) {
 const allTeams = ['Design', 'Engineering', 'Support', 'Research'];
 
 async function expectActiveDescendantValid(page: Page, input: Locator, expectedName?: string) {
+  // Active option restoration runs in a timer, so wait for it when a name is expected.
+  if (expectedName) await expect(input).toHaveAttribute('aria-activedescendant', /.+/);
   const id = await input.getAttribute('aria-activedescendant');
   if (id === null || id === '') {
     expect(expectedName, 'expected an active option').toBeUndefined();
@@ -189,7 +191,7 @@ for (const base of bases) {
 
     for (const presentation of ['chips', 'trigger'] as const) {
       const exampleId = presentation === 'chips' ? 'preview' : 'example-trigger';
-      const activeName = base.id === 'aria' && presentation === 'chips' ? 'Support' : undefined;
+      const activeName = base.id === 'aria' ? 'Support' : undefined;
       const liveRegion = (example: Locator) =>
         example.locator('[data-slot="multi-select-live-region"]');
 
@@ -245,6 +247,37 @@ for (const base of bases) {
       });
     }
 
+    if (base.id === 'aria') {
+      test('a second Enter toggles the option named by aria-activedescendant in the trigger', async ({
+        page,
+      }) => {
+        await page.goto(`/components/${base.id}/multi-select`);
+        const example = await waitForExample(page, 'example-trigger');
+        await example.locator('[data-slot="multi-select-trigger"]').click();
+        const input = searchInput(page, base.id, example, 'trigger');
+        const live = example.locator('[data-slot="multi-select-live-region"]');
+        await input.pressSequentially('sup');
+        await input.press('ArrowDown');
+        await input.press('Enter');
+        await expect(input).toHaveValue('');
+        await expect(live).toHaveText('Support selected, 1 selected');
+        await expectActiveDescendantValid(page, input, 'Support');
+        await input.press('Enter');
+        await expect(live).toHaveText('Support removed, 0 selected');
+        await expect(page.getByRole('option', { name: 'Support' })).toHaveAttribute(
+          'aria-selected',
+          'false'
+        );
+        await expectActiveDescendantValid(page, input, 'Support');
+        await input.press('Enter');
+        await expect(live).toHaveText('Support selected, 1 selected');
+        await expect(page.getByRole('option', { name: 'Support' })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        );
+      });
+    }
+
     if (base.id !== 'aria') {
       test('Enter toggles the active option after reopening', async ({ page }) => {
         await page.goto(`/components/${base.id}/multi-select`);
@@ -259,6 +292,12 @@ for (const base of bases) {
         const options = page.getByRole('listbox').getByRole('option');
         const before = await optionStates(options);
         await input.press('Enter');
+        // An unfiltered selection leaves the list open; close it with Escape, then reopen.
+        await expect(page.locator(`[id="${activeId}"]`)).toHaveAttribute(
+          'aria-selected',
+          String(!before.find((option) => option.id === activeId)!.selected)
+        );
+        await input.press('Escape');
         await expect(input).toHaveAttribute('aria-expanded', 'false');
         await input.press('ArrowDown');
         await expect(page.getByRole('listbox')).toBeVisible();

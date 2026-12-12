@@ -93,9 +93,15 @@ function Provider({
         ];
         if (eventDetails.reason === 'item-press') {
           selectionCommitted.current = false;
-          selectFromList(next, () => {
+          selectFromList(next, (queryAtSelection) => {
             selectionCommitted.current = true;
-            if (presentation === 'chips' && !state.keepSearchOnSelect) setOpen(false);
+            // Base UI's default: only a selection made from a filtered list closes it.
+            if (
+              presentation === 'chips' &&
+              !state.keepSearchOnSelect &&
+              queryAtSelection.trim() !== ''
+            )
+              setOpen(false);
           });
         } else state.setValue(next);
       }}

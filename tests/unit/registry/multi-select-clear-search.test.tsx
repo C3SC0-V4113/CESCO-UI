@@ -228,11 +228,13 @@ describe.each([
   });
 
   if (baseName !== 'aria') {
-    it('closes after an unfiltered list selection', async () => {
+    it('stays open after an unfiltered list selection', async () => {
       const input = setup();
       fireEvent.keyDown(input, { key: 'ArrowDown' });
       fireEvent.click(await screen.findByRole('option', { name: 'Pear' }));
-      await waitFor(() => expect(input.getAttribute('aria-expanded')).toBe('false'));
+      await waitFor(() => expect(liveRegion()?.textContent).toBe('Pear selected, 1 selected'));
+      expect(input.getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByRole('listbox')).toBeTruthy();
       expect(input.matches(':focus')).toBe(true);
     });
 
@@ -264,6 +266,17 @@ describe.each([
         }));
       expect(before.find((option) => option.id === active)).toMatchObject({ disabled: false });
       fireEvent.keyDown(input, { key: 'Enter' });
+      // An unfiltered selection leaves the list open; close it and reopen to check the states.
+      const toggled = before.find((option) => option.id === active)!;
+      await waitFor(() =>
+        expect(
+          screen
+            .getAllByRole('option')
+            .find((option) => option.id === active)
+            ?.getAttribute('aria-selected')
+        ).toBe(String(!toggled.selected))
+      );
+      fireEvent.keyDown(input, { key: 'Escape' });
       await waitFor(() => expect(input.getAttribute('aria-expanded')).toBe('false'));
       fireEvent.keyDown(input, { key: 'ArrowDown' });
       const reopened = await screen.findByRole('listbox');
@@ -413,6 +426,52 @@ describe.each([
     fireEvent.click(await screen.findByRole('option', { name: 'Apple' }));
     await waitFor(() =>
       expect(within(liveRegion()!).getByText('Apple selected, 1 selected')).not.toBe(first)
+    );
+  });
+});
+
+describe('React Aria trigger active option', () => {
+  const liveRegion = () =>
+    screen
+      .getAllByRole('status')
+      .find((element) => element.dataset.slot === 'multi-select-live-region');
+  it('keeps the toggled option as the focused and announced active option', async () => {
+    render(
+      <Aria.MultiSelectRoot options={options} presentation="trigger">
+        <Aria.MultiSelectTrigger aria-label="Food">
+          <Aria.MultiSelectValue />
+        </Aria.MultiSelectTrigger>
+        <Aria.MultiSelectContent>
+          <Aria.MultiSelectSearch aria-label="Search food" />
+          <Aria.MultiSelectList>
+            {(option) => <Aria.MultiSelectItem key={option.value} option={option} />}
+          </Aria.MultiSelectList>
+        </Aria.MultiSelectContent>
+      </Aria.MultiSelectRoot>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Food/ }));
+    const input = (await screen.findByRole('searchbox', {
+      name: 'Search food',
+    })) as HTMLInputElement;
+    type('aria', input, 'pe');
+    await screen.findByRole('option', { name: 'Pear' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyUp(input, { key: 'Enter' });
+    await waitFor(() => expect(input.value).toBe(''));
+    await waitFor(() => expect(liveRegion()?.textContent).toBe('Pear selected, 1 selected'));
+    const activeName = () => {
+      const id = input.getAttribute('aria-activedescendant');
+      return (
+        screen.queryAllByRole('option').find((option) => option.id === id)?.textContent ?? null
+      );
+    };
+    await waitFor(() => expect(activeName()).toBe('Pear'));
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyUp(input, { key: 'Enter' });
+    await waitFor(() => expect(liveRegion()?.textContent).toBe('Pear removed, 0 selected'));
+    expect(screen.getByRole('option', { name: 'Pear' }).getAttribute('aria-selected')).toBe(
+      'false'
     );
   });
 });

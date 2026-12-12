@@ -81,8 +81,8 @@ export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
   onInputValueChange?: (value: string) => void;
   /**
    * Keep the typed search text after an option is selected or deselected from the list.
-   * By default the text is cleared. Base UI and Radix chips close the list after selection;
-   * ArrowDown reopens it. Other presentations keep the list open. Removing a chip, Backspace and the clear
+   * By default the text is cleared. Base UI and Radix chips close the list after selecting from a filtered list
+   * (Base UI's default); ArrowDown reopens it. Other presentations keep the list open. Removing a chip, Backspace and the clear
    * button do not directly clear the text. Base UI and Radix reset it when the popup closes.
    * @default false
    */
@@ -131,10 +131,11 @@ export function useMultiSelectSearchOwner() {
     },
     [inputValue, onInputValueChange]
   );
-  const selectFromList = (next: MultiSelectValue[], onCommitted?: () => void) => {
+  // onCommitted receives the query text as it was when the option was picked.
+  const selectFromList = (next: MultiSelectValue[], onCommitted?: (query: string) => void) => {
     return commitSelection(next, () => {
       if (!keepSearchOnSelect && query !== '') onSearchChange('');
-      onCommitted?.();
+      onCommitted?.(query);
     });
   };
   return { query, onSearchChange, selectFromList };

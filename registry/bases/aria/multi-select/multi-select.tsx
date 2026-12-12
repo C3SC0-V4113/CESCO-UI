@@ -9,6 +9,7 @@ import {
   ComboBoxStateContext,
   Header,
   ListBoxSection,
+  ListStateContext,
   SearchField,
   TagGroup,
   TagList,
@@ -61,6 +62,7 @@ export type {
 
 type Option = MultiSelectOption<Value>;
 type ComboBoxStateValue = NonNullable<React.ContextType<typeof ComboBoxStateContext>>;
+type ListStateValue = NonNullable<React.ContextType<typeof ListStateContext>>;
 type Presentation = 'chips' | 'trigger';
 const PresentationContext = createContext<Presentation>('chips');
 const optionKey = (value: Value) =>
@@ -74,12 +76,26 @@ function useSearch() {
   if (!context) throw new Error('Multi-select search requires MultiSelectRoot');
   return context;
 }
+const ListStateRefContext = createContext<{ current: ListStateValue | null } | null>(null);
 function usePresentation() {
   return useContext(PresentationContext);
 }
 
-// React Aria drops the active option when the filter text changes. Selecting from the list clears
-// the text, so the toggled option is made active again once the cleared list has rendered.
+// The trigger's list state is only visible inside an item, so each item captures it. jsdom passes
+// without this sync, but real browsers fall back to the first option after the filter clears, so
+// the next Enter would toggle a different option than the one announced as active.
+function CaptureListState() {
+  const state = useContext(ListStateContext);
+  const stateRef = useContext(ListStateRefContext);
+  useEffect(() => {
+    if (!stateRef || !state) return;
+    stateRef.current = state;
+    return () => {
+      if (stateRef.current === state) stateRef.current = null;
+    };
+  }, [state, stateRef]);
+  return null;
+}
 function CaptureComboBoxState({ stateRef }: { stateRef: { current: ComboBoxStateValue | null } }) {
   const state = useContext(ComboBoxStateContext);
   useEffect(() => {
@@ -108,6 +124,7 @@ function Provider({
     ])
   );
   const comboBoxStateRef = useRef<ComboBoxStateValue | null>(null);
+  const listStateRef = useRef<ListStateValue | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -134,6 +151,13 @@ function Provider({
     // React Aria drops the active option when the filter text changes. Make the toggled option
     // active again once the cleared list has rendered and React Aria has reset its own state.
     highlightTimer.current = setTimeout(() => {
+      if (presentation === 'trigger') {
+        const listState = listStateRef.current;
+        if (!listState?.collection.getItem(toggledKey)) return;
+        if (!listState.selectionManager.canSelectItem(toggledKey)) return;
+        listState.selectionManager.setFocusedKey(toggledKey);
+        return;
+      }
       const comboBoxState = comboBoxStateRef.current;
       if (!comboBoxState?.isOpen || comboBoxState.inputValue !== '') return;
       if (!comboBoxState.collection.getItem(toggledKey)) return;
@@ -182,7 +206,11 @@ function Provider({
         {children}
       </Combobox>
     );
-  return <SearchContext.Provider value={searchContext}>{control}</SearchContext.Provider>;
+  return (
+    <SearchContext.Provider value={searchContext}>
+      <ListStateRefContext.Provider value={listStateRef}>{control}</ListStateRefContext.Provider>
+    </SearchContext.Provider>
+  );
 }
 
 export function MultiSelectRoot<T extends Value = string>({
@@ -518,7 +546,10 @@ export function MultiSelectItem({
     'data-slot': 'multi-select-item',
   };
   return presentation === 'trigger' ? (
-    <SelectItem {...props}>{children ?? option.label}</SelectItem>
+    <SelectItem {...props}>
+      <CaptureListState />
+      {children ?? option.label}
+    </SelectItem>
   ) : (
     <ComboboxItem {...props}>{children ?? option.label}</ComboboxItem>
   );
