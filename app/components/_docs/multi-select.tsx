@@ -63,6 +63,11 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/multi-select/max-selected')),
     aria: lazy(() => import('../_examples/aria/multi-select/max-selected')),
   },
+  'keep-search': {
+    base: lazy(() => import('../_examples/base/multi-select/keep-search')),
+    radix: lazy(() => import('../_examples/radix/multi-select/keep-search')),
+    aria: lazy(() => import('../_examples/aria/multi-select/keep-search')),
+  },
   disabled: {
     base: lazy(() => import('../_examples/base/multi-select/disabled')),
     radix: lazy(() => import('../_examples/radix/multi-select/disabled')),
@@ -139,6 +144,13 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       description: 'Prevent selecting more than the configured limit.',
       source: readExampleSource(base, 'multi-select', 'max-selected.tsx'),
       preview: renderPreview(previews['max-selected']),
+    },
+    'keep-search': {
+      title: 'Keep search text',
+      description:
+        'By default the search text is cleared after you select or deselect an option, the full list is shown again and focus stays in the input, like Base UI, MUI and Downshift multi-selects. The selection stays perceivable without the text: chips or the trigger summary update, options expose aria-selected, and a polite live region announces the change. Use keepSearchOnSelect to keep the text, for example to pick several matches of the same query. Base UI and Radix reset kept text when the list closes.',
+      source: readExampleSource(base, 'multi-select', 'keep-search.tsx'),
+      preview: renderPreview(previews['keep-search']),
     },
     disabled: {
       title: 'Disabled',

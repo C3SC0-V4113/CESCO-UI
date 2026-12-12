@@ -1,6 +1,7 @@
 'use client';
 
 import { cn } from 'cn';
+import { createContext, useContext, useEffect, useRef } from 'react';
 
 import { Badge } from '@/registry/bases/base/ui/badge';
 import { Button } from '@/registry/bases/base/ui/button';
@@ -22,6 +23,7 @@ import {
 import {
   MultiSelectRoot as SharedRoot,
   useMultiSelect,
+  useMultiSelectSearchOwner,
   type MultiSelectOption,
   type MultiSelectRootProps,
   type MultiSelectValue as Value,
@@ -37,8 +39,19 @@ export type {
 
 type Option = MultiSelectOption<Value>;
 
-function Provider({ children }: { children: React.ReactNode }) {
+const StaleHighlightContext = createContext<React.RefObject<boolean> | null>(null);
+
+function Provider({
+  children,
+  presentation,
+}: {
+  children: React.ReactNode;
+  presentation: 'chips' | 'trigger';
+}) {
   const state = useMultiSelect();
+  const { query, onSearchChange, selectFromList } = useMultiSelectSearchOwner();
+  const reachedLimit = useRef(false);
+  const staleHighlightRef = useRef(false);
   const selected = state.selectedOptions;
   const grouped = state.options.some((item) => item.group !== undefined);
   const groups = Array.from(new Set(state.options.map((item) => item.group ?? ''))).map(
@@ -48,35 +61,67 @@ function Provider({ children }: { children: React.ReactNode }) {
     })
   );
   return (
-    <Combobox
-      multiple
-      items={grouped ? groups : state.options}
-      inputValue={state.inputValue}
-      onInputValueChange={state.onInputValueChange}
-      value={selected}
-      disabled={state.disabled}
-      isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
-      itemToStringLabel={(item: Option) => item.label}
-      onValueChange={(items: Option[], eventDetails) => {
-        if (eventDetails.reason === 'escape-key') return;
-        state.setValue([
-          ...items.map((item) => item.value),
-          ...state.value.filter((value) => !state.options.some((option) => option.value === value)),
-        ]);
-      }}
-    >
-      {children}
-    </Combobox>
+    <StaleHighlightContext.Provider value={staleHighlightRef}>
+      <Combobox
+        multiple
+        items={grouped ? groups : state.options}
+        inputValue={query}
+        // The list stays open after a selection, so Base UI's item-press close is cancelled.
+        // The search text is cleared once: by Base UI in the trigger presentation (its input lives
+        // in the popup, which also keeps the toggled option highlighted), and by selectFromList in
+        // the chips presentation. keepSearchOnSelect cancels the clear in both.
+        onOpenChange={(open, eventDetails) => {
+          if (!open && eventDetails.reason === 'item-press' && !reachedLimit.current)
+            eventDetails.cancel();
+          else if (!open) staleHighlightRef.current = false;
+        }}
+        onInputValueChange={(next, eventDetails) => {
+          if (
+            eventDetails.isItemPress &&
+            (presentation !== 'trigger' || state.keepSearchOnSelect)
+          ) {
+            eventDetails.cancel();
+            return;
+          }
+          onSearchChange(next);
+        }}
+        value={selected}
+        disabled={state.disabled}
+        isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
+        itemToStringLabel={(item: Option) => item.label}
+        onValueChange={(items: Option[], eventDetails) => {
+          if (eventDetails.reason === 'escape-key') return;
+          const next = [
+            ...items.map((item) => item.value),
+            ...state.value.filter(
+              (value) => !state.options.some((option) => option.value === value)
+            ),
+          ];
+          reachedLimit.current =
+            state.maxSelected !== undefined &&
+            next.length >= state.maxSelected &&
+            next.length > state.value.length;
+          if (eventDetails.reason === 'item-press' && presentation !== 'trigger') {
+            if (query && !state.keepSearchOnSelect) staleHighlightRef.current = true;
+            selectFromList(next);
+          } else if (eventDetails.reason === 'item-press') state.commitSelection(next);
+          else state.setValue(next);
+        }}
+      >
+        {children}
+      </Combobox>
+    </StaleHighlightContext.Provider>
   );
 }
 
 export function MultiSelectRoot<T extends Value = string>({
   children,
+  presentation = 'chips',
   ...props
 }: MultiSelectRootProps<T>) {
   return (
     <SharedRoot {...props}>
-      <Provider>{children}</Provider>
+      <Provider presentation={presentation}>{children}</Provider>
     </SharedRoot>
   );
 }
@@ -141,21 +186,33 @@ export function MultiSelectChipList({
 }
 
 export function MultiSelectInput(props: React.ComponentProps<'input'>) {
-  const { labels, invalid, value, setValue } = useMultiSelect();
+  const { labels, invalid, value, removeValue } = useMultiSelect();
+  const staleHighlightRef = useContext(StaleHighlightContext);
   return (
     <ComboboxChipsInput
       placeholder={labels.searchPlaceholder}
       aria-invalid={invalid || undefined}
       {...props}
+      onInput={(event) => {
+        if (staleHighlightRef) staleHighlightRef.current = false;
+        props.onInput?.(event);
+      }}
       onKeyDownCapture={(event) => {
         props.onKeyDownCapture?.(event);
         if (event.defaultPrevented) return;
+        if (staleHighlightRef && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key))
+          staleHighlightRef.current = false;
+        if (staleHighlightRef?.current && event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         if (event.key === 'Backspace' && event.currentTarget.value === '' && value.length > 0) {
           props.onKeyDown?.(event);
           if (event.defaultPrevented) return;
           event.preventDefault();
           event.stopPropagation();
-          setValue(value.slice(0, -1));
+          removeValue(value[value.length - 1]!, false);
         }
       }}
       data-slot="multi-select-input"
@@ -242,8 +299,28 @@ export function MultiSelectItem({
   children?: React.ReactNode;
 }) {
   const { value, maxSelected } = useMultiSelect();
+  const touchClickRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (touchClickRef.current) clearTimeout(touchClickRef.current);
+    },
+    []
+  );
   return (
     <ComboboxItem
+      onPointerUp={(event) => {
+        if (event.pointerType !== 'touch' || !event.isPrimary) return;
+        const item = event.currentTarget;
+        // WebKit can suppress the click after Base UI prevents pointerdown to preserve focus.
+        // A native click cancels this fallback in browsers that deliver it normally.
+        touchClickRef.current = setTimeout(() => item.click(), 0);
+      }}
+      onPointerCancel={() => {
+        if (touchClickRef.current) clearTimeout(touchClickRef.current);
+      }}
+      onClickCapture={() => {
+        if (touchClickRef.current) clearTimeout(touchClickRef.current);
+      }}
       data-slot="multi-select-item"
       value={option}
       disabled={

@@ -20,6 +20,8 @@ export interface MultiSelectLabels {
   overflow: (count: number) => string;
   remove: (label: string) => string;
   selectedCount: (count: number) => string;
+  optionSelected: (label: string, count: number) => string;
+  optionRemoved: (label: string, count: number) => string;
 }
 
 const defaultMultiSelectLabels: MultiSelectLabels = {
@@ -31,6 +33,8 @@ const defaultMultiSelectLabels: MultiSelectLabels = {
   overflow: (count) => `+${count}`,
   remove: (label) => `Remove ${label}`,
   selectedCount: (count) => `${count} selected`,
+  optionSelected: (label, count) => `${label} selected, ${count} selected`,
+  optionRemoved: (label, count) => `${label} removed, ${count} selected`,
 };
 const emptyValues: readonly MultiSelectValue[] = [];
 const hasSameSelection = (
@@ -53,6 +57,14 @@ export interface MultiSelectRootProps<T extends MultiSelectValue = string> {
   maxSelected?: number;
   inputValue?: string;
   onInputValueChange?: (value: string) => void;
+  /**
+   * Keep the typed search text after an option is selected or deselected from the list.
+   * By default the text is cleared and the full list is shown again, so the next option can be
+   * searched without deleting the previous query. Removing a chip, Backspace and the clear
+   * button do not directly clear the text. Base UI and Radix reset it when the popup closes.
+   * @default false
+   */
+  keepSearchOnSelect?: BooleanProp;
   loading?: BooleanProp;
   children: React.ReactNode;
 }
@@ -67,10 +79,13 @@ interface MultiSelectContextValue {
   maxSelected?: number;
   inputValue?: string;
   onInputValueChange?: (value: string) => void;
+  keepSearchOnSelect: boolean;
   loading: boolean;
   formResetting: React.RefObject<boolean>;
   setValue: (value: MultiSelectValue[]) => void;
-  removeValue: (value: MultiSelectValue) => void;
+  removeValue: (value: MultiSelectValue, restoreFocus?: boolean) => void;
+  /** Applies a selection coming from the option list. Returns true when it changed. */
+  commitSelection: (value: MultiSelectValue[]) => boolean;
 }
 
 const MultiSelectContext = React.createContext<MultiSelectContextValue | null>(null);
@@ -79,6 +94,27 @@ export function useMultiSelect() {
   const context = React.useContext(MultiSelectContext);
   if (!context) throw new Error('Multi-select parts must be inside MultiSelectRoot');
   return context;
+}
+
+// Internal: call once in each base provider, which owns the search state. Uncontrolled text lives here so the list selection path can
+// clear it; controlled text is cleared through onInputValueChange, once per selection.
+export function useMultiSelectSearchOwner() {
+  const { inputValue, onInputValueChange, keepSearchOnSelect, commitSelection } = useMultiSelect();
+  const [search, setSearch] = React.useState('');
+  const query = inputValue ?? search;
+  const onSearchChange = React.useCallback(
+    (next: string) => {
+      if (inputValue === undefined) setSearch(next);
+      onInputValueChange?.(next);
+    },
+    [inputValue, onInputValueChange]
+  );
+  const selectFromList = (next: MultiSelectValue[]) => {
+    const changed = commitSelection(next);
+    if (changed && !keepSearchOnSelect && query !== '') onSearchChange('');
+    return changed;
+  };
+  return { query, onSearchChange, selectFromList };
 }
 
 // A native reset restores each option to its defaultSelected state. React only sets
@@ -111,6 +147,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   maxSelected,
   inputValue,
   onInputValueChange,
+  keepSearchOnSelect = false,
   loading = false,
   children,
 }: MultiSelectRootProps<T>) {
@@ -185,9 +222,37 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       form.removeEventListener('reset', listener);
     };
   }, []);
-  const setValue = React.useCallback(
-    (next: MultiSelectValue[]) => {
-      if (disabled) return;
+  const [announcement, setAnnouncement] = React.useState<{ id: number; message: string } | null>(
+    null
+  );
+  React.useEffect(() => {
+    if (!announcement) return;
+    const timer = setTimeout(() => setAnnouncement(null), 5000);
+    return () => clearTimeout(timer);
+  }, [announcement]);
+  const mergedLabels = React.useMemo(() => ({ ...defaultMultiSelectLabels, ...labels }), [labels]);
+  const announceChange = React.useCallback(
+    (previous: readonly MultiSelectValue[], next: readonly MultiSelectValue[]) => {
+      const previousSet = new Set(previous);
+      const nextSet = new Set(next);
+      const added = next.filter((item) => !previousSet.has(item));
+      const removed = previous.filter((item) => !nextSet.has(item));
+      if (added.length + removed.length !== 1) return;
+      const changed = added[0] ?? removed[0];
+      const option = options.find((candidate) => candidate.value === changed);
+      const label = option?.label ?? selectedOptionCache.get(changed as T) ?? String(changed);
+      setAnnouncement((previous) => ({
+        id: (previous?.id ?? 0) + 1,
+        message: added.length
+          ? mergedLabels.optionSelected(label, next.length)
+          : mergedLabels.optionRemoved(label, next.length),
+      }));
+    },
+    [mergedLabels, options, selectedOptionCache]
+  );
+  const applyValue = React.useCallback(
+    (next: MultiSelectValue[]): MultiSelectValue[] | null => {
+      if (disabled) return null;
       const unique = [...new Set(next)] as T[];
       const uniqueValues = new Set(unique);
       const selectedValues = new Set(selected);
@@ -196,19 +261,37 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
         ...unique.filter((item) => !selectedValues.has(item)),
       ];
       if (maxSelected != null && typed.length > maxSelected && typed.length > selected.length)
-        return;
-      if (hasSameSelection(selected, typed)) return;
+        return null;
+      if (hasSameSelection(selected, typed)) return null;
       if (value === undefined) setUncontrolled(typed);
       onValueChange?.(typed);
+      return typed;
     },
     [disabled, maxSelected, onValueChange, selected, value]
   );
+  const setValue = React.useCallback(
+    (next: MultiSelectValue[]) => {
+      applyValue(next);
+    },
+    [applyValue]
+  );
+  const commitSelection = React.useCallback(
+    (next: MultiSelectValue[]) => {
+      const typed = applyValue(next);
+      if (!typed) return false;
+      announceChange(selected, typed);
+      return true;
+    },
+    [announceChange, applyValue, selected]
+  );
   const removeValue = React.useCallback(
-    (removedValue: MultiSelectValue) => {
+    (removedValue: MultiSelectValue, restoreFocus = true) => {
       const index = selected.findIndex((item) => item === removedValue);
       if (index < 0) return;
       const next = selected.filter((item) => item !== removedValue);
-      setValue([...next]);
+      const applied = applyValue([...next]);
+      if (applied) announceChange(selected, applied);
+      if (!restoreFocus) return;
       queueMicrotask(() => {
         const root = rootRef.current;
         if (!root) return;
@@ -234,38 +317,42 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
         root.querySelector<HTMLButtonElement>('[data-slot="multi-select-trigger"]')?.focus();
       });
     },
-    [selected, setValue]
+    [announceChange, applyValue, selected]
   );
   const context = React.useMemo(
     () => ({
       options,
       value: selected,
       selectedOptions,
-      labels: { ...defaultMultiSelectLabels, ...labels },
+      labels: mergedLabels,
       disabled,
       invalid,
       maxSelected,
       inputValue,
       onInputValueChange: handleInputValueChange,
+      keepSearchOnSelect,
       loading,
       formResetting,
       setValue,
       removeValue,
+      commitSelection,
     }),
     [
       options,
       selected,
       selectedOptions,
-      labels,
+      mergedLabels,
       disabled,
       invalid,
       maxSelected,
       inputValue,
       handleInputValueChange,
+      keepSearchOnSelect,
       loading,
       formResetting,
       setValue,
       removeValue,
+      commitSelection,
     ]
   );
   return (
@@ -310,6 +397,18 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
             );
           })}
         {children}
+        <span
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+          // React Aria keeps live announcers visible when it hides content outside a popup.
+          // Keep selection feedback polite; React Aria uses an assertive region for result counts.
+          data-live-announcer="true"
+          data-slot="multi-select-live-region"
+        >
+          {announcement && <span key={announcement.id}>{announcement.message}</span>}
+        </span>
       </div>
     </MultiSelectContext.Provider>
   );
