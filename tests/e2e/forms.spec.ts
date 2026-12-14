@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 type FormCase = {
-  library: 'react-hook-form' | 'tanstack-form';
+  library: 'react-hook-form' | 'tanstack-form' | 'formisch';
   component: 'phone-input' | 'password-input' | 'multi-select';
   label: string;
   output: string;
@@ -51,6 +51,10 @@ const cases: FormCase[] = [
   { library: 'react-hook-form', ...teams },
   { library: 'tanstack-form', ...phone },
   { library: 'tanstack-form', ...password },
+  { library: 'tanstack-form', ...teams },
+  { library: 'formisch', ...phone },
+  { library: 'formisch', ...password },
+  { library: 'formisch', ...teams },
 ];
 
 async function openExample(page: Page, id: string) {
@@ -106,7 +110,7 @@ for (const { component, label } of cases.filter(({ library }) => library === 're
   });
 }
 
-for (const library of ['react-hook-form', 'tanstack-form']) {
+for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
   test(`password-input never displays the submitted password with ${library}`, async ({ page }) => {
     const example = await openExample(page, `password-input-${library}`);
     await example.getByLabel('Password', { exact: true }).fill('password12345');
