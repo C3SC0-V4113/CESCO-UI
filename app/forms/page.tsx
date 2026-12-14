@@ -6,9 +6,13 @@ import { OnThisPage } from '@/app/components/_components/on-this-page';
 import { readFormExampleSource } from '@/app/components/_docs/code';
 import { defineExamples } from '@/app/components/_docs/types';
 
+import MultiSelectFormisch from './_examples/formisch/multi-select';
+import PasswordInputFormisch from './_examples/formisch/password-input';
+import PhoneInputFormisch from './_examples/formisch/phone-input';
 import MultiSelectReactHookForm from './_examples/react-hook-form/multi-select';
 import PasswordInputReactHookForm from './_examples/react-hook-form/password-input';
 import PhoneInputReactHookForm from './_examples/react-hook-form/phone-input';
+import MultiSelectTanStackForm from './_examples/tanstack-form/multi-select';
 import PasswordInputTanStackForm from './_examples/tanstack-form/password-input';
 import PhoneInputTanStackForm from './_examples/tanstack-form/phone-input';
 
@@ -17,7 +21,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Forms | Cesco UI',
-  description: 'Use Cesco UI components with React Hook Form and TanStack Form.',
+  description: 'Use Cesco UI components with React Hook Form, TanStack Form, and Formisch.',
 };
 
 const reactHookForm = defineExamples({
@@ -54,6 +58,33 @@ const tanstackForm = defineExamples({
     source: readFormExampleSource('tanstack-form', 'password-input'),
     preview: <PasswordInputTanStackForm />,
   },
+  'multi-select-tanstack-form': {
+    title: 'Multi Select',
+    description: 'Require between one and three selected items.',
+    source: readFormExampleSource('tanstack-form', 'multi-select'),
+    preview: <MultiSelectTanStackForm />,
+  },
+});
+
+const formisch = defineExamples({
+  'phone-input-formisch': {
+    title: 'Phone Input',
+    description: 'Validate an E.164 phone value with Valibot.',
+    source: readFormExampleSource('formisch', 'phone-input'),
+    preview: <PhoneInputFormisch />,
+  },
+  'password-input-formisch': {
+    title: 'Password Input',
+    description: 'Require a minimum length and at least one number.',
+    source: readFormExampleSource('formisch', 'password-input'),
+    preview: <PasswordInputFormisch />,
+  },
+  'multi-select-formisch': {
+    title: 'Multi Select',
+    description: 'Require between one and three selected items.',
+    source: readFormExampleSource('formisch', 'multi-select'),
+    preview: <MultiSelectFormisch />,
+  },
 });
 
 const groups = [
@@ -73,6 +104,13 @@ const groups = [
     install: 'npm install @tanstack/react-form zod',
     examples: tanstackForm,
   },
+  {
+    id: 'formisch',
+    title: 'Formisch',
+    description: 'Bind controls with Formisch Field and validate with Valibot.',
+    install: 'npm install @formisch/react valibot',
+    examples: formisch,
+  },
 ];
 
 const sections: PageSectionLink[] = groups.flatMap((group) => [
@@ -90,9 +128,9 @@ export default function FormsPage() {
         <p className="text-sm text-muted-foreground">Guide</p>
         <h1 className="text-3xl font-semibold tracking-tight">Forms</h1>
         <p className="max-w-2xl text-muted-foreground">
-          Cesco UI controls work with React Hook Form and TanStack Form through shadcn Field
-          primitives. The integration is identical across Base UI, Radix, and React Aria; only the
-          import path of the component changes. Add Field first with{' '}
+          Cesco UI controls work with React Hook Form, TanStack Form, and Formisch through shadcn
+          Field primitives. The integration is identical across Base UI, Radix, and React Aria; only
+          the import path of the component changes. Add Field first with{' '}
           <code>npx shadcn@latest add field</code>. Each library below also lists the packages its
           snippets need; install them next to the shadcn components. Browse the{' '}
           <Link className="underline underline-offset-4" href="/">
