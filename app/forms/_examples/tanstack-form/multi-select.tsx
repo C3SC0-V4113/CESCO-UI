@@ -17,6 +17,8 @@ import {
   MultiSelectItem,
 } from '@/registry/bases/base/multi-select/multi-select';
 
+import type { FormEvent } from 'react';
+
 const options = [
   { value: 'design', label: 'Design' },
   { value: 'engineering', label: 'Engineering' },
@@ -38,14 +40,12 @@ export default function FormExample() {
     validators: { onSubmit: schema },
     onSubmit: ({ value }) => setSubmitted(value),
   });
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void form.handleSubmit();
+  }
   return (
-    <form
-      action={async () => {
-        await form.handleSubmit();
-      }}
-      noValidate
-      className="w-full max-w-sm"
-    >
+    <form onSubmit={handleSubmit} noValidate className="w-full max-w-sm">
       <FieldGroup>
         <form.Field
           name="teams"
@@ -60,12 +60,16 @@ export default function FormExample() {
             const isInvalid = !field.state.meta.isValid;
             return (
               <Field data-invalid={isInvalid}>
-                <FieldLabel htmlFor="multi-select-tanstack-form">Teams</FieldLabel>
+                <FieldLabel
+                  id="multi-select-tanstack-form-label"
+                  htmlFor="multi-select-tanstack-form"
+                >
+                  Teams
+                </FieldLabel>
                 <MultiSelectRoot
                   options={options}
                   name={field.name}
                   value={field.state.value}
-                  defaultValue={field.state.value}
                   onValueChange={field.handleChange}
                   invalid={isInvalid}
                 >
@@ -73,6 +77,7 @@ export default function FormExample() {
                     <MultiSelectChipList />
                     <MultiSelectInput
                       id="multi-select-tanstack-form"
+                      aria-labelledby="multi-select-tanstack-form-label"
                       onBlur={field.handleBlur}
                       aria-invalid={isInvalid}
                       aria-describedby={

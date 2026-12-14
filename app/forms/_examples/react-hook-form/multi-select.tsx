@@ -53,7 +53,12 @@ export default function FormExample() {
           control={form.control}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="multi-select-react-hook-form">Teams</FieldLabel>
+              <FieldLabel
+                id="multi-select-react-hook-form-label"
+                htmlFor="multi-select-react-hook-form"
+              >
+                Teams
+              </FieldLabel>
               <MultiSelectRoot
                 options={options}
                 name={field.name}
@@ -66,6 +71,7 @@ export default function FormExample() {
                   <MultiSelectInput
                     ref={field.ref}
                     id="multi-select-react-hook-form"
+                    aria-labelledby="multi-select-react-hook-form-label"
                     onBlur={field.onBlur}
                     aria-invalid={fieldState.invalid}
                     aria-describedby={

@@ -41,7 +41,9 @@ export default function FormExample() {
         <FormischField of={form} path={['teams']}>
           {(field) => (
             <Field data-invalid={field.errors !== null}>
-              <FieldLabel htmlFor="multi-select-formisch">Teams</FieldLabel>
+              <FieldLabel id="multi-select-formisch-label" htmlFor="multi-select-formisch">
+                Teams
+              </FieldLabel>
               <MultiSelectRoot
                 options={options}
                 name={field.props.name}
@@ -54,6 +56,7 @@ export default function FormExample() {
                   <MultiSelectInput
                     ref={field.props.ref}
                     id="multi-select-formisch"
+                    aria-labelledby="multi-select-formisch-label"
                     onBlur={field.props.onBlur}
                     aria-invalid={field.errors !== null}
                     aria-describedby={

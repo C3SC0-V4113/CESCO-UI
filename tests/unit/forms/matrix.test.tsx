@@ -33,12 +33,19 @@ const cases = Object.entries(libraries).flatMap(([library, components]) =>
   Object.entries(components).map(([component, load]) => ({ library, component, load }))
 );
 
+async function verifyReset(nativeForm: HTMLFormElement, onReset: ReturnType<typeof vi.fn>) {
+  expect(onReset).not.toHaveBeenCalled();
+  expect(new FormData(nativeForm).getAll('teams')).toEqual(['design']);
+  act(() => nativeForm.reset());
+  await waitFor(() => expect(new FormData(nativeForm).getAll('teams')).toEqual([]));
+}
+
 describe.each([
   ['base', BasePhone, BasePassword, BaseMulti],
   ['radix', RadixPhone, RadixPassword, RadixMulti],
   ['aria', AriaPhone, AriaPassword, AriaMulti],
 ] as const)('%s base', (base, phone, password, multi) => {
-  describe.each(cases)('$library $component', ({ component, load }) => {
+  describe.each(cases)('$library $component', ({ library, component, load }) => {
     it('validates and submits the controlled value', async () => {
       vi.resetModules();
       vi.doMock('@/registry/bases/base/phone-input/phone-input', () => phone);
@@ -48,11 +55,27 @@ describe.each([
       render(<Example />);
       const label =
         component === 'phone' ? 'Phone number' : component === 'password' ? 'Password' : 'Teams';
-      const control = screen.getByLabelText(label, { exact: true });
-      const submit = screen.getByRole('button', { name: 'Submit' });
+      const control =
+        component === 'teams'
+          ? screen.getByRole('combobox', { name: 'Teams' })
+          : screen.getByLabelText(label, { exact: true });
+      const submit = screen.getByRole('button', { name: 'Submit' }) as HTMLButtonElement;
+      const nativeForm = submit.form!;
+      const onReset = vi.fn();
+      nativeForm.addEventListener('reset', onReset);
       fireEvent.click(submit);
       await waitFor(() => expect(control.getAttribute('aria-invalid')).toBe('true'));
-      expect(screen.getByRole('alert', { hidden: true })).toBeTruthy();
+      const error = screen.getByRole('alert', { hidden: true });
+      expect(control.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
+      expect(error.textContent).toContain(
+        component === 'phone'
+          ? 'Phone number is required.'
+          : component === 'password'
+            ? 'Use at least 12 characters.'
+            : 'Select at least one team.'
+      );
+      expect(screen.queryByLabelText('Submitted values')).toBeNull();
+      expect(onReset).not.toHaveBeenCalled();
       if (component === 'teams') {
         act(() => control.focus());
         if (base === 'aria') {
@@ -68,15 +91,20 @@ describe.each([
         });
       }
       fireEvent.click(submit);
-      await waitFor(() =>
-        expect(screen.getByLabelText('Submitted values').textContent).toContain(
+      await waitFor(() => {
+        const result = screen.getByLabelText('Submitted values').textContent!;
+        const actual = component === 'password' ? result : JSON.parse(result);
+        const expected =
           component === 'phone'
-            ? '+12025550123'
-            : component === 'password'
-              ? '13 characters'
-              : 'design'
-        )
-      );
+            ? { phone: '+12025550123' }
+            : component === 'teams'
+              ? { teams: ['design'] }
+              : 'Password submitted (13 characters)';
+        expect(actual).toEqual(expected);
+      });
+      if (library === 'tanstack-form' && component === 'teams') {
+        await verifyReset(nativeForm, onReset);
+      }
     });
   });
 });

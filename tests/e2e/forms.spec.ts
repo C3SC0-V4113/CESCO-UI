@@ -57,6 +57,12 @@ const cases: FormCase[] = [
   { library: 'formisch', ...teams },
 ];
 
+function getControl(example: Locator, component: string, label: string) {
+  return component === 'multi-select'
+    ? example.getByRole('combobox', { name: 'Teams', exact: true })
+    : example.getByLabel(label, { exact: true });
+}
+
 async function openExample(page: Page, id: string) {
   await page.goto('/forms');
   const example = page.locator(`#example-${id}`);
@@ -81,7 +87,7 @@ test('lists the forms guide in the sidebar', async ({ page }) => {
 for (const { library, component, label, output, fill, invalid, invalidMessage } of cases) {
   test(`${component} validates and submits with ${library}`, async ({ page }) => {
     const example = await openExample(page, `${component}-${library}`);
-    const control = example.getByLabel(label, { exact: true });
+    const control = getControl(example, component, label);
     await example.getByRole('button', { name: 'Submit' }).click();
     await expect(control).toHaveAttribute('aria-invalid', 'true');
     await expect(example.getByRole('alert')).toBeVisible();
@@ -93,7 +99,7 @@ for (const { library, component, label, output, fill, invalid, invalidMessage } 
 
   test(`${component} shows a message for invalid input with ${library}`, async ({ page }) => {
     const example = await openExample(page, `${component}-${library}`);
-    const control = example.getByLabel(label, { exact: true });
+    const control = getControl(example, component, label);
     await invalid(control, page);
     await example.getByRole('button', { name: 'Submit' }).click();
     await expect(control).toHaveAttribute('aria-invalid', 'true');
