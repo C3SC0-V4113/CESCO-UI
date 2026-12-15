@@ -5,6 +5,8 @@ import type { ComponentBase } from '../_components/types';
 
 export const SUBMISSION_HELPER_SOURCE_PATH = 'app/forms/_components/submission-result.tsx';
 export const SUBMISSION_HELPER_INSTALL_PATH = 'components/submission-result.tsx';
+const SUBMISSION_HELPER_PRIVATE_IMPORT = '@/app/forms/_components/submission-result';
+const SUBMISSION_HELPER_READER_IMPORT = '@/components/submission-result';
 
 export function readExampleSource(base: ComponentBase, name: string, file: string) {
   const exampleRoot = resolve(process.cwd(), 'app/components/_examples');
@@ -26,13 +28,10 @@ export function readFormExampleSource(
 
   return source
     .replaceAll(`@/registry/bases/base/${name}/${name}`, `@/components/${name}`)
-    .replaceAll(
-      '@/app/forms/_components/submission-result',
-      `@/${SUBMISSION_HELPER_INSTALL_PATH.replace(/\.tsx$/, '')}`
-    )
+    .replaceAll(SUBMISSION_HELPER_PRIVATE_IMPORT, SUBMISSION_HELPER_READER_IMPORT)
     .trim();
 }
 
-export function readRegistrySource(file: string) {
+export function readSourceFile(file: string) {
   return readFileSync(resolve(process.cwd(), file), 'utf8').trim();
 }
