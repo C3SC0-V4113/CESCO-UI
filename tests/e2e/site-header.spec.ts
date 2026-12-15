@@ -81,6 +81,8 @@ test('theme persists and can be changed', async ({ page }) => {
   await expect(page.locator('html')).not.toHaveClass(/dark/);
 });
 
+const sidebarCountByWidth: Record<number, number> = { 320: 1, 390: 1, 1440: 0 };
+
 for (const width of [320, 390, 1440]) {
   for (const path of ['/', '/components', '/forms']) {
     test(`header controls fit and remain reachable at ${width}px on ${path}`, async ({ page }) => {
@@ -89,12 +91,14 @@ for (const width of [320, 390, 1440]) {
       const header = page.locator('header').filter({
         has: page.getByRole('button', { name: 'Search documentation' }),
       });
+      const sidebar = header.getByRole('button', { name: 'Toggle Sidebar' });
+      await expect(sidebar).toHaveCount(sidebarCountByWidth[width]!);
       const controls = [
         header.getByRole('link', { name: 'Cesco UI' }),
         header.getByRole('button', { name: 'Search documentation' }),
         header.getByRole('link', { name: 'GitHub' }),
         header.getByRole('button', { name: 'Toggle theme' }),
-        ...(await header.getByRole('button', { name: 'Toggle Sidebar' }).all()),
+        ...(await sidebar.all()),
       ];
       await expect(controls[1]).toBeEnabled();
       const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
