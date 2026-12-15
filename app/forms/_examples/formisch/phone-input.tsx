@@ -26,7 +26,12 @@ export default function FormExample() {
     setSubmissions((count) => count + 1);
   }
   return (
-    <Form of={form} onSubmit={recordSubmit} className="w-full max-w-sm">
+    <Form
+      of={form}
+      onSubmit={recordSubmit}
+      onSubmitCapture={() => setSubmitted(null)}
+      className="w-full max-w-sm"
+    >
       <FieldGroup>
         <FormischField of={form} path={['phone']}>
           {(field) => (
@@ -59,10 +64,14 @@ export default function FormExample() {
           )}
         </FormischField>
         <p role="status" aria-label="Form status" className="sr-only">
-          {submissions > 0 ? `Form submitted successfully (submission ${submissions}).` : ''}
+          {submitted ? `Form submitted successfully (submission ${submissions}).` : ''}
         </p>
         <Button type="submit">Submit</Button>
-        {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
+        {submitted && (
+          <figure aria-label="Submitted values">
+            <pre>{JSON.stringify(submitted, null, 2)}</pre>
+          </figure>
+        )}
       </FieldGroup>
     </Form>
   );

@@ -23,7 +23,10 @@ export default function FormExample() {
     defaultValues: { password: '' },
     validators: { onSubmit: schema },
     onSubmit: ({ value }) => recordSubmit(value),
-    onSubmitInvalid: () => controlRef.current?.focus(),
+    onSubmitInvalid: () => {
+      setSubmitted(null);
+      controlRef.current?.focus();
+    },
   });
   function recordSubmit(value: z.infer<typeof schema>) {
     setSubmitted(value);
@@ -74,13 +77,13 @@ export default function FormExample() {
           }}
         </form.Field>
         <p role="status" aria-label="Form status" className="sr-only">
-          {submissions > 0 ? `Form submitted successfully (submission ${submissions}).` : ''}
+          {submitted ? `Form submitted successfully (submission ${submissions}).` : ''}
         </p>
         <Button type="submit">Submit</Button>
         {submitted && (
-          <pre aria-label="Submitted values">
-            {`Password submitted (${submitted.password.length} characters)`}
-          </pre>
+          <figure aria-label="Submitted values">
+            <pre>{`Password submitted (${submitted.password.length} characters)`}</pre>
+          </figure>
         )}
       </FieldGroup>
     </form>

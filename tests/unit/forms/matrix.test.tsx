@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as AriaMulti from '@/registry/bases/aria/multi-select/multi-select';
@@ -110,9 +110,7 @@ describe.each([
       expect(status.textContent).not.toContain('password12345');
       fireEvent.click(submit);
       await waitFor(() => expect(status.textContent).toContain('submission 2'));
-      expect(screen.getByLabelText('Submitted values').textContent).not.toContain(
-        status.textContent
-      );
+      expect(within(status).queryByLabelText('Submitted values')).toBeNull();
       if (library === 'tanstack-form' && component === 'teams') {
         await verifyReset(nativeForm, onReset);
       }
@@ -135,6 +133,31 @@ describe.each(cases.filter(({ library }) => library === 'tanstack-form'))(
             });
       fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
       await waitFor(() => expect(control).toHaveFocus());
+    });
+  }
+);
+
+describe.each(cases.filter(({ component }) => component !== 'teams'))(
+  '$library $component stale success',
+  ({ component, load }) => {
+    it('clears the success message after an invalid submit', async () => {
+      vi.resetModules();
+      const Example = (await load()).default;
+      render(<Example />);
+      const control = screen.getByLabelText(component === 'phone' ? 'Phone number' : 'Password', {
+        exact: true,
+      });
+      const status = screen.getByRole('status', { name: 'Form status' });
+      const submit = screen.getByRole('button', { name: 'Submit' });
+      fireEvent.change(control, {
+        target: { value: component === 'phone' ? '2025550123' : 'password12345' },
+      });
+      fireEvent.click(submit);
+      await waitFor(() => expect(status.textContent).toContain('submission 1'));
+      fireEvent.change(control, { target: { value: '1' } });
+      fireEvent.click(submit);
+      await waitFor(() => expect(status.textContent).toBe(''));
+      expect(screen.queryByLabelText('Submitted values')).toBeNull();
     });
   }
 );

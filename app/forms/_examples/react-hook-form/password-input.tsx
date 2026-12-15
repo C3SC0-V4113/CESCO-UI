@@ -31,7 +31,7 @@ export default function FormExample() {
   return (
     <form
       onSubmit={(event) => {
-        void form.handleSubmit(recordSubmit)(event);
+        void form.handleSubmit(recordSubmit, () => setSubmitted(null))(event);
       }}
       noValidate
       className="w-full max-w-sm"
@@ -68,13 +68,13 @@ export default function FormExample() {
           )}
         />
         <p role="status" aria-label="Form status" className="sr-only">
-          {submissions > 0 ? `Form submitted successfully (submission ${submissions}).` : ''}
+          {submitted ? `Form submitted successfully (submission ${submissions}).` : ''}
         </p>
         <Button type="submit">Submit</Button>
         {submitted && (
-          <pre aria-label="Submitted values">
-            {`Password submitted (${submitted.password.length} characters)`}
-          </pre>
+          <figure aria-label="Submitted values">
+            <pre>{`Password submitted (${submitted.password.length} characters)`}</pre>
+          </figure>
         )}
       </FieldGroup>
     </form>
