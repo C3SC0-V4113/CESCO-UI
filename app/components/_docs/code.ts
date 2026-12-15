@@ -12,7 +12,10 @@ export function readExampleSource(base: ComponentBase, name: string, file: strin
     .trim();
 }
 
-export function readFormExampleSource(library: 'react-hook-form' | 'tanstack-form', name: string) {
+export function readFormExampleSource(
+  library: 'react-hook-form' | 'tanstack-form' | 'formisch',
+  name: string
+) {
   const source = readFileSync(
     resolve(process.cwd(), 'app/forms/_examples', library, `${name}.tsx`),
     'utf8'

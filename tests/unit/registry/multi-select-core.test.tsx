@@ -36,7 +36,7 @@ describe('multi-select shared state', () => {
       </form>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Both' }));
-    expect(screen.getByRole('status').textContent).toBe('a,b');
+    expect(screen.getAllByRole('status')[0].textContent).toBe('a,b');
     expect(new FormData(screen.getByTestId('form') as HTMLFormElement).getAll('choice')).toEqual([
       'a',
       'b',
@@ -52,7 +52,7 @@ describe('multi-select shared state', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Both' }));
     expect(onValueChange).toHaveBeenCalledWith(['a', 'b']);
-    expect(screen.getByRole('status').textContent).toBe('');
+    expect(screen.getAllByRole('status')[0].textContent).toBe('');
   });
 
   it('enforces the selection limit and permits removal', () => {
@@ -69,7 +69,7 @@ describe('multi-select shared state', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Both' }));
     expect(onValueChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('status').textContent).toBe('a');
+    expect(screen.getAllByRole('status')[0].textContent).toBe('a');
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(onValueChange).toHaveBeenCalledWith([]);
   });

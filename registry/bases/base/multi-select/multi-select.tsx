@@ -1,6 +1,7 @@
 'use client';
 
 import { cn } from 'cn';
+import { useRef, useState } from 'react';
 
 import { Badge } from '@/registry/bases/base/ui/badge';
 import { Button } from '@/registry/bases/base/ui/button';
@@ -22,6 +23,7 @@ import {
 import {
   MultiSelectRoot as SharedRoot,
   useMultiSelect,
+  useMultiSelectSearchOwner,
   type MultiSelectOption,
   type MultiSelectRootProps,
   type MultiSelectValue as Value,
@@ -37,8 +39,17 @@ export type {
 
 type Option = MultiSelectOption<Value>;
 
-function Provider({ children }: { children: React.ReactNode }) {
+function Provider({
+  children,
+  presentation,
+}: {
+  children: React.ReactNode;
+  presentation: 'chips' | 'trigger';
+}) {
   const state = useMultiSelect();
+  const { query, onSearchChange, selectFromList } = useMultiSelectSearchOwner();
+  const [open, setOpen] = useState(false);
+  const selectionCommitted = useRef(false);
   const selected = state.selectedOptions;
   const grouped = state.options.some((item) => item.group !== undefined);
   const groups = Array.from(new Set(state.options.map((item) => item.group ?? ''))).map(
@@ -51,18 +62,48 @@ function Provider({ children }: { children: React.ReactNode }) {
     <Combobox
       multiple
       items={grouped ? groups : state.options}
-      inputValue={state.inputValue}
-      onInputValueChange={state.onInputValueChange}
+      inputValue={query}
+      open={open}
+      onOpenChange={(nextOpen, eventDetails) => {
+        // Close after a confirmed selection, so a controlled parent can reject it.
+        if (
+          !nextOpen &&
+          eventDetails.reason === 'item-press' &&
+          (presentation !== 'chips' || state.keepSearchOnSelect || !selectionCommitted.current)
+        )
+          eventDetails.cancel();
+        else setOpen(nextOpen);
+      }}
+      onInputValueChange={(next, eventDetails) => {
+        if (eventDetails.isItemPress) {
+          eventDetails.cancel();
+          return;
+        }
+        onSearchChange(next);
+      }}
       value={selected}
       disabled={state.disabled}
       isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
       itemToStringLabel={(item: Option) => item.label}
       onValueChange={(items: Option[], eventDetails) => {
         if (eventDetails.reason === 'escape-key') return;
-        state.setValue([
+        const next = [
           ...items.map((item) => item.value),
           ...state.value.filter((value) => !state.options.some((option) => option.value === value)),
-        ]);
+        ];
+        if (eventDetails.reason === 'item-press') {
+          selectionCommitted.current = false;
+          selectFromList(next, (queryAtSelection) => {
+            selectionCommitted.current = true;
+            // Base UI's default: only a selection made from a filtered list closes it.
+            if (
+              presentation === 'chips' &&
+              !state.keepSearchOnSelect &&
+              queryAtSelection.trim() !== ''
+            )
+              setOpen(false);
+          });
+        } else state.setValue(next);
       }}
     >
       {children}
@@ -72,11 +113,12 @@ function Provider({ children }: { children: React.ReactNode }) {
 
 export function MultiSelectRoot<T extends Value = string>({
   children,
+  presentation = 'chips',
   ...props
 }: MultiSelectRootProps<T>) {
   return (
     <SharedRoot {...props}>
-      <Provider>{children}</Provider>
+      <Provider presentation={presentation}>{children}</Provider>
     </SharedRoot>
   );
 }
@@ -141,7 +183,7 @@ export function MultiSelectChipList({
 }
 
 export function MultiSelectInput(props: React.ComponentProps<'input'>) {
-  const { labels, invalid, value, setValue } = useMultiSelect();
+  const { labels, invalid, value, removeValue } = useMultiSelect();
   return (
     <ComboboxChipsInput
       placeholder={labels.searchPlaceholder}
@@ -155,7 +197,7 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
           if (event.defaultPrevented) return;
           event.preventDefault();
           event.stopPropagation();
-          setValue(value.slice(0, -1));
+          removeValue(value[value.length - 1]!, false);
         }
       }}
       data-slot="multi-select-input"

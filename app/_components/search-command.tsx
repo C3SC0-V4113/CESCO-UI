@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
 
-import { searchShortcut } from '@/app/_components/search-shortcut';
+import { searchShortcut, searchShortcutHint } from '@/app/_components/search-shortcut';
 import { componentBaseFromPathname } from '@/app/components/_docs/routes';
 import { components, hooks } from '@/app/registry';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,8 @@ import { useHydrated } from '@/registry/shared/hooks/use-hydrated';
 export function SearchCommand() {
   const [open, setOpen] = useState(false);
   const ready = useHydrated();
+  const shortcutHint =
+    ready && typeof navigator !== 'undefined' ? searchShortcutHint(navigator.platform) : null;
   const base = componentBaseFromPathname(usePathname());
   const router = useRouter();
   const { setTheme } = useTheme();
@@ -32,8 +34,7 @@ export function SearchCommand() {
       const shortcut = searchShortcut(event);
       if (!shortcut) return;
       event.preventDefault();
-      if (shortcut === 'toggle') setOpen((value) => !value);
-      else setOpen(true);
+      setOpen((value) => !value);
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -52,7 +53,7 @@ export function SearchCommand() {
         aria-label="Search documentation"
       >
         <SearchIcon /> <span className="hidden sm:inline">Search documentation...</span>
-        <span className="sm:hidden">Search...</span> <Kbd>⌘K</Kbd>
+        {shortcutHint && <Kbd>{shortcutHint}</Kbd>}
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search">
         <Command label="Search documentation" vimBindings={false}>
