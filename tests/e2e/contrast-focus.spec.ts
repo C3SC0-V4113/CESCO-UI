@@ -42,6 +42,18 @@ async function contrast(locator: Locator, foreground: 'color' | 'outlineColor') 
   }, foreground);
 }
 
+async function expectSingleIndicator(locator: Locator) {
+  // The shadcn ring layer is neutralised so the outline is the only indicator.
+  const ring = await locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [
+      style.getPropertyValue('--tw-ring-shadow'),
+      style.getPropertyValue('--tw-ring-offset-shadow'),
+    ];
+  });
+  expect(ring.map((value) => value.trim())).toEqual(['0 0 #0000', '0 0 #0000']);
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`muted text and keyboard focus meet contrast requirements in ${theme} theme`, async ({
     page,
@@ -49,6 +61,20 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/components/base/phone-input');
+    await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
+    await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
+    const pageBackground = await page.locator('body').evaluate((element) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      context.fillStyle = getComputedStyle(element).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
+      return (red + green + blue) / 3;
+    });
+    expect(pageBackground > 128).toBe(theme === 'light');
+    expect(Math.abs(pageBackground - 128)).toBeGreaterThan(48);
     const base = page
       .getByRole('navigation', { name: 'Component base' })
       .getByRole('link', { name: 'Radix' });
@@ -66,9 +92,19 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(element).toBeVisible();
       expect(await contrast(element, 'color')).toBeGreaterThanOrEqual(4.5);
     }
+    // Mouse focus must not draw the keyboard indicator.
+    const viewCode = page.getByRole('button', { name: 'View code' }).first();
+    await viewCode.click();
+    const clicked = page.locator(':focus');
+    await expect(clicked).toHaveAttribute('data-slot', 'collapsible-trigger');
+    await expect(clicked).toHaveCSS('outline-style', 'none');
     await search.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(search).toBeFocused();
     await expect(search).toHaveCSS('outline-style', 'solid');
     await expect(search).toHaveCSS('outline-width', '2px');
+    await expectSingleIndicator(search);
     await expect.poll(() => contrast(search, 'outlineColor')).toBeGreaterThanOrEqual(3);
     await base.focus();
     await expect(base).toHaveCSS('outline-style', 'solid');
@@ -79,6 +115,19 @@ for (const theme of ['light', 'dark'] as const) {
     await sidebar.focus();
     await expect(sidebar).toHaveCSS('outline-style', 'solid');
     await expect.poll(() => contrast(sidebar, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(sidebar);
+
+    const trigger = page.locator('#preview [data-slot="phone-country-trigger"]');
+    await trigger.click();
+    const popup = page.locator('[data-slot="combobox-content"]');
+    await expect(popup).toBeVisible();
+    const popupFocus = popup.locator(':focus-visible').first();
+    await page.keyboard.press('ArrowDown');
+    await expect(popupFocus).toBeVisible();
+    await expect(popupFocus).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(popupFocus, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(popupFocus);
+    await page.keyboard.press('Escape');
 
     for (const [path, text] of [
       ['/', 'Components designed to work across Base UI, Radix, and React Aria.'],
