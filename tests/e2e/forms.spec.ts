@@ -84,6 +84,19 @@ test('lists the forms guide in the sidebar', async ({ page }) => {
   await expect(link).toHaveAttribute('aria-current', 'page');
 });
 
+test('publishes the submission helper that the snippets import', async ({ page }) => {
+  await page.goto('/forms');
+  const helper = page.locator('#submission-helper');
+  await expect(helper.getByRole('heading', { name: 'Submission helper' })).toBeVisible();
+  await expect(
+    helper.locator('code', { hasText: 'components/submission-result.tsx' })
+  ).toBeVisible();
+  await expect(helper).toContainText('useSubmissionResult');
+  const snippet = page.locator('#example-phone-input-formisch');
+  await expect(snippet).toContainText("from '@/components/submission-result'");
+  await expect(page.locator('main')).not.toContainText('@/app/forms/_components');
+});
+
 for (const { library, component, label, output, fill, invalid, invalidMessage } of cases) {
   test(`${component} validates and submits with ${library}`, async ({ page }) => {
     const example = await openExample(page, `${component}-${library}`);
@@ -116,6 +129,44 @@ for (const { component, label } of cases.filter(({ library }) => library === 're
   });
 }
 
+for (const { library, component, label, fill } of cases) {
+  test(`${component} announces every submit in a stable status region with ${library}`, async ({
+    page,
+  }) => {
+    const example = await openExample(page, `${component}-${library}`);
+    const status = example.getByRole('status', { name: 'Form status' });
+    await expect(status).toHaveCount(1);
+    await expect(status).toHaveText('');
+    const control = getControl(example, component, label);
+    await fill(control, page);
+    const submit = example.getByRole('button', { name: 'Submit' });
+    await submit.click();
+    await expect(status).toHaveText(/submission 1/);
+    await submit.click();
+    await expect(status).toHaveText(/submission 2/);
+    await expect(status).not.toContainText('password12345');
+  });
+}
+
+for (const { component, label } of cases.filter(({ library }) => library === 'tanstack-form')) {
+  const submitters = {
+    pointer: async (page: Page, submit: Locator) => submit.click(),
+    keyboard: async (page: Page, submit: Locator) => {
+      await submit.focus();
+      await page.keyboard.press('Enter');
+    },
+  };
+  for (const mode of ['pointer', 'keyboard'] as const) {
+    test(`${component} focuses the first invalid control on ${mode} submit with tanstack-form`, async ({
+      page,
+    }) => {
+      const example = await openExample(page, `${component}-tanstack-form`);
+      await submitters[mode](page, example.getByRole('button', { name: 'Submit' }));
+      await expect(getControl(example, component, label)).toBeFocused();
+    });
+  }
+}
+
 for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
   test(`password-input never displays the submitted password with ${library}`, async ({ page }) => {
     const example = await openExample(page, `password-input-${library}`);
@@ -130,6 +181,8 @@ for (const component of ['phone-input', 'password-input', 'multi-select']) {
   test(`${component} docs link to the forms guide`, async ({ page }) => {
     await page.goto(`/components/base/${component}`);
     await expect(page.locator('[id="form"]')).toHaveCount(1);
+    // Wait for hydration so the click is handled by the router instead of racing it.
+    await expect(page.locator('[data-preview-hydrated="true"]').first()).toBeAttached();
     await page.getByRole('link', { name: 'Read the Forms guide' }).click();
     await expect(page).toHaveURL(/\/forms$/);
   });

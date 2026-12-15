@@ -3,7 +3,12 @@ import Link from 'next/link';
 import { CodeBlock } from '@/app/components/_components/code-block';
 import { ExampleShowcase } from '@/app/components/_components/docs-sections';
 import { OnThisPage } from '@/app/components/_components/on-this-page';
-import { readFormExampleSource } from '@/app/components/_docs/code';
+import {
+  readFormExampleSource,
+  readRegistrySource,
+  SUBMISSION_HELPER_INSTALL_PATH,
+  SUBMISSION_HELPER_SOURCE_PATH,
+} from '@/app/components/_docs/code';
 import { defineExamples } from '@/app/components/_docs/types';
 
 import MultiSelectFormisch from './_examples/formisch/multi-select';
@@ -113,13 +118,18 @@ const groups = [
   },
 ];
 
-const sections: PageSectionLink[] = groups.flatMap((group) => [
-  { id: group.id, title: group.title },
-  ...group.examples.map(({ id, title }) => ({
-    id: `example-${id}`,
-    title: `${group.title}: ${title}`,
-  })),
-]);
+const submissionHelperSource = readRegistrySource(SUBMISSION_HELPER_SOURCE_PATH);
+
+const sections: PageSectionLink[] = [
+  { id: 'submission-helper', title: 'Submission helper' },
+  ...groups.flatMap((group) => [
+    { id: group.id, title: group.title },
+    ...group.examples.map(({ id, title }) => ({
+      id: `example-${id}`,
+      title: `${group.title}: ${title}`,
+    })),
+  ]),
+];
 
 export default function FormsPage() {
   return (
@@ -141,6 +151,26 @@ export default function FormsPage() {
       </header>
       <div className="mt-10 grid min-w-0 gap-10 xl:grid-cols-[minmax(0,1fr)_12rem]">
         <article className="min-w-0 space-y-12">
+          <section
+            id="submission-helper"
+            aria-labelledby="submission-helper-heading"
+            className="min-w-0 space-y-3"
+          >
+            <h2 id="submission-helper-heading" className="text-xl font-semibold tracking-tight">
+              Submission helper
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Every snippet below imports a small helper that announces each submit to screen
+              readers and prints the submitted payload. It is demo scaffolding and optional in real
+              apps. To run the snippets as written, save this file as{' '}
+              <code>{SUBMISSION_HELPER_INSTALL_PATH}</code>.
+            </p>
+            <CodeBlock
+              code={submissionHelperSource}
+              language="tsx"
+              title={SUBMISSION_HELPER_INSTALL_PATH}
+            />
+          </section>
           {groups.map((group) => (
             <section
               key={group.id}

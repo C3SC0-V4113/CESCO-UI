@@ -1,9 +1,10 @@
 'use client';
 
 import { useForm } from '@tanstack/react-form';
-import { useState } from 'react';
+import { useRef } from 'react';
 import { z } from 'zod';
 
+import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/submission-result';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { PasswordInput } from '@/registry/bases/base/password-input/password-input';
@@ -16,11 +17,16 @@ const schema = z.object({
 });
 
 export default function FormExample() {
-  const [submitted, setSubmitted] = useState<z.infer<typeof schema> | null>(null);
+  const { result, count, record, clear } = useSubmissionResult<z.infer<typeof schema>>();
+  const controlRef = useRef<HTMLInputElement>(null);
   const form = useForm({
     defaultValues: { password: '' },
     validators: { onSubmit: schema },
-    onSubmit: ({ value }) => setSubmitted(value),
+    onSubmit: ({ value }) => record(value),
+    onSubmitInvalid: () => {
+      clear();
+      controlRef.current?.focus();
+    },
   });
   return (
     <form
@@ -41,6 +47,7 @@ export default function FormExample() {
                 <PasswordInput
                   id="password-input-tanstack-form"
                   name={field.name}
+                  ref={controlRef}
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
                   onBlur={field.handleBlur}
@@ -65,12 +72,13 @@ export default function FormExample() {
             );
           }}
         </form.Field>
-        <Button type="submit">Submit</Button>
-        {submitted && (
-          <p role="status" aria-label="Submitted values">
-            Password submitted ({submitted.password.length} characters)
-          </p>
-        )}
+        <SubmissionStatus
+          result={result}
+          count={count}
+          format={(value) => `Password submitted (${value.password.length} characters)`}
+        >
+          <Button type="submit">Submit</Button>
+        </SubmissionStatus>
       </FieldGroup>
     </form>
   );

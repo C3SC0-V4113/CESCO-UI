@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as AriaMulti from '@/registry/bases/aria/multi-select/multi-select';
@@ -63,8 +63,11 @@ describe.each([
       const nativeForm = submit.form!;
       const onReset = vi.fn();
       nativeForm.addEventListener('reset', onReset);
+      const status = screen.getByRole('status', { name: 'Form status' });
+      expect(status.textContent).toBe('');
       fireEvent.click(submit);
       await waitFor(() => expect(control.getAttribute('aria-invalid')).toBe('true'));
+      expect(status.textContent).toBe('');
       const error = screen.getByRole('alert', { hidden: true });
       expect(control.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
       expect(error.textContent).toContain(
@@ -102,9 +105,84 @@ describe.each([
               : 'Password submitted (13 characters)';
         expect(actual).toEqual(expected);
       });
+      expect(status.isConnected).toBe(true);
+      expect(status.textContent).toContain('submission 1');
+      expect(status.textContent).not.toContain('password12345');
+      fireEvent.click(submit);
+      await waitFor(() => expect(status.textContent).toContain('submission 2'));
+      expect(within(status).queryByLabelText('Submitted values')).toBeNull();
       if (library === 'tanstack-form' && component === 'teams') {
         await verifyReset(nativeForm, onReset);
       }
     });
   });
 });
+
+describe.each(cases.filter(({ library }) => library === 'tanstack-form'))(
+  'tanstack-form $component focus',
+  ({ component, load }) => {
+    it('focuses the first invalid field after an invalid submit', async () => {
+      vi.resetModules();
+      const Example = (await load()).default;
+      render(<Example />);
+      const control =
+        component === 'teams'
+          ? screen.getByRole('combobox', { name: 'Teams' })
+          : screen.getByLabelText(component === 'phone' ? 'Phone number' : 'Password', {
+              exact: true,
+            });
+      fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+      await waitFor(() => expect(control).toHaveFocus());
+    });
+  }
+);
+
+describe.each(cases.filter(({ component }) => component !== 'teams'))(
+  '$library $component stale success',
+  ({ component, load }) => {
+    it('clears the success message after an invalid submit', async () => {
+      vi.resetModules();
+      const Example = (await load()).default;
+      render(<Example />);
+      const control = screen.getByLabelText(component === 'phone' ? 'Phone number' : 'Password', {
+        exact: true,
+      });
+      const status = screen.getByRole('status', { name: 'Form status' });
+      const submit = screen.getByRole('button', { name: 'Submit' });
+      fireEvent.change(control, {
+        target: { value: component === 'phone' ? '2025550123' : 'password12345' },
+      });
+      fireEvent.click(submit);
+      await waitFor(() => expect(status.textContent).toContain('submission 1'));
+      fireEvent.change(control, { target: { value: '1' } });
+      fireEvent.click(submit);
+      await waitFor(() => expect(status.textContent).toBe(''));
+      expect(screen.queryByLabelText('Submitted values')).toBeNull();
+    });
+  }
+);
+
+describe.each(cases.filter(({ component }) => component === 'teams'))(
+  '$library teams stale success',
+  ({ load }) => {
+    it('clears the success message after an invalid submit', async () => {
+      vi.resetModules();
+      vi.doUnmock('@/registry/bases/base/multi-select/multi-select');
+      const Example = (await load()).default;
+      render(<Example />);
+      const control = screen.getByRole('combobox', { name: 'Teams' });
+      const status = screen.getByRole('status', { name: 'Form status' });
+      const submit = screen.getByRole('button', { name: 'Submit' });
+      act(() => control.focus());
+      fireEvent.input(control, { target: { value: 'Design' }, inputType: 'insertText' });
+      fireEvent.click(await screen.findByRole('option', { name: 'Design' }));
+      fireEvent.keyDown(control, { key: 'Escape' });
+      fireEvent.click(submit);
+      await waitFor(() => expect(status.textContent).toContain('submission 1'));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Design' }));
+      fireEvent.click(submit);
+      await waitFor(() => expect(status.textContent).toBe(''));
+      expect(screen.queryByLabelText('Submitted values')).toBeNull();
+    });
+  }
+);

@@ -2,9 +2,10 @@
 
 import { useForm } from '@tanstack/react-form';
 import { isValidPhoneNumber } from 'libphonenumber-js';
-import { useState } from 'react';
+import { useRef } from 'react';
 import { z } from 'zod';
 
+import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/submission-result';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { PhoneInput } from '@/registry/bases/base/phone-input/phone-input';
@@ -17,11 +18,16 @@ const schema = z.object({
 });
 
 export default function FormExample() {
-  const [submitted, setSubmitted] = useState<z.infer<typeof schema> | null>(null);
+  const { result, count, record, clear } = useSubmissionResult<z.infer<typeof schema>>();
+  const controlRef = useRef<HTMLInputElement>(null);
   const form = useForm({
     defaultValues: { phone: '' },
     validators: { onSubmit: schema },
-    onSubmit: ({ value }) => setSubmitted(value),
+    onSubmit: ({ value }) => record(value),
+    onSubmitInvalid: () => {
+      clear();
+      controlRef.current?.focus();
+    },
   });
   return (
     <form
@@ -42,6 +48,7 @@ export default function FormExample() {
                 <PhoneInput
                   id="phone-input-tanstack-form"
                   name={field.name}
+                  ref={controlRef}
                   value={field.state.value}
                   onChange={field.handleChange}
                   onBlur={field.handleBlur}
@@ -65,8 +72,9 @@ export default function FormExample() {
             );
           }}
         </form.Field>
-        <Button type="submit">Submit</Button>
-        {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
+        <SubmissionStatus result={result} count={count}>
+          <Button type="submit">Submit</Button>
+        </SubmissionStatus>
       </FieldGroup>
     </form>
   );

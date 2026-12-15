@@ -1,9 +1,9 @@
 'use client';
 
 import { Field as FormischField, Form, useForm } from '@formisch/react';
-import { useState } from 'react';
 import * as v from 'valibot';
 
+import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/submission-result';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import {
@@ -33,10 +33,16 @@ const schema = v.object({
 });
 
 export default function FormExample() {
-  const [submitted, setSubmitted] = useState<v.InferOutput<typeof schema> | null>(null);
+  const { result, count, record, clear } = useSubmissionResult<v.InferOutput<typeof schema>>();
   const form = useForm({ schema, initialInput: { teams: [] as string[] } });
   return (
-    <Form of={form} onSubmit={setSubmitted} className="w-full max-w-sm">
+    <Form
+      of={form}
+      onSubmit={record}
+      // Formisch has no invalid-submit callback, so clear the previous result when any submit starts.
+      onSubmitCapture={clear}
+      className="w-full max-w-sm"
+    >
       <FieldGroup>
         <FormischField of={form} path={['teams']}>
           {(field) => (
@@ -85,8 +91,9 @@ export default function FormExample() {
             </Field>
           )}
         </FormischField>
-        <Button type="submit">Submit</Button>
-        {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
+        <SubmissionStatus result={result} count={count}>
+          <Button type="submit">Submit</Button>
+        </SubmissionStatus>
       </FieldGroup>
     </Form>
   );

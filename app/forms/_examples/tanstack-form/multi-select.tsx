@@ -1,9 +1,10 @@
 'use client';
 
 import { useForm } from '@tanstack/react-form';
-import { useState } from 'react';
+import { useRef } from 'react';
 import { z } from 'zod';
 
+import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/submission-result';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import {
@@ -34,11 +35,16 @@ const schema = z.object({
 });
 
 export default function FormExample() {
-  const [submitted, setSubmitted] = useState<z.infer<typeof schema> | null>(null);
+  const { result, count, record, clear } = useSubmissionResult<z.infer<typeof schema>>();
+  const controlRef = useRef<HTMLInputElement>(null);
   const form = useForm({
     defaultValues: { teams: [] as string[] },
     validators: { onSubmit: schema },
-    onSubmit: ({ value }) => setSubmitted(value),
+    onSubmit: ({ value }) => record(value),
+    onSubmitInvalid: () => {
+      clear();
+      controlRef.current?.focus();
+    },
   });
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,6 +83,7 @@ export default function FormExample() {
                     <MultiSelectChipList />
                     <MultiSelectInput
                       id="multi-select-tanstack-form"
+                      ref={controlRef}
                       aria-labelledby="multi-select-tanstack-form-label"
                       onBlur={field.handleBlur}
                       aria-invalid={isInvalid}
@@ -109,8 +116,9 @@ export default function FormExample() {
             );
           }}
         </form.Field>
-        <Button type="submit">Submit</Button>
-        {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
+        <SubmissionStatus result={result} count={count}>
+          <Button type="submit">Submit</Button>
+        </SubmissionStatus>
       </FieldGroup>
     </form>
   );

@@ -1,10 +1,10 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/submission-result';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import {
@@ -33,7 +33,7 @@ const schema = z.object({
 });
 
 export default function FormExample() {
-  const [submitted, setSubmitted] = useState<z.infer<typeof schema> | null>(null);
+  const { result, count, record, clear } = useSubmissionResult<z.infer<typeof schema>>();
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { teams: [] as string[] },
@@ -42,7 +42,7 @@ export default function FormExample() {
   return (
     <form
       onSubmit={(event) => {
-        void form.handleSubmit((value) => setSubmitted(value))(event);
+        void form.handleSubmit(record, clear)(event);
       }}
       noValidate
       className="w-full max-w-sm"
@@ -97,8 +97,9 @@ export default function FormExample() {
             </Field>
           )}
         />
-        <Button type="submit">Submit</Button>
-        {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
+        <SubmissionStatus result={result} count={count}>
+          <Button type="submit">Submit</Button>
+        </SubmissionStatus>
       </FieldGroup>
     </form>
   );
