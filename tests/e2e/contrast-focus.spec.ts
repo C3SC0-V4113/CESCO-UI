@@ -232,18 +232,50 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     await expect(input).toHaveCSS('outline-style', 'none');
     await expect(chips).toHaveCSS('outline-style', 'solid');
     await expect(chips).toHaveCSS('outline-width', '2px');
-    await expectSingleIndicator(input);
+    await expect(async () => expectSingleIndicator(input)).toPass();
 
+    // Reach the remove button with the keyboard so React Aria keeps its own focus model.
     const remove = example.getByRole('button', { name: 'Remove Design' });
-    await remove.focus();
+    await expect(async () => {
+      await page.keyboard.press('Shift+Tab');
+      await expect(remove).toBeFocused({ timeout: 500 });
+    }).toPass();
     await expect(remove).toBeFocused();
     await expect(remove).toHaveCSS('outline-style', 'solid');
     // The container shows no halo or outline while a chip control is focused.
     await expect(chips).toHaveCSS('outline-style', 'none');
-    const halo = await chips.evaluate((element) =>
-      getComputedStyle(element).getPropertyValue('--tw-ring-shadow').trim()
+    await expect
+      .poll(() =>
+        chips.evaluate((element) =>
+          getComputedStyle(element).getPropertyValue('--tw-ring-shadow').trim()
+        )
+      )
+      .toBe('0 0 #0000');
+    await expect(async () => expectSingleIndicator(remove)).toPass();
+  });
+
+  test(`invalid multi-select chips use the destructive outline on ${base}`, async ({ page }) => {
+    await page.goto(`/components/${base}/multi-select`);
+    const example = page.locator('#example-invalid');
+    await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
     );
-    expect(halo).toBe('0 0 #0000');
-    await expectSingleIndicator(remove);
+    const chips = example.locator('[data-slot="multi-select-chips"]');
+    const input = example.locator('[data-slot="multi-select-input"]');
+    await input.focus();
+    await expect(input).toBeFocused();
+    const destructive = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.color = 'var(--destructive)';
+      document.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    });
+    await expect
+      .poll(() => chips.evaluate((element) => getComputedStyle(element).outlineColor))
+      .toBe(destructive);
+    await expect(chips).toHaveCSS('outline-style', 'solid');
   });
 }

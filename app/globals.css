@@ -133,7 +133,7 @@
 
 /* Keep a solid keyboard focus indicator outside controls on every surface. */
 :focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--focus-ring-color, var(--ring));
   outline-offset: 2px;
   /* One indicator per control: drop the shadcn ring layer, keep other shadows. */
   --tw-ring-shadow: 0 0 #0000;
@@ -148,11 +148,19 @@
   outline: none;
 }
 
-.group\/input-group:has(:is(input, textarea):focus-visible),
+.group\/input-group:has(:is(input, textarea):focus-visible):not(
+    :has(.group\/input-group :is(input, textarea):focus-visible)
+  ) {
+  outline: 2px solid var(--focus-ring-color, var(--ring));
+  outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
 :is([data-slot='combobox-chips'], [data-slot='multi-select-chips']):has(
   :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input']):focus-visible
 ) {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--focus-ring-color, var(--ring));
   outline-offset: 2px;
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
@@ -173,14 +181,16 @@
 /* Invalid fields and groups containing one keep a destructive indicator. */
 @media not (forced-colors: active) {
   [aria-invalid='true']:focus-visible,
-  .group\/input-group:has(:is(input, textarea)[aria-invalid='true']:focus-visible),
+  .group\/input-group:has(:is(input, textarea)[aria-invalid='true']:focus-visible):not(
+      :has(.group\/input-group :is(input, textarea):focus-visible)
+    ),
   :is([data-slot='combobox-chips'], [data-slot='multi-select-chips']):has(
     :is(
         [data-slot='combobox-chip-input'],
         [data-slot='multi-select-input']
       )[aria-invalid='true']:focus-visible
   ) {
-    outline-color: var(--destructive);
+    --focus-ring-color: var(--destructive);
   }
 }
 
