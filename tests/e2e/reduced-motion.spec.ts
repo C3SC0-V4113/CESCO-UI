@@ -55,7 +55,7 @@ for (const [method, reducedMotion] of [
   ['click', 'no-preference'],
 ] as const) {
   test(`search opens instantly by ${method} with ${reducedMotion}`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.emulateMedia({ reducedMotion });
     await page.goto('/');
     const search = page.getByRole('button', { name: 'Search documentation' });
     await expect(search).toBeEnabled();
@@ -96,6 +96,24 @@ test.describe('reduced motion', () => {
     await expect(sidebar).toHaveAttribute('data-state', 'collapsed');
     await expectNoMovement(page.locator('[data-slot="sidebar-gap"]'));
     await expectNoMovement(page.locator('[data-slot="sidebar-container"]'));
+    // Icon-mode resize transitions on real sidebar parts.
+    await expectNoMovement(page.locator('[data-slot="sidebar-menu-button"]').first());
+  });
+
+  test('tooltip zoom entrance is neutralised', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+      const tooltip = document.createElement('div');
+      tooltip.dataset.slot = 'tooltip-content';
+      tooltip.dataset.open = '';
+      tooltip.id = 'injected-tooltip';
+      tooltip.className =
+        'fixed top-4 left-4 duration-100 data-open:animate-in data-open:zoom-in-95';
+      tooltip.textContent = 'Tip';
+      document.body.append(tooltip);
+    });
+    await expect(page.locator('#injected-tooltip')).toHaveCSS('animation-name', 'none');
+    await expectNoMovement(page.locator('#injected-tooltip'));
   });
 
   test('mobile sidebar does not slide', async ({ page }) => {
@@ -151,36 +169,50 @@ test('other dropdowns retain their normal entrance when motion is allowed', asyn
   await expect(menu).not.toHaveCSS('animation-name', 'none');
 });
 
-{
-  test('search override leaves other dialog backdrops animating when motion is allowed', async ({
-    page,
-  }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/');
-    const search = page.getByRole('button', { name: 'Search documentation' });
-    await expect(search).toBeEnabled();
-    await search.click();
-    await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
-    // No other dialog exists in the app, so mount one beside the open search palette.
-    await page.evaluate(() => {
-      const make = (slot: string) => {
-        const element = document.createElement('div');
-        element.dataset.slot = slot;
-        element.dataset.open = '';
-        element.id = slot === 'dialog-overlay' ? 'other-overlay' : 'other-content';
-        element.className = 'fixed inset-0 duration-100 data-open:animate-in data-open:fade-in-0';
-        return element;
-      };
-      const portal = document.createElement('div');
-      portal.append(make('dialog-overlay'), make('dialog-content'));
-      document.body.append(portal);
-    });
-    const other = page.locator('#other-overlay');
-    await expect(other).not.toHaveCSS('animation-name', 'none');
-    // The search palette's own backdrop never animates.
-    await expect(page.locator('[data-slot="dialog-overlay"]:not(#other-overlay)')).toHaveCSS(
-      'animation-name',
-      'none'
-    );
+// Limit: the injected overlay and content live in a portal separate from the search
+// palette's own portal. A shared-parent case (both surfaces in one container) is not covered.
+test('search override leaves other dialog backdrops animating when motion is allowed', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const search = page.getByRole('button', { name: 'Search documentation' });
+  await expect(search).toBeEnabled();
+  await search.click();
+  await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
+  // No other dialog exists in the app, so mount one beside the open search palette.
+  await page.evaluate(() => {
+    const make = (slot: string) => {
+      const element = document.createElement('div');
+      element.dataset.slot = slot;
+      element.dataset.open = '';
+      element.id = slot === 'dialog-overlay' ? 'other-overlay' : 'other-content';
+      element.className = 'fixed inset-0 duration-100 data-open:animate-in data-open:fade-in-0';
+      return element;
+    };
+    const portal = document.createElement('div');
+    portal.append(make('dialog-overlay'), make('dialog-content'));
+    document.body.append(portal);
   });
-}
+  const other = page.locator('#other-overlay');
+  await expect(other).not.toHaveCSS('animation-name', 'none');
+  // The search palette's own backdrop never animates.
+  await expect(page.locator('[data-slot="dialog-overlay"]:not(#other-overlay)')).toHaveCSS(
+    'animation-name',
+    'none'
+  );
+});
+
+test('tooltip zoom entrance still runs when motion is allowed', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  await page.evaluate(() => {
+    const tooltip = document.createElement('div');
+    tooltip.dataset.slot = 'tooltip-content';
+    tooltip.dataset.open = '';
+    tooltip.id = 'injected-tooltip';
+    tooltip.className = 'fixed top-4 left-4 duration-100 data-open:animate-in data-open:zoom-in-95';
+    document.body.append(tooltip);
+  });
+  await expect(page.locator('#injected-tooltip')).not.toHaveCSS('animation-name', 'none');
+});
