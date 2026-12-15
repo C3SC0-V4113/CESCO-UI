@@ -411,11 +411,9 @@ for (const base of bases) {
       test(`shows a destructive focus outline on the invalid trigger in ${theme} theme`, async ({
         page,
       }) => {
+        await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
         await page.goto(`/components/${base.id}/multi-select`, { waitUntil: 'domcontentloaded' });
-        await page.evaluate(
-          (dark) => document.documentElement.classList.toggle('dark', dark),
-          theme === 'dark'
-        );
+        await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
         const example = await waitForExample(page, 'example-invalid-trigger');
         const trigger = example.locator('[data-slot="multi-select-trigger"]');
         const invalidAttribute = {

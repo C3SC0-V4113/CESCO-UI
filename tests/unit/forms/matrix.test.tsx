@@ -161,3 +161,28 @@ describe.each(cases.filter(({ component }) => component !== 'teams'))(
     });
   }
 );
+
+describe.each(cases.filter(({ component }) => component === 'teams'))(
+  '$library teams stale success',
+  ({ load }) => {
+    it('clears the success message after an invalid submit', async () => {
+      vi.resetModules();
+      vi.doUnmock('@/registry/bases/base/multi-select/multi-select');
+      const Example = (await load()).default;
+      render(<Example />);
+      const control = screen.getByRole('combobox', { name: 'Teams' });
+      const status = screen.getByRole('status', { name: 'Form status' });
+      const submit = screen.getByRole('button', { name: 'Submit' });
+      act(() => control.focus());
+      fireEvent.input(control, { target: { value: 'Design' }, inputType: 'insertText' });
+      fireEvent.click(await screen.findByRole('option', { name: 'Design' }));
+      fireEvent.keyDown(control, { key: 'Escape' });
+      fireEvent.click(submit);
+      await waitFor(() => expect(status.textContent).toContain('submission 1'));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Design' }));
+      fireEvent.click(submit);
+      await waitFor(() => expect(status.textContent).toBe(''));
+      expect(screen.queryByLabelText('Submitted values')).toBeNull();
+    });
+  }
+);

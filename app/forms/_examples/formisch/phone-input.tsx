@@ -29,6 +29,7 @@ export default function FormExample() {
     <Form
       of={form}
       onSubmit={recordSubmit}
+      // Formisch has no invalid-submit callback, so clear the previous result when any submit starts.
       onSubmitCapture={() => setSubmitted(null)}
       className="w-full max-w-sm"
     >
