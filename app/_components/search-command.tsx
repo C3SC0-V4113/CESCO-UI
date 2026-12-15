@@ -3,7 +3,7 @@
 import { SearchIcon } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 
 import { searchShortcut, searchShortcutHint } from '@/app/_components/search-shortcut';
 import { componentBaseFromPathname } from '@/app/components/_docs/routes';
@@ -21,14 +21,11 @@ import {
 import { Kbd } from '@/components/ui/kbd';
 import { useHydrated } from '@/registry/shared/hooks/use-hydrated';
 
-const subscribe = () => () => {};
-const getShortcutHint = () => searchShortcutHint(navigator.platform);
-const getServerShortcutHint = () => null;
-
 export function SearchCommand() {
   const [open, setOpen] = useState(false);
   const ready = useHydrated();
-  const shortcutHint = useSyncExternalStore(subscribe, getShortcutHint, getServerShortcutHint);
+  const shortcutHint =
+    ready && typeof navigator !== 'undefined' ? searchShortcutHint(navigator.platform) : null;
   const base = componentBaseFromPathname(usePathname());
   const router = useRouter();
   const { setTheme } = useTheme();
