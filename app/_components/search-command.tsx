@@ -56,7 +56,7 @@ export function SearchCommand() {
         {shortcutHint && <Kbd>{shortcutHint}</Kbd>}
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search">
-        <Command label="Search documentation" vimBindings={false}>
+        <Command data-search-command="" label="Search documentation" vimBindings={false}>
           <CommandInput placeholder="Search documentation..." />
           <CommandList>
             <CommandEmpty>No results found.</CommandEmpty>

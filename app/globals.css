@@ -207,3 +207,33 @@
     outline-color: Highlight;
   }
 }
+
+/* Search is a frequent action and should respond immediately. */
+[data-slot='dialog-content']:has([data-search-command]),
+body:has([data-search-command]) [data-slot='dialog-overlay'] {
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='dialog-content'],
+  [data-slot='dialog-overlay'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='sheet-content'],
+  [data-slot='sheet-overlay'],
+  [data-slot='sidebar'][data-mobile='true'],
+  [data-slot='sidebar-gap'],
+  [data-slot='sidebar-container'],
+  [data-slot='combobox-content'],
+  [data-slot='select-content'],
+  [data-slot='multi-select-content'] {
+    animation: none;
+    transition: none;
+  }
+
+  [data-slot='sheet-content'],
+  [data-slot='sidebar'][data-mobile='true'] {
+    translate: none;
+  }
+}
