@@ -2,9 +2,9 @@
 
 import { Field as FormischField, Form, useForm } from '@formisch/react';
 import { isValidPhoneNumber } from 'libphonenumber-js';
-import { useState } from 'react';
 import * as v from 'valibot';
 
+import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/submission-result';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { PhoneInput } from '@/registry/bases/base/phone-input/phone-input';
@@ -18,19 +18,14 @@ const schema = v.object({
 });
 
 export default function FormExample() {
-  const [submissions, setSubmissions] = useState(0);
-  const [submitted, setSubmitted] = useState<v.InferOutput<typeof schema> | null>(null);
+  const { result, count, record, clear } = useSubmissionResult<v.InferOutput<typeof schema>>();
   const form = useForm({ schema, initialInput: { phone: '' } });
-  function recordSubmit(value: v.InferOutput<typeof schema>) {
-    setSubmitted(value);
-    setSubmissions((count) => count + 1);
-  }
   return (
     <Form
       of={form}
-      onSubmit={recordSubmit}
+      onSubmit={record}
       // Formisch has no invalid-submit callback, so clear the previous result when any submit starts.
-      onSubmitCapture={() => setSubmitted(null)}
+      onSubmitCapture={clear}
       className="w-full max-w-sm"
     >
       <FieldGroup>
@@ -64,15 +59,9 @@ export default function FormExample() {
             </Field>
           )}
         </FormischField>
-        <p role="status" aria-label="Form status" className="sr-only">
-          {submitted ? `Form submitted successfully (submission ${submissions}).` : ''}
-        </p>
-        <Button type="submit">Submit</Button>
-        {submitted && (
-          <figure aria-label="Submitted values">
-            <pre>{JSON.stringify(submitted, null, 2)}</pre>
-          </figure>
-        )}
+        <SubmissionStatus result={result} count={count}>
+          <Button type="submit">Submit</Button>
+        </SubmissionStatus>
       </FieldGroup>
     </Form>
   );

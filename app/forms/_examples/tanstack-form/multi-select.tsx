@@ -1,9 +1,10 @@
 'use client';
 
 import { useForm } from '@tanstack/react-form';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { z } from 'zod';
 
+import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/submission-result';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import {
@@ -34,25 +35,20 @@ const schema = z.object({
 });
 
 export default function FormExample() {
-  const [submissions, setSubmissions] = useState(0);
-  const [submitted, setSubmitted] = useState<z.infer<typeof schema> | null>(null);
+  const { result, count, record, clear } = useSubmissionResult<z.infer<typeof schema>>();
   const controlRef = useRef<HTMLInputElement>(null);
   const form = useForm({
     defaultValues: { teams: [] as string[] },
     validators: { onSubmit: schema },
-    onSubmit: ({ value }) => recordSubmit(value),
+    onSubmit: ({ value }) => record(value),
     onSubmitInvalid: () => {
-      setSubmitted(null);
+      clear();
       controlRef.current?.focus();
     },
   });
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void form.handleSubmit();
-  }
-  function recordSubmit(value: z.infer<typeof schema>) {
-    setSubmitted(value);
-    setSubmissions((count) => count + 1);
   }
   return (
     <form onSubmit={handleSubmit} noValidate className="w-full max-w-sm">
@@ -120,15 +116,9 @@ export default function FormExample() {
             );
           }}
         </form.Field>
-        <p role="status" aria-label="Form status" className="sr-only">
-          {submitted ? `Form submitted successfully (submission ${submissions}).` : ''}
-        </p>
-        <Button type="submit">Submit</Button>
-        {submitted && (
-          <figure aria-label="Submitted values">
-            <pre>{JSON.stringify(submitted, null, 2)}</pre>
-          </figure>
-        )}
+        <SubmissionStatus result={result} count={count}>
+          <Button type="submit">Submit</Button>
+        </SubmissionStatus>
       </FieldGroup>
     </form>
   );

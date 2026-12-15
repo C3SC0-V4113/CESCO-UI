@@ -1,10 +1,10 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/submission-result';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { PasswordInput } from '@/registry/bases/base/password-input/password-input';
@@ -17,21 +17,16 @@ const schema = z.object({
 });
 
 export default function FormExample() {
-  const [submissions, setSubmissions] = useState(0);
-  const [submitted, setSubmitted] = useState<z.infer<typeof schema> | null>(null);
+  const { result, count, record, clear } = useSubmissionResult<z.infer<typeof schema>>();
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { password: '' },
     mode: 'onTouched',
   });
-  function recordSubmit(value: z.infer<typeof schema>) {
-    setSubmitted(value);
-    setSubmissions((count) => count + 1);
-  }
   return (
     <form
       onSubmit={(event) => {
-        void form.handleSubmit(recordSubmit, () => setSubmitted(null))(event);
+        void form.handleSubmit(record, clear)(event);
       }}
       noValidate
       className="w-full max-w-sm"
@@ -67,15 +62,13 @@ export default function FormExample() {
             </Field>
           )}
         />
-        <p role="status" aria-label="Form status" className="sr-only">
-          {submitted ? `Form submitted successfully (submission ${submissions}).` : ''}
-        </p>
-        <Button type="submit">Submit</Button>
-        {submitted && (
-          <figure aria-label="Submitted values">
-            <pre>{`Password submitted (${submitted.password.length} characters)`}</pre>
-          </figure>
-        )}
+        <SubmissionStatus
+          result={result}
+          count={count}
+          format={(value) => `Password submitted (${value.password.length} characters)`}
+        >
+          <Button type="submit">Submit</Button>
+        </SubmissionStatus>
       </FieldGroup>
     </form>
   );
