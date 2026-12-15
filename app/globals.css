@@ -141,19 +141,25 @@
 }
 
 /* Composite inputs: the indicator lives on the group, not on the inner input. */
-[data-slot='input-group-control']:focus-visible,
+.group\/input-group :is(input, textarea):focus-visible,
 [data-slot='command-input']:focus-visible,
-[data-slot='combobox-chip-input']:focus-visible {
+:is([data-slot='combobox-chips'], [data-slot='multi-select-chips'])
+  :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input']):focus-visible {
   outline: none;
 }
 
-[data-slot]:has(
-  > [data-slot='input-group-control']:focus-visible,
-  > [data-slot='command-input']:focus-visible
-),
-[data-slot='combobox-chips']:has([data-slot='combobox-chip-input']:focus-visible) {
+.group\/input-group:has(:is(input, textarea):focus-visible),
+:is([data-slot='combobox-chips'], [data-slot='multi-select-chips']):has(
+  :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input']):focus-visible
+) {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+/* A focused remove button or tag keeps only its own outline, with no container halo. */
+:is([data-slot='combobox-chips'], [data-slot='multi-select-chips']):focus-within {
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
 }
@@ -165,24 +171,25 @@
 }
 
 /* Invalid fields and groups containing one keep a destructive indicator. */
-[aria-invalid='true']:focus-visible,
-[data-slot]:has(
-  > [data-slot='input-group-control'][aria-invalid='true']:focus-visible,
-  > [data-slot='command-input'][aria-invalid='true']:focus-visible
-),
-[data-slot='combobox-chips']:has(
-  [data-slot='combobox-chip-input'][aria-invalid='true']:focus-visible
-) {
-  outline-color: var(--destructive);
+@media not (forced-colors: active) {
+  [aria-invalid='true']:focus-visible,
+  .group\/input-group:has(:is(input, textarea)[aria-invalid='true']:focus-visible),
+  :is([data-slot='combobox-chips'], [data-slot='multi-select-chips']):has(
+    :is(
+        [data-slot='combobox-chip-input'],
+        [data-slot='multi-select-input']
+      )[aria-invalid='true']:focus-visible
+  ) {
+    outline-color: var(--destructive);
+  }
 }
 
 @media (forced-colors: active) {
   :focus-visible,
-  [data-slot]:has(
-    > [data-slot='input-group-control']:focus-visible,
-    > [data-slot='command-input']:focus-visible
-  ),
-  [data-slot='combobox-chips']:has([data-slot='combobox-chip-input']:focus-visible) {
+  .group\/input-group:has(:is(input, textarea):focus-visible),
+  :is([data-slot='combobox-chips'], [data-slot='multi-select-chips']):has(
+    :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input']):focus-visible
+  ) {
     outline-color: Highlight;
   }
 }

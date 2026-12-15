@@ -216,3 +216,34 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   await expect(group).toHaveCSS('outline-style', 'solid');
   await expect(group).toHaveCSS('outline-width', '2px');
 });
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`multi-select chips keep a single focus indicator on ${base}`, async ({ page }) => {
+    await page.goto(`/components/${base}/multi-select`);
+    const example = page.locator('#example-with-icons');
+    await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    const chips = example.locator('[data-slot="multi-select-chips"]');
+    const input = example.locator('[data-slot="multi-select-input"]');
+    await input.focus();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveCSS('outline-style', 'none');
+    await expect(chips).toHaveCSS('outline-style', 'solid');
+    await expect(chips).toHaveCSS('outline-width', '2px');
+    await expectSingleIndicator(input);
+
+    const remove = example.getByRole('button', { name: 'Remove Design' });
+    await remove.focus();
+    await expect(remove).toBeFocused();
+    await expect(remove).toHaveCSS('outline-style', 'solid');
+    // The container shows no halo or outline while a chip control is focused.
+    await expect(chips).toHaveCSS('outline-style', 'none');
+    const halo = await chips.evaluate((element) =>
+      getComputedStyle(element).getPropertyValue('--tw-ring-shadow').trim()
+    );
+    expect(halo).toBe('0 0 #0000');
+    await expectSingleIndicator(remove);
+  });
+}
