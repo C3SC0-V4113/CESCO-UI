@@ -43,15 +43,29 @@ async function contrast(locator: Locator, foreground: 'color' | 'outlineColor') 
 }
 
 async function expectSingleIndicator(locator: Locator) {
-  // The shadcn ring layer is neutralised so the outline is the only indicator.
-  const ring = await locator.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return [
-      style.getPropertyValue('--tw-ring-shadow'),
-      style.getPropertyValue('--tw-ring-offset-shadow'),
-    ];
+  // No visible shadcn ring spread, and exactly one node in the chain draws an outline.
+  const result = await locator.evaluate((element) => {
+    const shadow = getComputedStyle(element).boxShadow;
+    const spreadRing = shadow
+      .split(/,(?![^(]*\))/)
+      .map((layer) => layer.trim())
+      .filter((layer) => layer && layer !== 'none')
+      .filter((layer) => {
+        const lengths = layer
+          .replace(/(?:oklab|oklch|color|rgba?|hsla?)\([^)]*\)/g, '')
+          .match(/-?[\d.]+px/g);
+        return (lengths?.length ?? 0) >= 4 && Number.parseFloat(lengths![3]!) > 0;
+      });
+    let outlined = 0;
+    let current: Element | null = element;
+    for (let depth = 0; current && depth < 5; depth += 1, current = current.parentElement) {
+      const style = getComputedStyle(current);
+      if (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0) outlined += 1;
+    }
+    return { spreadRing, outlined };
   });
-  expect(ring.map((value) => value.trim())).toEqual(['0 0 #0000', '0 0 #0000']);
+  expect(result.spreadRing).toEqual([]);
+  expect(result.outlined).toBe(1);
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -121,12 +135,45 @@ for (const theme of ['light', 'dark'] as const) {
     await trigger.click();
     const popup = page.locator('[data-slot="combobox-content"]');
     await expect(popup).toBeVisible();
-    const popupFocus = popup.locator(':focus-visible').first();
+    // Focus stays on the search input; its group carries the single indicator.
+    const popupInput = popup.locator('[data-slot="input-group-control"]:focus-visible');
     await page.keyboard.press('ArrowDown');
-    await expect(popupFocus).toBeVisible();
-    await expect(popupFocus).toHaveCSS('outline-style', 'solid');
-    await expect.poll(() => contrast(popupFocus, 'outlineColor')).toBeGreaterThanOrEqual(3);
-    await expectSingleIndicator(popupFocus);
+    await expect(popupInput).toBeVisible();
+    await expect(popupInput).toHaveCSS('outline-style', 'none');
+    const popupGroup = popupInput.locator('xpath=..');
+    await expect(popupGroup).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(popupGroup, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(popupInput);
+    await page.keyboard.press('Escape');
+
+    // Composite inputs: one outline on the group, none on the inner control.
+    await page.goto('/components/base/password-input');
+    const password = page
+      .getByRole('region', { name: 'Preview' })
+      .getByLabel('Password', { exact: true });
+    await expect(password).toBeVisible();
+    await password.focus();
+    await expect(password).toHaveCSS('outline-style', 'none');
+    const group = password.locator('xpath=..');
+    await expect(group).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(group, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(password);
+
+    // An invalid group switches to the destructive outline colour.
+    const normalColor = await group.evaluate((element) => getComputedStyle(element).outlineColor);
+    await password.evaluate((element) => element.setAttribute('aria-invalid', 'true'));
+    await expect
+      .poll(() => group.evaluate((element) => getComputedStyle(element).outlineColor))
+      .not.toBe(normalColor);
+    await expect.poll(() => contrast(group, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await password.evaluate((element) => element.removeAttribute('aria-invalid'));
+
+    // Search palette input.
+    await page.getByRole('button', { name: 'Search documentation' }).click();
+    const paletteInput = page.locator('[data-slot="command-input"]');
+    await expect(paletteInput).toBeFocused();
+    await expect(paletteInput).toHaveCSS('outline-style', 'none');
+    await expectSingleIndicator(paletteInput);
     await page.keyboard.press('Escape');
 
     for (const [path, text] of [
@@ -152,4 +199,20 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   await expect(search).toHaveCSS('outline-style', 'solid');
   await expect(search).toHaveCSS('outline-width', '2px');
   await expect.poll(() => contrast(search, 'outlineColor')).toBeGreaterThanOrEqual(3);
+
+  await page.goto('/components/base/password-input');
+  const sidebarLink = page
+    .getByRole('navigation', { name: 'Registry components' })
+    .getByRole('link', { name: 'Password Input' });
+  await sidebarLink.focus();
+  await expect(sidebarLink).toHaveCSS('outline-style', 'solid');
+  await expect(sidebarLink).toHaveCSS('outline-width', '2px');
+
+  const password = page
+    .getByRole('region', { name: 'Preview' })
+    .getByLabel('Password', { exact: true });
+  await password.focus();
+  const group = password.locator('xpath=..');
+  await expect(group).toHaveCSS('outline-style', 'solid');
+  await expect(group).toHaveCSS('outline-width', '2px');
 });

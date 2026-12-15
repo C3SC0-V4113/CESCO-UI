@@ -140,8 +140,49 @@
   --tw-ring-offset-shadow: 0 0 #0000;
 }
 
+/* Composite inputs: the indicator lives on the group, not on the inner input. */
+[data-slot='input-group-control']:focus-visible,
+[data-slot='command-input']:focus-visible,
+[data-slot='combobox-chip-input']:focus-visible {
+  outline: none;
+}
+
+[data-slot]:has(
+  > [data-slot='input-group-control']:focus-visible,
+  > [data-slot='command-input']:focus-visible
+),
+[data-slot='combobox-chips']:has([data-slot='combobox-chip-input']:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+/* Keep the outline inside menu items and listbox options so it is not clipped. */
+[role='menuitem']:focus-visible,
+[role='option']:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Invalid fields and groups containing one keep a destructive indicator. */
+[aria-invalid='true']:focus-visible,
+[data-slot]:has(
+  > [data-slot='input-group-control'][aria-invalid='true']:focus-visible,
+  > [data-slot='command-input'][aria-invalid='true']:focus-visible
+),
+[data-slot='combobox-chips']:has(
+  [data-slot='combobox-chip-input'][aria-invalid='true']:focus-visible
+) {
+  outline-color: var(--destructive);
+}
+
 @media (forced-colors: active) {
-  :focus-visible {
+  :focus-visible,
+  [data-slot]:has(
+    > [data-slot='input-group-control']:focus-visible,
+    > [data-slot='command-input']:focus-visible
+  ),
+  [data-slot='combobox-chips']:has([data-slot='combobox-chip-input']:focus-visible) {
     outline-color: Highlight;
   }
 }
