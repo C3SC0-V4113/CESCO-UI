@@ -30,6 +30,19 @@ async function expectNoMovement(locator: Locator) {
   expect(movement).toEqual([]);
 }
 
+async function expectAnchored(trigger: Locator, popup: Locator) {
+  const triggerBox = (await trigger.boundingBox())!;
+  const popupBox = (await popup.boundingBox())!;
+  const gap =
+    popupBox.y >= triggerBox.y
+      ? popupBox.y - (triggerBox.y + triggerBox.height)
+      : triggerBox.y - (popupBox.y + popupBox.height);
+  expect(gap).toBeGreaterThanOrEqual(-2);
+  expect(gap).toBeLessThan(24);
+  expect(popupBox.x).toBeLessThan(triggerBox.x + triggerBox.width);
+  expect(popupBox.x + popupBox.width).toBeGreaterThan(triggerBox.x);
+}
+
 async function openSearch(page: Page, method: 'keyboard' | 'click', search: Locator) {
   if (method === 'keyboard') await page.keyboard.press('Control+k');
   else await search.click();
@@ -42,7 +55,7 @@ for (const [method, reducedMotion] of [
   ['click', 'no-preference'],
 ] as const) {
   test(`search opens instantly by ${method} with ${reducedMotion}`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');
     const search = page.getByRole('button', { name: 'Search documentation' });
     await expect(search).toBeEnabled();
@@ -56,8 +69,13 @@ for (const [method, reducedMotion] of [
       await expect(surface).toHaveCSS('transition-property', 'none');
       expect(await surface.evaluate((element) => element.getAnimations().length)).toBe(0);
     }
-    const box = await dialog.boundingBox();
-    expect(Math.abs(box!.x + box!.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2);
+    const box = (await dialog.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
+    // The palette sits at one third of the viewport height with no leftover transform.
+    expect(Math.abs(box.y - viewport.height / 3)).toBeLessThan(2);
+    expect(box.y + box.height).toBeLessThan(viewport.height);
+    await expect(dialog).toHaveCSS('transform', 'none');
   });
 }
 
@@ -107,6 +125,7 @@ test.describe('reduced motion', () => {
       const multiPopup = page.locator('[data-slot="multi-select-content"]');
       await expect(multiPopup).toBeVisible();
       await expectNoMovement(multiPopup);
+      await expectAnchored(preview.getByRole('combobox', { name: 'Teams' }), multiPopup);
       await page.keyboard.press('Escape');
       await page.goto(`/components/${base}/phone-input`);
       const phone = page.locator('#preview');
@@ -118,6 +137,7 @@ test.describe('reduced motion', () => {
       const popup = page.locator(`[data-slot="${popupSlot}"]`);
       await expect(popup).toBeVisible();
       await expectNoMovement(popup);
+      await expectAnchored(phone.locator('[data-slot="phone-country-trigger"]'), popup);
     });
   }
 });
@@ -130,3 +150,37 @@ test('other dropdowns retain their normal entrance when motion is allowed', asyn
   await expect(menu).toBeVisible();
   await expect(menu).not.toHaveCSS('animation-name', 'none');
 });
+
+{
+  test('search override leaves other dialog backdrops animating when motion is allowed', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    const search = page.getByRole('button', { name: 'Search documentation' });
+    await expect(search).toBeEnabled();
+    await search.click();
+    await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
+    // No other dialog exists in the app, so mount one beside the open search palette.
+    await page.evaluate(() => {
+      const make = (slot: string) => {
+        const element = document.createElement('div');
+        element.dataset.slot = slot;
+        element.dataset.open = '';
+        element.id = slot === 'dialog-overlay' ? 'other-overlay' : 'other-content';
+        element.className = 'fixed inset-0 duration-100 data-open:animate-in data-open:fade-in-0';
+        return element;
+      };
+      const portal = document.createElement('div');
+      portal.append(make('dialog-overlay'), make('dialog-content'));
+      document.body.append(portal);
+    });
+    const other = page.locator('#other-overlay');
+    await expect(other).not.toHaveCSS('animation-name', 'none');
+    // The search palette's own backdrop never animates.
+    await expect(page.locator('[data-slot="dialog-overlay"]:not(#other-overlay)')).toHaveCSS(
+      'animation-name',
+      'none'
+    );
+  });
+}

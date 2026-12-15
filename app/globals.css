@@ -210,7 +210,7 @@
 
 /* Search is a frequent action and should respond immediately. */
 [data-slot='dialog-content']:has([data-search-command]),
-body:has([data-search-command]) [data-slot='dialog-overlay'] {
+[data-slot='dialog-overlay']:has(~ [data-slot='dialog-content'] [data-search-command]) {
   animation: none;
   transition: none;
 }
