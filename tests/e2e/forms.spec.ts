@@ -168,6 +168,8 @@ for (const component of ['phone-input', 'password-input', 'multi-select']) {
   test(`${component} docs link to the forms guide`, async ({ page }) => {
     await page.goto(`/components/base/${component}`);
     await expect(page.locator('[id="form"]')).toHaveCount(1);
+    // Wait for hydration so the click is handled by the router instead of racing it.
+    await expect(page.locator('[data-preview-hydrated="true"]').first()).toBeAttached();
     await page.getByRole('link', { name: 'Read the Forms guide' }).click();
     await expect(page).toHaveURL(/\/forms$/);
   });
