@@ -1,0 +1,290 @@
+import { expect, test, type Locator } from '@playwright/test';
+
+async function contrast(locator: Locator, foreground: 'color' | 'outlineColor') {
+  return locator.evaluate((element, property) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    function color(value: string): number[] {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data, (channel) => channel / 255);
+    }
+    function composite(foreground: number[], background: number[]): number[] {
+      return [0, 1, 2].map(
+        (index) => foreground[index]! * foreground[3]! + background[index]! * (1 - foreground[3]!)
+      );
+    }
+    const ancestors: Element[] = [];
+    for (
+      let current: Element | null = property === 'outlineColor' ? element.parentElement : element;
+      current;
+      current = current.parentElement
+    ) {
+      ancestors.push(current);
+    }
+    let background = [1, 1, 1];
+    for (const ancestor of ancestors.reverse()) {
+      background = composite(color(getComputedStyle(ancestor).backgroundColor), background);
+    }
+    const foregroundColor = composite(color(getComputedStyle(element)[property]), background);
+    function luminance(rgb: number[]) {
+      const linear = rgb.map((channel) =>
+        channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      );
+      return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+    }
+    const first = luminance(foregroundColor);
+    const second = luminance(background);
+    return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+  }, foreground);
+}
+
+async function expectSingleIndicator(locator: Locator) {
+  // No visible shadcn ring spread, and exactly one node in the chain draws an outline.
+  const result = await locator.evaluate((element) => {
+    const shadow = getComputedStyle(element).boxShadow;
+    const spreadRing = shadow
+      .split(/,(?![^(]*\))/)
+      .map((layer) => layer.trim())
+      .filter((layer) => layer && layer !== 'none')
+      .filter((layer) => {
+        const lengths = layer
+          .replace(/(?:oklab|oklch|color|rgba?|hsla?)\([^)]*\)/g, '')
+          .match(/-?[\d.]+px/g);
+        return (lengths?.length ?? 0) >= 4 && Number.parseFloat(lengths![3]!) > 0;
+      });
+    let outlined = 0;
+    let current: Element | null = element;
+    for (let depth = 0; current && depth < 5; depth += 1, current = current.parentElement) {
+      const style = getComputedStyle(current);
+      if (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0) outlined += 1;
+    }
+    return { spreadRing, outlined };
+  });
+  expect(result.spreadRing).toEqual([]);
+  expect(result.outlined).toBe(1);
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`muted text and keyboard focus meet contrast requirements in ${theme} theme`, async ({
+    page,
+  }) => {
+    await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/components/base/phone-input');
+    await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
+    await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
+    const pageBackground = await page.locator('body').evaluate((element) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      context.fillStyle = getComputedStyle(element).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
+      return (red + green + blue) / 3;
+    });
+    expect(pageBackground > 128).toBe(theme === 'light');
+    expect(Math.abs(pageBackground - 128)).toBeGreaterThan(48);
+    const base = page
+      .getByRole('navigation', { name: 'Component base' })
+      .getByRole('link', { name: 'Radix' });
+    const tab = page.getByRole('tab', { name: 'pnpm' });
+    const search = page.getByRole('button', { name: 'Search documentation' });
+    const shortcut = search.locator('kbd');
+    const description = page
+      .getByText(
+        'A country-aware phone input that formats numbers as you type and emits E.164 values.',
+        { exact: true }
+      )
+      .first();
+    await expect(search).toBeEnabled();
+    for (const element of [base, tab, shortcut, description]) {
+      await expect(element).toBeVisible();
+      expect(await contrast(element, 'color')).toBeGreaterThanOrEqual(4.5);
+    }
+    // Mouse focus must not draw the keyboard indicator.
+    const viewCode = page.getByRole('button', { name: 'View code' }).first();
+    await viewCode.click();
+    const clicked = page.locator(':focus');
+    await expect(clicked).toHaveAttribute('data-slot', 'collapsible-trigger');
+    await expect(clicked).toHaveCSS('outline-style', 'none');
+    await search.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(search).toBeFocused();
+    await expect(search).toHaveCSS('outline-style', 'solid');
+    await expect(search).toHaveCSS('outline-width', '2px');
+    await expectSingleIndicator(search);
+    await expect.poll(() => contrast(search, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await base.focus();
+    await expect(base).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(base, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    const sidebar = page
+      .getByRole('navigation', { name: 'Registry components' })
+      .getByRole('link', { name: 'Phone Input' });
+    await sidebar.focus();
+    await expect(sidebar).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(sidebar, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(sidebar);
+
+    const trigger = page.locator('#preview [data-slot="phone-country-trigger"]');
+    await trigger.click();
+    const popup = page.locator('[data-slot="combobox-content"]');
+    await expect(popup).toBeVisible();
+    // Focus stays on the search input; its group carries the single indicator.
+    const popupInput = popup.locator('[data-slot="input-group-control"]:focus-visible');
+    await page.keyboard.press('ArrowDown');
+    await expect(popupInput).toBeVisible();
+    await expect(popupInput).toHaveCSS('outline-style', 'none');
+    const popupGroup = popupInput.locator('xpath=..');
+    await expect(popupGroup).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(popupGroup, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(popupInput);
+    await page.keyboard.press('Escape');
+
+    // Composite inputs: one outline on the group, none on the inner control.
+    await page.goto('/components/base/password-input');
+    const password = page
+      .getByRole('region', { name: 'Preview' })
+      .getByLabel('Password', { exact: true });
+    await expect(password).toBeVisible();
+    await password.focus();
+    await expect(password).toHaveCSS('outline-style', 'none');
+    const group = password.locator('xpath=..');
+    await expect(group).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(group, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(password);
+
+    // An invalid group switches to the destructive outline colour.
+    const normalColor = await group.evaluate((element) => getComputedStyle(element).outlineColor);
+    await password.evaluate((element) => element.setAttribute('aria-invalid', 'true'));
+    await expect
+      .poll(() => group.evaluate((element) => getComputedStyle(element).outlineColor))
+      .not.toBe(normalColor);
+    await expect.poll(() => contrast(group, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await password.evaluate((element) => element.removeAttribute('aria-invalid'));
+
+    // Search palette input.
+    await page.getByRole('button', { name: 'Search documentation' }).click();
+    const paletteInput = page.locator('[data-slot="command-input"]');
+    await expect(paletteInput).toBeFocused();
+    await expect(paletteInput).toHaveCSS('outline-style', 'none');
+    await expectSingleIndicator(paletteInput);
+    await page.keyboard.press('Escape');
+
+    for (const [path, text] of [
+      ['/', 'Components designed to work across Base UI, Radix, and React Aria.'],
+      ['/components', 'Explore components for Base UI, Radix, and React Aria.'],
+      ['/forms', 'Enter a valid phone number.'],
+    ] as const) {
+      await page.goto(path);
+      const caption = page.getByText(text, { exact: true }).first();
+      await expect(caption).toBeVisible();
+      expect(await contrast(caption, 'color')).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
+
+test('keyboard focus remains visible in forced colors', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto('/');
+  expect(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)).toBe(true);
+  const search = page.getByRole('button', { name: 'Search documentation' });
+  await expect(search).toBeEnabled();
+  await search.focus();
+  await expect(search).toHaveCSS('outline-style', 'solid');
+  await expect(search).toHaveCSS('outline-width', '2px');
+  await expect.poll(() => contrast(search, 'outlineColor')).toBeGreaterThanOrEqual(3);
+
+  await page.goto('/components/base/password-input');
+  const sidebarLink = page
+    .getByRole('navigation', { name: 'Registry components' })
+    .getByRole('link', { name: 'Password Input' });
+  await sidebarLink.focus();
+  await expect(sidebarLink).toHaveCSS('outline-style', 'solid');
+  await expect(sidebarLink).toHaveCSS('outline-width', '2px');
+
+  const password = page
+    .getByRole('region', { name: 'Preview' })
+    .getByLabel('Password', { exact: true });
+  await password.focus();
+  const group = password.locator('xpath=..');
+  await expect(group).toHaveCSS('outline-style', 'solid');
+  await expect(group).toHaveCSS('outline-width', '2px');
+  const highlight = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.color = 'Highlight';
+    document.body.append(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+  });
+  await expect(group).toHaveCSS('outline-color', highlight);
+});
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`multi-select chips keep a single focus indicator on ${base}`, async ({ page }) => {
+    await page.goto(`/components/${base}/multi-select`);
+    const example = page.locator('#example-with-icons');
+    await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    const chips = example.locator('[data-slot="multi-select-chips"]');
+    const input = example.locator('[data-slot="multi-select-input"]');
+    await input.focus();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveCSS('outline-style', 'none');
+    await expect(chips).toHaveCSS('outline-style', 'solid');
+    await expect(chips).toHaveCSS('outline-width', '2px');
+    await expect(async () => expectSingleIndicator(input)).toPass();
+
+    // Reach the remove button with the keyboard so React Aria keeps its own focus model.
+    const remove = example.getByRole('button', { name: 'Remove Design' });
+    await expect(async () => {
+      await page.keyboard.press('Shift+Tab');
+      await expect(remove).toBeFocused({ timeout: 500 });
+    }).toPass();
+    await expect(remove).toBeFocused();
+    await expect(remove).toHaveCSS('outline-style', 'solid');
+    // The container shows no halo or outline while a chip control is focused.
+    await expect(chips).toHaveCSS('outline-style', 'none');
+    await expect
+      .poll(() =>
+        chips.evaluate((element) =>
+          getComputedStyle(element).getPropertyValue('--tw-ring-shadow').trim()
+        )
+      )
+      .toBe('0 0 #0000');
+    await expect(async () => expectSingleIndicator(remove)).toPass();
+  });
+
+  test(`invalid multi-select chips use the destructive outline on ${base}`, async ({ page }) => {
+    await page.goto(`/components/${base}/multi-select`);
+    const example = page.locator('#example-invalid');
+    await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    const chips = example.locator('[data-slot="multi-select-chips"]');
+    const input = example.locator('[data-slot="multi-select-input"]');
+    await input.focus();
+    await expect(input).toBeFocused();
+    const destructive = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.color = 'var(--destructive)';
+      document.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    });
+    await expect
+      .poll(() => chips.evaluate((element) => getComputedStyle(element).outlineColor))
+      .toBe(destructive);
+    await expect(chips).toHaveCSS('outline-style', 'solid');
+  });
+}

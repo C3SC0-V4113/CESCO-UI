@@ -1,0 +1,218 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+async function expectNoMovement(locator: Locator) {
+  await expect(locator).toHaveCount(1);
+  await expect(locator).toHaveCSS('animation-name', 'none');
+  await expect(locator).toHaveCSS('transition-property', 'none');
+  const movement = await locator.evaluate((element) =>
+    element.getAnimations().flatMap((animation) => {
+      const effect = animation.effect;
+      if (!(effect instanceof KeyframeEffect)) return [];
+      return effect
+        .getKeyframes()
+        .flatMap((frame) =>
+          Object.keys(frame).filter((property) =>
+            [
+              'transform',
+              'translate',
+              'scale',
+              'width',
+              'height',
+              'left',
+              'right',
+              'top',
+              'bottom',
+            ].includes(property)
+          )
+        );
+    })
+  );
+  expect(movement).toEqual([]);
+}
+
+async function expectAnchored(trigger: Locator, popup: Locator) {
+  const triggerBox = (await trigger.boundingBox())!;
+  const popupBox = (await popup.boundingBox())!;
+  const gap =
+    popupBox.y >= triggerBox.y
+      ? popupBox.y - (triggerBox.y + triggerBox.height)
+      : triggerBox.y - (popupBox.y + popupBox.height);
+  expect(gap).toBeGreaterThanOrEqual(-2);
+  expect(gap).toBeLessThan(24);
+  expect(popupBox.x).toBeLessThan(triggerBox.x + triggerBox.width);
+  expect(popupBox.x + popupBox.width).toBeGreaterThan(triggerBox.x);
+}
+
+async function openSearch(page: Page, method: 'keyboard' | 'click', search: Locator) {
+  if (method === 'keyboard') await page.keyboard.press('Control+k');
+  else await search.click();
+}
+
+for (const [method, reducedMotion] of [
+  ['keyboard', 'reduce'],
+  ['click', 'reduce'],
+  ['keyboard', 'no-preference'],
+  ['click', 'no-preference'],
+] as const) {
+  test(`search opens instantly by ${method} with ${reducedMotion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/');
+    const search = page.getByRole('button', { name: 'Search documentation' });
+    await expect(search).toBeEnabled();
+    await openSearch(page, method, search);
+    const dialog = page.getByRole('dialog', { name: 'Search' });
+    const overlay = page.locator('[data-slot="dialog-overlay"]');
+    await expect(dialog).toBeVisible();
+    await expect(overlay).toHaveCount(1);
+    for (const surface of [dialog, overlay]) {
+      await expect(surface).toHaveCSS('animation-name', 'none');
+      await expect(surface).toHaveCSS('transition-property', 'none');
+      expect(await surface.evaluate((element) => element.getAnimations().length)).toBe(0);
+    }
+    const box = (await dialog.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
+    // The palette sits at one third of the viewport height with no leftover transform.
+    expect(Math.abs(box.y - viewport.height / 3)).toBeLessThan(2);
+    expect(box.y + box.height).toBeLessThan(viewport.height);
+    await expect(dialog).toHaveCSS('transform', 'none');
+  });
+}
+
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('theme dropdown and desktop sidebar do not move', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Toggle theme' }).click();
+    const menu = page.locator('[data-slot="dropdown-menu-content"]');
+    await expect(menu).toBeVisible();
+    await expectNoMovement(menu);
+    await page.keyboard.press('Escape');
+    const sidebar = page.locator('[data-slot="sidebar"][data-state]');
+    await expect(sidebar).toHaveAttribute('data-state', 'expanded');
+    await page.keyboard.press('Control+b');
+    await expect(sidebar).toHaveAttribute('data-state', 'collapsed');
+    await expectNoMovement(page.locator('[data-slot="sidebar-gap"]'));
+    await expectNoMovement(page.locator('[data-slot="sidebar-container"]'));
+    // Icon-mode resize transitions on real sidebar parts.
+    await expectNoMovement(page.locator('[data-slot="sidebar-menu-button"]').first());
+  });
+
+  test('tooltip zoom entrance is neutralised', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+      const tooltip = document.createElement('div');
+      tooltip.dataset.slot = 'tooltip-content';
+      tooltip.dataset.open = '';
+      tooltip.id = 'injected-tooltip';
+      tooltip.className =
+        'fixed top-4 left-4 duration-100 data-open:animate-in data-open:zoom-in-95';
+      tooltip.textContent = 'Tip';
+      document.body.append(tooltip);
+    });
+    await expect(page.locator('#injected-tooltip')).toHaveCSS('animation-name', 'none');
+    await expectNoMovement(page.locator('#injected-tooltip'));
+  });
+
+  test('mobile sidebar does not slide', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+    const sidebar = page.locator('[data-slot="sidebar"][data-mobile="true"]');
+    await expect(sidebar).toBeVisible();
+    await expectNoMovement(sidebar);
+    await expect(sidebar).toHaveCSS('translate', 'none');
+    await expectNoMovement(page.locator('[data-slot="sheet-overlay"]'));
+  });
+
+  for (const [base, popupSlot] of [
+    ['base', 'combobox-content'],
+    ['radix', 'combobox-content'],
+    ['aria', 'select-content'],
+  ] as const) {
+    test(`${base} multi-select and country picker popups do not move`, async ({ page }) => {
+      await page.goto(`/components/${base}/multi-select`);
+      const preview = page.locator('#preview');
+      await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      await preview.getByRole('combobox', { name: 'Teams' }).click();
+      const multiPopup = page.locator('[data-slot="multi-select-content"]');
+      await expect(multiPopup).toBeVisible();
+      await expectNoMovement(multiPopup);
+      await expectAnchored(preview.getByRole('combobox', { name: 'Teams' }), multiPopup);
+      await page.keyboard.press('Escape');
+      await page.goto(`/components/${base}/phone-input`);
+      const phone = page.locator('#preview');
+      await expect(phone.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      await phone.locator('[data-slot="phone-country-trigger"]').click();
+      const popup = page.locator(`[data-slot="${popupSlot}"]`);
+      await expect(popup).toBeVisible();
+      await expectNoMovement(popup);
+      await expectAnchored(phone.locator('[data-slot="phone-country-trigger"]'), popup);
+    });
+  }
+});
+
+test('other dropdowns retain their normal entrance when motion is allowed', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Toggle theme' }).click();
+  const menu = page.locator('[data-slot="dropdown-menu-content"]');
+  await expect(menu).toBeVisible();
+  await expect(menu).not.toHaveCSS('animation-name', 'none');
+});
+
+// Limit: the injected overlay and content live in a portal separate from the search
+// palette's own portal. A shared-parent case (both surfaces in one container) is not covered.
+test('search override leaves other dialog backdrops animating when motion is allowed', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const search = page.getByRole('button', { name: 'Search documentation' });
+  await expect(search).toBeEnabled();
+  await search.click();
+  await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
+  // No other dialog exists in the app, so mount one beside the open search palette.
+  await page.evaluate(() => {
+    const make = (slot: string) => {
+      const element = document.createElement('div');
+      element.dataset.slot = slot;
+      element.dataset.open = '';
+      element.id = slot === 'dialog-overlay' ? 'other-overlay' : 'other-content';
+      element.className = 'fixed inset-0 duration-100 data-open:animate-in data-open:fade-in-0';
+      return element;
+    };
+    const portal = document.createElement('div');
+    portal.append(make('dialog-overlay'), make('dialog-content'));
+    document.body.append(portal);
+  });
+  const other = page.locator('#other-overlay');
+  await expect(other).not.toHaveCSS('animation-name', 'none');
+  // The search palette's own backdrop never animates.
+  await expect(page.locator('[data-slot="dialog-overlay"]:not(#other-overlay)')).toHaveCSS(
+    'animation-name',
+    'none'
+  );
+});
+
+test('tooltip zoom entrance still runs when motion is allowed', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  await page.evaluate(() => {
+    const tooltip = document.createElement('div');
+    tooltip.dataset.slot = 'tooltip-content';
+    tooltip.dataset.open = '';
+    tooltip.id = 'injected-tooltip';
+    tooltip.className = 'fixed top-4 left-4 duration-100 data-open:animate-in data-open:zoom-in-95';
+    document.body.append(tooltip);
+  });
+  await expect(page.locator('#injected-tooltip')).not.toHaveCSS('animation-name', 'none');
+});
