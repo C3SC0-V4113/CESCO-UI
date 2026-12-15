@@ -3,9 +3,9 @@
 import { SearchIcon } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { searchShortcut } from '@/app/_components/search-shortcut';
+import { searchShortcut, searchShortcutHint } from '@/app/_components/search-shortcut';
 import { componentBaseFromPathname } from '@/app/components/_docs/routes';
 import { components, hooks } from '@/app/registry';
 import { Button } from '@/components/ui/button';
@@ -21,9 +21,14 @@ import {
 import { Kbd } from '@/components/ui/kbd';
 import { useHydrated } from '@/registry/shared/hooks/use-hydrated';
 
+const subscribe = () => () => {};
+const getShortcutHint = () => searchShortcutHint(navigator.platform);
+const getServerShortcutHint = () => null;
+
 export function SearchCommand() {
   const [open, setOpen] = useState(false);
   const ready = useHydrated();
+  const shortcutHint = useSyncExternalStore(subscribe, getShortcutHint, getServerShortcutHint);
   const base = componentBaseFromPathname(usePathname());
   const router = useRouter();
   const { setTheme } = useTheme();
@@ -32,8 +37,7 @@ export function SearchCommand() {
       const shortcut = searchShortcut(event);
       if (!shortcut) return;
       event.preventDefault();
-      if (shortcut === 'toggle') setOpen((value) => !value);
-      else setOpen(true);
+      setOpen((value) => !value);
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -52,7 +56,7 @@ export function SearchCommand() {
         aria-label="Search documentation"
       >
         <SearchIcon /> <span className="hidden sm:inline">Search documentation...</span>
-        <span className="sm:hidden">Search...</span> <Kbd>⌘K</Kbd>
+        {shortcutHint && <Kbd>{shortcutHint}</Kbd>}
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search">
         <Command label="Search documentation" vimBindings={false}>

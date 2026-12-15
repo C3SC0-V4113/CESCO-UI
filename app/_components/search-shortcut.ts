@@ -1,23 +1,9 @@
-export function isEditableTarget(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable ||
-      Boolean(
-        target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
-      ))
-  );
-}
-
-export function searchShortcut(event: KeyboardEvent): 'toggle' | 'open' | null {
+export function searchShortcut(event: KeyboardEvent): 'toggle' | null {
   if (event.isComposing || event.repeat || event.defaultPrevented) return null;
   if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) return 'toggle';
-  if (
-    event.key === '/' &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    !isEditableTarget(event.target)
-  )
-    return 'open';
   return null;
+}
+
+export function searchShortcutHint(platform: string): string {
+  return /Mac|iPhone|iPad|iPod/i.test(platform) ? '⌘K' : 'Ctrl K';
 }

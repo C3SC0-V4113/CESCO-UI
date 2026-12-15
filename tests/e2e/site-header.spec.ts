@@ -46,22 +46,21 @@ test('main navigation and components overview', async ({ page }) => {
 test('search shortcuts preserve the current base', async ({ page }) => {
   await page.goto('/components/radix/password-input');
   await expect(page.getByRole('button', { name: 'Search documentation' })).toBeEnabled();
-  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.press('Control+k');
   const dialog = page.getByRole('dialog', { name: 'Search' });
   await expect(dialog).toBeVisible();
   const searchInput = dialog.getByRole('combobox', { name: 'Search documentation' });
   await expect(searchInput).toBeFocused();
-  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.press('Control+k');
   await expect(dialog).toBeHidden();
-  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.press('Control+k');
   await expect(dialog).toBeVisible();
   await searchInput.fill('phone');
   await dialog.getByRole('combobox', { name: 'Search documentation' }).press('Enter');
   await expect(page).toHaveURL('/components/radix/phone-input');
   await expect(dialog).toBeHidden();
   await page.keyboard.press('/');
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   const searchButton = page.getByRole('button', { name: 'Search documentation' });
   await searchButton.click();
   await expect(dialog).toBeVisible();
@@ -82,12 +81,51 @@ test('theme persists and can be changed', async ({ page }) => {
   await expect(page.locator('html')).not.toHaveClass(/dark/);
 });
 
-test('mobile header retains sidebar and search controls', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Toggle Sidebar' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Search documentation' })).toBeVisible();
-});
+for (const width of [320, 390, 1440]) {
+  for (const path of ['/', '/components', '/forms']) {
+    test(`header controls fit and remain reachable at ${width}px on ${path}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      const header = page.locator('header').filter({
+        has: page.getByRole('button', { name: 'Search documentation' }),
+      });
+      const controls = [
+        header.getByRole('link', { name: 'Cesco UI' }),
+        header.getByRole('button', { name: 'Search documentation' }),
+        header.getByRole('link', { name: 'GitHub' }),
+        header.getByRole('button', { name: 'Toggle theme' }),
+        ...(await header.getByRole('button', { name: 'Toggle Sidebar' }).all()),
+      ];
+      await expect(controls[1]).toBeEnabled();
+      const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(documentWidth).toBeLessThanOrEqual(width);
+      for (const control of controls) {
+        await expect(control).toBeVisible();
+        const box = await control.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.width).toBeGreaterThanOrEqual(24);
+        expect(box!.height).toBeGreaterThanOrEqual(24);
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      }
+    });
+  }
+}
+
+for (const [platform, hint] of [
+  ['MacIntel', '⌘K'],
+  ['Win32', 'Ctrl K'],
+] as const) {
+  test(`search shortcut hint reflects ${platform} after hydration`, async ({ page }) => {
+    await page.addInitScript((value) => {
+      Object.defineProperty(navigator, 'platform', { configurable: true, get: () => value });
+    }, platform);
+    await page.goto('/');
+    const search = page.getByRole('button', { name: 'Search documentation' });
+    await expect(search).toBeEnabled();
+    await expect(search.locator('kbd')).toHaveText(hint);
+  });
+}
 
 test('on this page anchors remain visible below the sticky header', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
