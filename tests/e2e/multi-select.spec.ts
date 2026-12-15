@@ -407,6 +407,42 @@ for (const base of bases) {
       expect(await borderColor(validChips)).not.toBe(destructive);
     });
 
+    test('exposes aria-invalid and a destructive focus outline on the invalid trigger', async ({
+      page,
+    }) => {
+      await page.goto(`/components/${base.id}/multi-select`, { waitUntil: 'domcontentloaded' });
+      const example = await waitForExample(page, 'example-invalid-trigger');
+      const trigger = example.locator('[data-slot="multi-select-trigger"]');
+      const control = trigger;
+      await expect(control.first()).toHaveAttribute('aria-invalid', 'true');
+      const destructive = await page.evaluate(() => {
+        const probe = document.createElement('div');
+        probe.style.outline = '2px solid var(--destructive)';
+        document.body.appendChild(probe);
+        const color = getComputedStyle(probe).outlineColor;
+        probe.remove();
+        return color;
+      });
+      const outline = (locator: Locator) =>
+        locator.first().evaluate((node) => {
+          const style = getComputedStyle(node);
+          return {
+            color: style.outlineColor,
+            style: style.outlineStyle,
+            width: style.outlineWidth,
+          };
+        });
+      const resting = await outline(control);
+      await control.first().focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await expect(control.first()).toBeFocused();
+      await expect
+        .poll(() => outline(control))
+        .toMatchObject({ color: destructive, style: 'solid' });
+      expect(resting.style === 'none' || resting.width === '0px').toBe(true);
+    });
+
     test('shows the icons example in the documentation', async ({ page }) => {
       await page.goto(`/components/${base.id}/multi-select`);
       const example = page.locator('#example-with-icons');

@@ -1451,8 +1451,41 @@ describe.each([
     const trigger = screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
       name: baseName === 'aria' ? /Food/ : 'Food',
     });
-    const invalidAttribute = baseName === 'aria' ? 'data-invalid' : 'aria-invalid';
-    expect(trigger.getAttribute(invalidAttribute)).toBe('true');
+    expect(trigger.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  describe.each([true, false])('invalid=%s', (invalid) => {
+    it.each(['chips', 'trigger'] as const)('sets aria-invalid correctly in %s mode', (mode) => {
+      render(
+        <api.MultiSelectRoot options={flatOptions} presentation={mode} invalid={invalid}>
+          {mode === 'trigger' ? (
+            <api.MultiSelectTrigger aria-label="Food">
+              <api.MultiSelectValue />
+            </api.MultiSelectTrigger>
+          ) : (
+            <api.MultiSelectChips>
+              <api.MultiSelectInput aria-label="Food" />
+            </api.MultiSelectChips>
+          )}
+        </api.MultiSelectRoot>
+      );
+      const control =
+        mode === 'chips'
+          ? screen.getByRole('combobox', { name: 'Food' })
+          : screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: /Food/ });
+      expect(control.getAttribute('aria-invalid')).toBe(invalid ? 'true' : null);
+    });
+  });
+
+  it.runIf(baseName === 'aria')('lets callers override aria-invalid on the trigger', () => {
+    render(
+      <api.MultiSelectRoot options={flatOptions} presentation="trigger" invalid>
+        <api.MultiSelectTrigger aria-label="Food" aria-invalid="false">
+          <api.MultiSelectValue />
+        </api.MultiSelectTrigger>
+      </api.MultiSelectRoot>
+    );
+    expect(screen.getByRole('button', { name: /Food/ }).getAttribute('aria-invalid')).toBe('false');
   });
 
   it.runIf(baseName === 'aria')(
@@ -1531,8 +1564,7 @@ describe.each([
         </api.MultiSelectTrigger>
       </api.MultiSelectRoot>
     );
-    const invalidAttribute = baseName === 'aria' ? 'data-invalid' : 'aria-invalid';
-    expect(view).toContain(`${invalidAttribute}="true"`);
+    expect(view).toContain('aria-invalid="true"');
     const hasRacInvalidState = /<div[^>]*data-slot="select"[^>]*data-invalid="true"/.test(view);
     expect(hasRacInvalidState).toBe(baseName === 'aria');
   });
