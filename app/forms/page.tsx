@@ -5,7 +5,7 @@ import { ExampleShowcase } from '@/app/components/_components/docs-sections';
 import { OnThisPage } from '@/app/components/_components/on-this-page';
 import {
   readFormExampleSource,
-  readRegistrySource,
+  readSourceFile,
   SUBMISSION_HELPER_INSTALL_PATH,
   SUBMISSION_HELPER_SOURCE_PATH,
 } from '@/app/components/_docs/code';
@@ -118,7 +118,7 @@ const groups = [
   },
 ];
 
-const submissionHelperSource = readRegistrySource(SUBMISSION_HELPER_SOURCE_PATH);
+const submissionHelperSource = readSourceFile(SUBMISSION_HELPER_SOURCE_PATH);
 
 const sections: PageSectionLink[] = [
   { id: 'submission-helper', title: 'Submission helper' },

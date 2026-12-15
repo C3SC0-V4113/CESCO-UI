@@ -5,7 +5,7 @@ import {
   UsageSection,
 } from '@/app/components/_components/docs-sections';
 
-import { readRegistrySource } from './code';
+import { readSourceFile } from './code';
 
 import type { PageSectionLink } from '@/app/components/_components/on-this-page';
 
@@ -28,7 +28,7 @@ export function UseHydratedDocsPage() {
         name="use-hydrated"
         manual={{
           target: 'hooks/use-hydrated.ts',
-          code: readRegistrySource('registry/shared/hooks/use-hydrated.ts'),
+          code: readSourceFile('registry/shared/hooks/use-hydrated.ts'),
         }}
       />
       <UsageSection

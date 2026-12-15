@@ -210,26 +210,25 @@ describe('per-base example imports', () => {
 });
 
 describe('form guide examples', () => {
-  const forms = [
-    ['react-hook-form', 'phone-input'],
-    ['react-hook-form', 'password-input'],
-    ['react-hook-form', 'multi-select'],
-    ['tanstack-form', 'phone-input'],
-    ['tanstack-form', 'password-input'],
-  ] as const;
+  const forms = (['react-hook-form', 'tanstack-form', 'formisch'] as const).flatMap((library) =>
+    (['phone-input', 'password-input', 'multi-select'] as const).map(
+      (name) => [library, name] as const
+    )
+  );
 
   it.each(forms)('shows an installable import for %s %s', (library, name) => {
     const source = readFormExampleSource(library, name);
     expect(source).toContain(`from '@/components/${name}'`);
     expect(source).not.toContain('@/registry/bases/');
-    expect(source).toContain(library === 'react-hook-form' ? 'zodResolver' : 'form.Field');
+    const fieldBinding = {
+      'react-hook-form': 'zodResolver',
+      'tanstack-form': 'form.Field',
+      formisch: 'FormischField',
+    };
+    expect(source).toContain(fieldBinding[library]);
   });
 
-  it.each([
-    ['react-hook-form', 'password-input'],
-    ['tanstack-form', 'multi-select'],
-    ['formisch', 'phone-input'],
-  ] as const)('points %s %s at the copyable submission helper', (library, name) => {
+  it.each(forms)('points %s %s at the copyable submission helper', (library, name) => {
     const source = readFormExampleSource(library, name);
     expect(source).toContain("from '@/components/submission-result'");
     expect(source).not.toContain('@/app/forms/');
