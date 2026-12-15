@@ -407,41 +407,50 @@ for (const base of bases) {
       expect(await borderColor(validChips)).not.toBe(destructive);
     });
 
-    test('exposes aria-invalid and a destructive focus outline on the invalid trigger', async ({
-      page,
-    }) => {
-      await page.goto(`/components/${base.id}/multi-select`, { waitUntil: 'domcontentloaded' });
-      const example = await waitForExample(page, 'example-invalid-trigger');
-      const trigger = example.locator('[data-slot="multi-select-trigger"]');
-      const control = trigger;
-      await expect(control.first()).toHaveAttribute('aria-invalid', 'true');
-      const destructive = await page.evaluate(() => {
-        const probe = document.createElement('div');
-        probe.style.outline = '2px solid var(--destructive)';
-        document.body.appendChild(probe);
-        const color = getComputedStyle(probe).outlineColor;
-        probe.remove();
-        return color;
-      });
-      const outline = (locator: Locator) =>
-        locator.first().evaluate((node) => {
-          const style = getComputedStyle(node);
-          return {
-            color: style.outlineColor,
-            style: style.outlineStyle,
-            width: style.outlineWidth,
-          };
+    for (const theme of ['light', 'dark'] as const) {
+      test(`shows a destructive focus outline on the invalid trigger in ${theme} theme`, async ({
+        page,
+      }) => {
+        await page.goto(`/components/${base.id}/multi-select`, { waitUntil: 'domcontentloaded' });
+        await page.evaluate(
+          (dark) => document.documentElement.classList.toggle('dark', dark),
+          theme === 'dark'
+        );
+        const example = await waitForExample(page, 'example-invalid-trigger');
+        const trigger = example.locator('[data-slot="multi-select-trigger"]');
+        const invalidAttribute = {
+          base: 'aria-invalid',
+          radix: 'aria-invalid',
+          aria: 'data-invalid',
+        };
+        await expect(trigger).toHaveAttribute(invalidAttribute[base.id], 'true');
+        await expect(trigger).toHaveAttribute('aria-describedby', /.+/);
+        const destructive = await page.evaluate(() => {
+          const probe = document.createElement('div');
+          probe.style.outline = '2px solid var(--destructive)';
+          document.body.appendChild(probe);
+          const color = getComputedStyle(probe).outlineColor;
+          probe.remove();
+          return color;
         });
-      const resting = await outline(control);
-      await control.first().focus();
-      await page.keyboard.press('Shift+Tab');
-      await page.keyboard.press('Tab');
-      await expect(control.first()).toBeFocused();
-      await expect
-        .poll(() => outline(control))
-        .toMatchObject({ color: destructive, style: 'solid' });
-      expect(resting.style === 'none' || resting.width === '0px').toBe(true);
-    });
+        const outline = () =>
+          trigger.evaluate((node) => {
+            const style = getComputedStyle(node);
+            return {
+              color: style.outlineColor,
+              style: style.outlineStyle,
+              width: style.outlineWidth,
+            };
+          });
+        const resting = await outline();
+        await trigger.focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        await expect(trigger).toBeFocused();
+        await expect.poll(outline).toMatchObject({ color: destructive, style: 'solid' });
+        expect(resting.style === 'none' || resting.width === '0px').toBe(true);
+      });
+    }
 
     test('shows the icons example in the documentation', async ({ page }) => {
       await page.goto(`/components/${base.id}/multi-select`);

@@ -173,7 +173,7 @@ export const multiSelectApi: ApiProp[] = [
     type: 'boolean',
     defaultValue: 'false',
     description:
-      'Disable selection or expose its invalid state. Every base sets aria-invalid on the focusable control; the aria trigger also sets data-invalid per the official shadcn Select contract.',
+      'Disable selection or expose its invalid state. The chips input sets aria-invalid in every base. In trigger mode, Base UI and Radix render a combobox with aria-invalid. React Aria renders a button, which does not support aria-invalid, so it sets data-invalid and relies on aria-describedby pointing to the error message; always pass aria-describedby when invalid.',
   },
   {
     name: 'maxSelected',

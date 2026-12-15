@@ -156,7 +156,7 @@ export function FormSection({ title, children }: { title: string; children?: Rea
         Form
       </h2>
       <p className="text-sm text-muted-foreground">
-        Use {title} with React Hook Form, TanStack Form or Formisch and shadcn Field primitives. The
+        Use {title} with shadcn Field primitives and React Hook Form, TanStack Form or Formisch. The
         integration is the same across every base.
       </p>
       {children}

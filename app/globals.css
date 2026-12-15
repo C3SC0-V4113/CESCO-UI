@@ -181,6 +181,7 @@
 /* Invalid fields and groups containing one keep a destructive indicator. */
 @media not (forced-colors: active) {
   [aria-invalid='true']:focus-visible,
+  [data-slot='multi-select-trigger'][data-invalid]:focus-visible,
   .group\/input-group:has(:is(input, textarea)[aria-invalid='true']:focus-visible):not(
       :has(.group\/input-group :is(input, textarea):focus-visible)
     ),

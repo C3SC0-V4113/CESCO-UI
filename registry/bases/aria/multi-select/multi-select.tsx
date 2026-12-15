@@ -390,13 +390,6 @@ export function MultiSelectTrigger({
       )}
       isDisabled={rootDisabled || disabled}
       excludeFromTabOrder={tabIndex === -1}
-      // React Aria's Button filters out aria-invalid, so it is applied through the DOM render hook.
-      render={(domProps) => (
-        <button
-          {...domProps}
-          {...{ 'aria-invalid': props['aria-invalid'] ?? (invalid || undefined) }}
-        />
-      )}
       data-slot="multi-select-trigger"
       data-invalid={invalid || undefined}
     >

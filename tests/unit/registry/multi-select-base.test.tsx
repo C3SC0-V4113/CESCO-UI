@@ -1451,41 +1451,54 @@ describe.each([
     const trigger = screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', {
       name: baseName === 'aria' ? /Food/ : 'Food',
     });
-    expect(trigger.getAttribute('aria-invalid')).toBe('true');
+    expect(trigger.getAttribute(baseName === 'aria' ? 'data-invalid' : 'aria-invalid')).toBe(
+      'true'
+    );
   });
 
   describe.each([true, false])('invalid=%s', (invalid) => {
-    it.each(['chips', 'trigger'] as const)('sets aria-invalid correctly in %s mode', (mode) => {
-      render(
-        <api.MultiSelectRoot options={flatOptions} presentation={mode} invalid={invalid}>
-          {mode === 'trigger' ? (
-            <api.MultiSelectTrigger aria-label="Food">
-              <api.MultiSelectValue />
-            </api.MultiSelectTrigger>
-          ) : (
-            <api.MultiSelectChips>
-              <api.MultiSelectInput aria-label="Food" />
-            </api.MultiSelectChips>
-          )}
-        </api.MultiSelectRoot>
-      );
-      const control =
-        mode === 'chips'
-          ? screen.getByRole('combobox', { name: 'Food' })
-          : screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: /Food/ });
-      expect(control.getAttribute('aria-invalid')).toBe(invalid ? 'true' : null);
-    });
+    it.each(['chips', 'trigger'] as const)(
+      'exposes the invalid state correctly in %s mode',
+      (mode) => {
+        render(
+          <api.MultiSelectRoot options={flatOptions} presentation={mode} invalid={invalid}>
+            {mode === 'trigger' ? (
+              <api.MultiSelectTrigger aria-label="Food">
+                <api.MultiSelectValue />
+              </api.MultiSelectTrigger>
+            ) : (
+              <api.MultiSelectChips>
+                <api.MultiSelectInput aria-label="Food" />
+              </api.MultiSelectChips>
+            )}
+          </api.MultiSelectRoot>
+        );
+        const control =
+          mode === 'chips'
+            ? screen.getByRole('combobox', { name: 'Food' })
+            : screen.getByRole(baseName === 'aria' ? 'button' : 'combobox', { name: /Food/ });
+        const usesDataInvalid = mode === 'trigger' && baseName === 'aria';
+        expect(control.getAttribute(usesDataInvalid ? 'data-invalid' : 'aria-invalid')).toBe(
+          invalid ? 'true' : null
+        );
+        expect(control.getAttribute('aria-invalid')).toBe(
+          usesDataInvalid || !invalid ? null : 'true'
+        );
+      }
+    );
   });
 
-  it.runIf(baseName === 'aria')('lets callers override aria-invalid on the trigger', () => {
+  it.runIf(baseName === 'aria')('keeps caller aria-describedby on the invalid trigger', () => {
     render(
       <api.MultiSelectRoot options={flatOptions} presentation="trigger" invalid>
-        <api.MultiSelectTrigger aria-label="Food" aria-invalid="false">
+        <api.MultiSelectTrigger aria-label="Food" aria-describedby="food-error">
           <api.MultiSelectValue />
         </api.MultiSelectTrigger>
       </api.MultiSelectRoot>
     );
-    expect(screen.getByRole('button', { name: /Food/ }).getAttribute('aria-invalid')).toBe('false');
+    const trigger = screen.getByRole('button', { name: /Food/ });
+    expect(trigger.getAttribute('aria-describedby')).toContain('food-error');
+    expect(trigger.getAttribute('aria-invalid')).toBeNull();
   });
 
   it.runIf(baseName === 'aria')(
@@ -1564,7 +1577,7 @@ describe.each([
         </api.MultiSelectTrigger>
       </api.MultiSelectRoot>
     );
-    expect(view).toContain('aria-invalid="true"');
+    expect(view).toContain(baseName === 'aria' ? 'data-invalid="true"' : 'aria-invalid="true"');
     const hasRacInvalidState = /<div[^>]*data-slot="select"[^>]*data-invalid="true"/.test(view);
     expect(hasRacInvalidState).toBe(baseName === 'aria');
   });
