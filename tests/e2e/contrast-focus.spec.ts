@@ -215,6 +215,15 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   const group = password.locator('xpath=..');
   await expect(group).toHaveCSS('outline-style', 'solid');
   await expect(group).toHaveCSS('outline-width', '2px');
+  const highlight = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.color = 'Highlight';
+    document.body.append(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+  });
+  await expect(group).toHaveCSS('outline-color', highlight);
 });
 
 for (const base of ['base', 'radix', 'aria'] as const) {
