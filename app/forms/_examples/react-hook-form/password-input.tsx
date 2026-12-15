@@ -17,16 +17,21 @@ const schema = z.object({
 });
 
 export default function FormExample() {
+  const [submissions, setSubmissions] = useState(0);
   const [submitted, setSubmitted] = useState<z.infer<typeof schema> | null>(null);
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { password: '' },
     mode: 'onTouched',
   });
+  function recordSubmit(value: z.infer<typeof schema>) {
+    setSubmitted(value);
+    setSubmissions((count) => count + 1);
+  }
   return (
     <form
       onSubmit={(event) => {
-        void form.handleSubmit((value) => setSubmitted(value))(event);
+        void form.handleSubmit(recordSubmit)(event);
       }}
       noValidate
       className="w-full max-w-sm"
@@ -62,11 +67,14 @@ export default function FormExample() {
             </Field>
           )}
         />
+        <p role="status" aria-label="Form status" className="sr-only">
+          {submissions > 0 ? `Form submitted successfully (submission ${submissions}).` : ''}
+        </p>
         <Button type="submit">Submit</Button>
         {submitted && (
-          <p role="status" aria-label="Submitted values">
-            Password submitted ({submitted.password.length} characters)
-          </p>
+          <pre aria-label="Submitted values">
+            {`Password submitted (${submitted.password.length} characters)`}
+          </pre>
         )}
       </FieldGroup>
     </form>

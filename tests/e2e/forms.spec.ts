@@ -116,6 +116,44 @@ for (const { component, label } of cases.filter(({ library }) => library === 're
   });
 }
 
+for (const { library, component, label, fill } of cases) {
+  test(`${component} announces every submit in a stable status region with ${library}`, async ({
+    page,
+  }) => {
+    const example = await openExample(page, `${component}-${library}`);
+    const status = example.getByRole('status', { name: 'Form status' });
+    await expect(status).toHaveCount(1);
+    await expect(status).toHaveText('');
+    const control = getControl(example, component, label);
+    await fill(control, page);
+    const submit = example.getByRole('button', { name: 'Submit' });
+    await submit.click();
+    await expect(status).toHaveText(/submission 1/);
+    await submit.click();
+    await expect(status).toHaveText(/submission 2/);
+    await expect(status).not.toContainText('password12345');
+  });
+}
+
+for (const { component, label } of cases.filter(({ library }) => library === 'tanstack-form')) {
+  const submitters = {
+    pointer: async (page: Page, submit: Locator) => submit.click(),
+    keyboard: async (page: Page, submit: Locator) => {
+      await submit.focus();
+      await page.keyboard.press('Enter');
+    },
+  };
+  for (const mode of ['pointer', 'keyboard'] as const) {
+    test(`${component} focuses the first invalid control on ${mode} submit with tanstack-form`, async ({
+      page,
+    }) => {
+      const example = await openExample(page, `${component}-tanstack-form`);
+      await submitters[mode](page, example.getByRole('button', { name: 'Submit' }));
+      await expect(getControl(example, component, label)).toBeFocused();
+    });
+  }
+}
+
 for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
   test(`password-input never displays the submitted password with ${library}`, async ({ page }) => {
     const example = await openExample(page, `password-input-${library}`);

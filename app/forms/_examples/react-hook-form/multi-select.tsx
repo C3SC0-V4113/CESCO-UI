@@ -33,16 +33,21 @@ const schema = z.object({
 });
 
 export default function FormExample() {
+  const [submissions, setSubmissions] = useState(0);
   const [submitted, setSubmitted] = useState<z.infer<typeof schema> | null>(null);
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { teams: [] as string[] },
     mode: 'onTouched',
   });
+  function recordSubmit(value: z.infer<typeof schema>) {
+    setSubmitted(value);
+    setSubmissions((count) => count + 1);
+  }
   return (
     <form
       onSubmit={(event) => {
-        void form.handleSubmit((value) => setSubmitted(value))(event);
+        void form.handleSubmit(recordSubmit)(event);
       }}
       noValidate
       className="w-full max-w-sm"
@@ -97,6 +102,9 @@ export default function FormExample() {
             </Field>
           )}
         />
+        <p role="status" aria-label="Form status" className="sr-only">
+          {submissions > 0 ? `Form submitted successfully (submission ${submissions}).` : ''}
+        </p>
         <Button type="submit">Submit</Button>
         {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
       </FieldGroup>

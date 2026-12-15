@@ -18,10 +18,15 @@ const schema = v.object({
 });
 
 export default function FormExample() {
+  const [submissions, setSubmissions] = useState(0);
   const [submitted, setSubmitted] = useState<v.InferOutput<typeof schema> | null>(null);
   const form = useForm({ schema, initialInput: { phone: '' } });
+  function recordSubmit(value: v.InferOutput<typeof schema>) {
+    setSubmitted(value);
+    setSubmissions((count) => count + 1);
+  }
   return (
-    <Form of={form} onSubmit={setSubmitted} className="w-full max-w-sm">
+    <Form of={form} onSubmit={recordSubmit} className="w-full max-w-sm">
       <FieldGroup>
         <FormischField of={form} path={['phone']}>
           {(field) => (
@@ -53,6 +58,9 @@ export default function FormExample() {
             </Field>
           )}
         </FormischField>
+        <p role="status" aria-label="Form status" className="sr-only">
+          {submissions > 0 ? `Form submitted successfully (submission ${submissions}).` : ''}
+        </p>
         <Button type="submit">Submit</Button>
         {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
       </FieldGroup>

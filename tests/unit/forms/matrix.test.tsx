@@ -63,8 +63,11 @@ describe.each([
       const nativeForm = submit.form!;
       const onReset = vi.fn();
       nativeForm.addEventListener('reset', onReset);
+      const status = screen.getByRole('status', { name: 'Form status' });
+      expect(status.textContent).toBe('');
       fireEvent.click(submit);
       await waitFor(() => expect(control.getAttribute('aria-invalid')).toBe('true'));
+      expect(status.textContent).toBe('');
       const error = screen.getByRole('alert', { hidden: true });
       expect(control.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
       expect(error.textContent).toContain(
@@ -102,9 +105,36 @@ describe.each([
               : 'Password submitted (13 characters)';
         expect(actual).toEqual(expected);
       });
+      expect(status.isConnected).toBe(true);
+      expect(status.textContent).toContain('submission 1');
+      expect(status.textContent).not.toContain('password12345');
+      fireEvent.click(submit);
+      await waitFor(() => expect(status.textContent).toContain('submission 2'));
+      expect(screen.getByLabelText('Submitted values').textContent).not.toContain(
+        status.textContent
+      );
       if (library === 'tanstack-form' && component === 'teams') {
         await verifyReset(nativeForm, onReset);
       }
     });
   });
 });
+
+describe.each(cases.filter(({ library }) => library === 'tanstack-form'))(
+  'tanstack-form $component focus',
+  ({ component, load }) => {
+    it('focuses the first invalid field after an invalid submit', async () => {
+      vi.resetModules();
+      const Example = (await load()).default;
+      render(<Example />);
+      const control =
+        component === 'teams'
+          ? screen.getByRole('combobox', { name: 'Teams' })
+          : screen.getByLabelText(component === 'phone' ? 'Phone number' : 'Password', {
+              exact: true,
+            });
+      fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+      await waitFor(() => expect(control).toHaveFocus());
+    });
+  }
+);

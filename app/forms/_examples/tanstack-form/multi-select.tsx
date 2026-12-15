@@ -1,7 +1,7 @@
 'use client';
 
 import { useForm } from '@tanstack/react-form';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 
 import { Button } from '@/components/ui/button';
@@ -34,15 +34,22 @@ const schema = z.object({
 });
 
 export default function FormExample() {
+  const [submissions, setSubmissions] = useState(0);
   const [submitted, setSubmitted] = useState<z.infer<typeof schema> | null>(null);
+  const controlRef = useRef<HTMLInputElement>(null);
   const form = useForm({
     defaultValues: { teams: [] as string[] },
     validators: { onSubmit: schema },
-    onSubmit: ({ value }) => setSubmitted(value),
+    onSubmit: ({ value }) => recordSubmit(value),
+    onSubmitInvalid: () => controlRef.current?.focus(),
   });
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void form.handleSubmit();
+  }
+  function recordSubmit(value: z.infer<typeof schema>) {
+    setSubmitted(value);
+    setSubmissions((count) => count + 1);
   }
   return (
     <form onSubmit={handleSubmit} noValidate className="w-full max-w-sm">
@@ -77,6 +84,7 @@ export default function FormExample() {
                     <MultiSelectChipList />
                     <MultiSelectInput
                       id="multi-select-tanstack-form"
+                      ref={controlRef}
                       aria-labelledby="multi-select-tanstack-form-label"
                       onBlur={field.handleBlur}
                       aria-invalid={isInvalid}
@@ -109,6 +117,9 @@ export default function FormExample() {
             );
           }}
         </form.Field>
+        <p role="status" aria-label="Form status" className="sr-only">
+          {submissions > 0 ? `Form submitted successfully (submission ${submissions}).` : ''}
+        </p>
         <Button type="submit">Submit</Button>
         {submitted && <pre aria-label="Submitted values">{JSON.stringify(submitted, null, 2)}</pre>}
       </FieldGroup>
