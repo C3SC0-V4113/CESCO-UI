@@ -224,6 +224,16 @@ describe('form guide examples', () => {
     expect(source).not.toContain('@/registry/bases/');
     expect(source).toContain(library === 'react-hook-form' ? 'zodResolver' : 'form.Field');
   });
+
+  it.each([
+    ['react-hook-form', 'password-input'],
+    ['tanstack-form', 'multi-select'],
+    ['formisch', 'phone-input'],
+  ] as const)('points %s %s at the copyable submission helper', (library, name) => {
+    const source = readFormExampleSource(library, name);
+    expect(source).toContain("from '@/components/submission-result'");
+    expect(source).not.toContain('@/app/forms/');
+  });
 });
 
 describe('documented component APIs', () => {

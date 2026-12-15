@@ -84,6 +84,19 @@ test('lists the forms guide in the sidebar', async ({ page }) => {
   await expect(link).toHaveAttribute('aria-current', 'page');
 });
 
+test('publishes the submission helper that the snippets import', async ({ page }) => {
+  await page.goto('/forms');
+  const helper = page.locator('#submission-helper');
+  await expect(helper.getByRole('heading', { name: 'Submission helper' })).toBeVisible();
+  await expect(
+    helper.locator('code', { hasText: 'components/submission-result.tsx' })
+  ).toBeVisible();
+  await expect(helper).toContainText('useSubmissionResult');
+  const snippet = page.locator('#example-phone-input-formisch');
+  await expect(snippet).toContainText("from '@/components/submission-result'");
+  await expect(page.locator('main')).not.toContainText('@/app/forms/_components');
+});
+
 for (const { library, component, label, output, fill, invalid, invalidMessage } of cases) {
   test(`${component} validates and submits with ${library}`, async ({ page }) => {
     const example = await openExample(page, `${component}-${library}`);
