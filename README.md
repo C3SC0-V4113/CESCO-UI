@@ -15,7 +15,7 @@ React Scan loads automatically when running `npm run dev`. Next.js loads the lat
 The site is deployed to Cloudflare Workers with [OpenNext](https://opennext.js.org/cloudflare). Configuration lives in `open-next.config.ts` and `wrangler.jsonc`; no Cloudflare account, route, or custom domain is configured in the repository.
 
 ```bash
-# Build with OpenNext and run it locally on workerd (http://127.0.0.1:8787)
+# Build with OpenNext and run it locally on workerd (http://localhost:8787)
 npm run preview:cf
 
 # Build and deploy manually (requires `npx wrangler login` first)
