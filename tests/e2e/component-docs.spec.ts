@@ -199,3 +199,22 @@ test('legacy component URLs permanently redirect to the Base UI route', async ({
     expect(response.headers().location).toBe(`/components/base/${name}`);
   }
 });
+
+test.describe('unknown component routes', () => {
+  for (const path of [
+    '/components/base/does-not-exist',
+    '/components/nobase/multi-select',
+    '/components/base/multi-select/extra',
+  ]) {
+    test(`${path} returns 404 with the not-found page`, async ({ page }) => {
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(404);
+      await expect(page.getByRole('heading', { name: 'Component not found' })).toBeVisible();
+    });
+  }
+
+  test('a valid component page still returns 200', async ({ page }) => {
+    const response = await page.goto('/components/radix/phone-input');
+    expect(response?.status()).toBe(200);
+  });
+});

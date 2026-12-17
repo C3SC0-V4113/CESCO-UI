@@ -10,6 +10,24 @@ npm run dev
 
 React Scan loads automatically when running `npm run dev`. Next.js loads the latest React Scan script from unpkg using the official App Router setup, so new React Scan releases (including its bundled react-grab) arrive automatically. The script is skipped in E2E runs and excluded from production builds.
 
+## Deploying to Cloudflare
+
+The site is deployed to Cloudflare Workers with [OpenNext](https://opennext.js.org/cloudflare). Configuration lives in `open-next.config.ts` and `wrangler.jsonc`; no Cloudflare account, route, or custom domain is configured in the repository.
+
+```bash
+# Build with OpenNext and run it locally on workerd (http://localhost:8787)
+npm run preview:cf
+
+# Build and deploy manually (requires `npx wrangler login` first)
+npm run deploy:cf
+```
+
+Set `WRANGLER_SEND_METRICS=false` to opt out of Wrangler telemetry. Generated output goes to `.open-next/` and `.wrangler/`, which git, ESLint, and `npm run doctor` ignore.
+
+- Caching: the site uses the read-only static assets incremental cache. Pages are prerendered at build time and served as assets; there is no revalidation, which is fine because the site is static per deploy.
+- Unknown component routes: on workerd, rendering a non-prerendered `/components/<base>/<name>` with Cache Components hangs the Worker and returns 500 ([opennextjs-cloudflare#1518](https://github.com/opennextjs/opennextjs-cloudflare/issues/1518)). `next.config.ts` therefore has a `beforeFiles` rewrite that sends any pair not in `app/components/_docs/route-lists.ts` to a path matching no route, so both runtimes return the normal 404. The page keeps its own `notFound()` checks. Remove the rewrite once OpenNext fixes the issue.
+- TODO: add `ui.cescovalle.com` as a custom domain (`routes` with `custom_domain: true`) in `wrangler.jsonc` when it is ready.
+
 ## Quality
 
 ```bash

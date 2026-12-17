@@ -1,15 +1,15 @@
-import { registryItems } from '@/app/registry';
+import { componentBases, componentNames } from './route-lists';
 
 import type { ComponentBase } from '../_components/types';
 
-export const componentBases: ComponentBase[] = ['base', 'radix', 'aria'];
+export { componentBases };
 
 export function generateComponentParams() {
-  return componentBases.flatMap((base) => registryItems.map(({ name }) => ({ base, name })));
+  return componentBases.flatMap((base) => componentNames.map((name) => ({ base, name })));
 }
 
 export function isComponentBase(value: string): value is ComponentBase {
-  return componentBases.some((base) => base === value);
+  return (componentBases as readonly string[]).includes(value);
 }
 
 export function componentBaseFromPathname(pathname: string): ComponentBase {
