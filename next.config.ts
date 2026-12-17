@@ -1,4 +1,7 @@
-import { unknownComponentRoutePattern } from './app/components/_docs/route-lists';
+import {
+  legacyComponentRedirectSource,
+  unknownComponentRoutePattern,
+} from './app/components/_docs/route-lists';
 
 import type { NextConfig } from 'next';
 
@@ -9,7 +12,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
-        source: '/components/:name((?!base$|radix$|aria$)[^/]+)',
+        source: legacyComponentRedirectSource(),
         destination: '/components/base/:name',
         permanent: true,
       },

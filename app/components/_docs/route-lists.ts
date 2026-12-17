@@ -23,3 +23,9 @@ export function unknownComponentRoutePattern(
   const name = names.map(escapeSegment).join('|');
   return `(?!(?:${base})/(?:${name})$)[^/]+/[^/]+`;
 }
+
+/** path-to-regexp source of the legacy `/components/<name>` redirect (any single non-base segment). */
+export function legacyComponentRedirectSource(bases: readonly string[] = componentBases) {
+  const excluded = bases.map((base) => `${escapeSegment(base)}$`).join('|');
+  return `/components/:name((?!${excluded})[^/]+)`;
+}
