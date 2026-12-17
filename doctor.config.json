@@ -7,7 +7,9 @@
       "registry/bases/*/ui/**",
       "playwright-report/**",
       "test-results/**",
-      "blob-report/**"
+      "blob-report/**",
+      ".open-next/**",
+      ".wrangler/**"
     ],
     "overrides": [
       {
