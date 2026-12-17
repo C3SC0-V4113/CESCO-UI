@@ -1,0 +1,25 @@
+import registry from '../../../registry.json';
+
+/**
+ * Dependency-free source of truth for the component docs routes. It is imported by
+ * `next.config.ts`, so it must not pull in React, TSX, or path aliases.
+ */
+export const componentBases = ['base', 'radix', 'aria'] as const;
+export const componentNames: string[] = registry.items.map(({ name }) => name);
+
+function escapeSegment(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\/:-]/g, '\\$&');
+}
+
+/**
+ * path-to-regexp pattern that matches any two-segment `/components/<base>/<name>` path whose
+ * pair is not a prerendered docs route.
+ */
+export function unknownComponentRoutePattern(
+  bases: readonly string[] = componentBases,
+  names: readonly string[] = componentNames
+) {
+  const base = bases.map(escapeSegment).join('|');
+  const name = names.map(escapeSegment).join('|');
+  return `(?!(?:${base})/(?:${name})$)[^/]+/[^/]+`;
+}
