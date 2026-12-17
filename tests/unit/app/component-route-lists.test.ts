@@ -1,56 +1,83 @@
+import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
 import { describe, expect, it } from 'vitest';
 
 import { componentDocs } from '@/app/components/_docs';
-import {
-  componentBases,
-  componentNames,
-  unknownComponentRoutePattern,
-} from '@/app/components/_docs/route-lists';
+import { componentNames, unknownComponentRoutePattern } from '@/app/components/_docs/route-lists';
 import { generateComponentParams } from '@/app/components/_docs/routes';
 
-function matches(pattern: string, path: string) {
-  return new RegExp(`^/components/(?:${pattern})$`).test(path);
+import nextConfig from '../../../next.config';
+
+async function sources() {
+  const rewrites = await nextConfig.rewrites?.();
+  const redirects = await nextConfig.redirects?.();
+  if (!rewrites || Array.isArray(rewrites) || !redirects?.[0]) {
+    throw new Error('next.config.ts must define beforeFiles rewrites and redirects');
+  }
+  const rewrite = rewrites.beforeFiles?.[0];
+  const redirect = redirects[0];
+  if (!rewrite || !redirect) throw new Error('missing rewrite or redirect');
+  return { rewrite, redirect };
 }
 
-describe('unknownComponentRoutePattern', () => {
-  const pattern = unknownComponentRoutePattern();
-
+describe('next.config component route rules', () => {
   it('keeps the doc routes and the component docs in sync', () => {
     expect([...componentNames].sort()).toEqual(Object.keys(componentDocs).sort());
   });
 
-  it('does not match any generated static param', () => {
+  it('never rewrites a generated static param', async () => {
+    const { rewrite } = await sources();
+    const matcher = getPathMatch(rewrite.source);
     for (const { base, name } of generateComponentParams()) {
-      expect(matches(pattern, `/components/${base}/${name}`)).toBe(false);
+      expect(matcher(`/components/${base}/${name}`)).toBe(false);
     }
   });
 
-  it('matches an unknown base, an unknown name, or both', () => {
-    expect(matches(pattern, '/components/nobase/multi-select')).toBe(true);
-    expect(matches(pattern, '/components/base/does-not-exist')).toBe(true);
-    expect(matches(pattern, '/components/nobase/nothing')).toBe(true);
+  it('rewrites an unknown base, an unknown name, or both to a path with no route', async () => {
+    const { rewrite } = await sources();
+    const matcher = getPathMatch(rewrite.source);
+    for (const path of [
+      '/components/nobase/multi-select',
+      '/components/base/does-not-exist',
+      '/components/nobase/nothing',
+      '/components/base/multi-select-x',
+      '/components/base/x-multi-select',
+      '/components/xbase/multi-select',
+    ]) {
+      expect(matcher(path)).not.toBe(false);
+    }
+    expect(rewrite.destination).toBe('/_not-found-route');
   });
 
-  it('does not treat a valid name as a prefix or suffix match', () => {
-    expect(matches(pattern, '/components/base/multi-select-x')).toBe(true);
-    expect(matches(pattern, '/components/base/x-multi-select')).toBe(true);
-    expect(matches(pattern, '/components/xbase/multi-select')).toBe(true);
+  it('ignores single-segment and deeper paths', async () => {
+    const { rewrite } = await sources();
+    const matcher = getPathMatch(rewrite.source);
+    expect(matcher('/components/multi-select')).toBe(false);
+    expect(matcher('/components/base/multi-select/extra')).toBe(false);
   });
 
-  it('ignores single-segment and deeper paths', () => {
-    expect(matches(pattern, '/components/multi-select')).toBe(false);
-    expect(matches(pattern, '/components/base/multi-select/extra')).toBe(false);
+  it('keeps the legacy redirect for non-base single segments only', async () => {
+    const { redirect } = await sources();
+    const matcher = getPathMatch(redirect.source);
+    expect(matcher('/components/multi-select')).toEqual({ name: 'multi-select' });
+    for (const base of ['base', 'radix', 'aria']) {
+      expect(matcher(`/components/${base}`)).toBe(false);
+    }
+    expect(matcher('/components/base/multi-select')).toBe(false);
+    expect(redirect.permanent).toBe(true);
+    expect(redirect.destination).toBe('/components/base/:name');
   });
+});
 
+describe('unknownComponentRoutePattern', () => {
   it('escapes regex-special characters in names', () => {
-    const custom = unknownComponentRoutePattern(['base'], ['a.b', 'c+d', 'e(f)', 'g|h']);
-    expect(matches(custom, '/components/base/a.b')).toBe(false);
-    expect(matches(custom, '/components/base/c+d')).toBe(false);
-    expect(matches(custom, '/components/base/e(f)')).toBe(false);
-    expect(matches(custom, '/components/base/g|h')).toBe(false);
-    expect(matches(custom, '/components/base/axb')).toBe(true);
-    expect(matches(custom, '/components/base/ccd')).toBe(true);
-    expect(matches(custom, '/components/base/g')).toBe(true);
-    expect(componentBases).toEqual(['base', 'radix', 'aria']);
+    const matcher = getPathMatch(
+      `/components/:pair(${unknownComponentRoutePattern(['base'], ['a.b', 'c+d', 'e(f)', 'g|h'])})`
+    );
+    for (const name of ['a.b', 'c+d', 'e(f)', 'g|h']) {
+      expect(matcher(`/components/base/${name}`)).toBe(false);
+    }
+    for (const name of ['axb', 'ccd', 'e', 'g']) {
+      expect(matcher(`/components/base/${name}`)).not.toBe(false);
+    }
   });
 });

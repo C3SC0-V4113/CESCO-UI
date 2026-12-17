@@ -201,7 +201,11 @@ test('legacy component URLs permanently redirect to the Base UI route', async ({
 });
 
 test.describe('unknown component routes', () => {
-  for (const path of ['/components/base/does-not-exist', '/components/nobase/multi-select']) {
+  for (const path of [
+    '/components/base/does-not-exist',
+    '/components/nobase/multi-select',
+    '/components/base/multi-select/extra',
+  ]) {
     test(`${path} returns 404 with the not-found page`, async ({ page }) => {
       const response = await page.goto(path);
       expect(response?.status()).toBe(404);
