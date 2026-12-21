@@ -14,7 +14,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/comp
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Cesco UI | Component Registry',
+  title: 'Component Registry',
   description: 'Components designed to work across Base UI, Radix, and React Aria.',
 };
 

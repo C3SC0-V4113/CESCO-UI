@@ -4,6 +4,7 @@ import Script from 'next/script';
 import { AppSidebar } from '@/app/_components/app-sidebar';
 import { SiteHeader } from '@/app/_components/site-header';
 import { ThemeProvider } from '@/app/_components/theme-provider';
+import { SITE_URL } from '@/app/_lib/site';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 
 import type { Metadata } from 'next';
@@ -21,8 +22,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Cesco UI',
-  description: 'Cross-base shadcn registry components.',
+  metadataBase: new URL(SITE_URL),
+  title: { default: 'Cesco UI', template: '%s · Cesco UI' },
+  description: 'Accessible shadcn components for Base UI, Radix and React Aria.',
 };
 
 export default function RootLayout({

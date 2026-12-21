@@ -5,7 +5,7 @@ import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/i
 
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: 'Components | Cesco UI' };
+export const metadata: Metadata = { title: 'Components' };
 
 export default function ComponentsPage() {
   return (
