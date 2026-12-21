@@ -24,6 +24,8 @@ npm run deploy:cf
 
 Set `WRANGLER_SEND_METRICS=false` to opt out of Wrangler telemetry. Generated output goes to `.open-next/` and `.wrangler/`, which git, ESLint, and `npm run doctor` ignore.
 
+The canonical site URL is defined in `app/_lib/site.ts` and used by metadata, `robots.txt`, and `sitemap.xml`. `public/_headers` gives immutable Next.js static assets a one-year cache lifetime on Cloudflare.
+
 - Caching: the site uses the read-only static assets incremental cache. Pages are prerendered at build time and served as assets; there is no revalidation, which is fine because the site is static per deploy.
 - Unknown component routes: on workerd, rendering a non-prerendered `/components/<base>/<name>` with Cache Components hangs the Worker and returns 500 ([opennextjs-cloudflare#1518](https://github.com/opennextjs/opennextjs-cloudflare/issues/1518)). `next.config.ts` therefore has a `beforeFiles` rewrite that sends any pair not in `app/components/_docs/route-lists.ts` to a path matching no route, so both runtimes return the normal 404. The page keeps its own `notFound()` checks. Remove the rewrite once OpenNext fixes the issue.
 - TODO: add `ui.cescovalle.com` as a custom domain (`routes` with `custom_domain: true`) in `wrangler.jsonc` when it is ready.
