@@ -42,3 +42,6 @@ blob-report/
 # registry build output (npm run registry:build)
 /public/r/
 /.registry-build/
+/.open-next/
+/.wrangler/
+.dev.vars*

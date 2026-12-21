@@ -141,6 +141,8 @@ const eslintConfig = defineConfig([
     'playwright-report/**',
     'test-results/**',
     'blob-report/**',
+    '.open-next/**',
+    '.wrangler/**',
   ]),
 ]);
 export default eslintConfig;

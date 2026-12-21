@@ -1,3 +1,8 @@
+import {
+  legacyComponentRedirectSource,
+  unknownComponentRoutePattern,
+} from './app/components/_docs/route-lists';
+
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
@@ -7,11 +12,27 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
-        source: '/components/:name((?!base$|radix$|aria$)[^/]+)',
+        source: legacyComponentRedirectSource(),
         destination: '/components/base/:name',
         permanent: true,
       },
     ];
+  },
+  // Workaround for opennextjs/opennextjs-cloudflare#1518: on workerd, rendering a
+  // non-prerendered /components/<base>/<name> with Cache Components hangs the Worker and returns
+  // 500. Rewrite unknown pairs to a path that matches no route so Next serves its normal 404.
+  // The page's own notFound() checks stay as defence in depth. Remove once OpenNext fixes it.
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: `/components/:pair(${unknownComponentRoutePattern()})`,
+          destination: '/_not-found-route',
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
   turbopack: {
     rules: {
