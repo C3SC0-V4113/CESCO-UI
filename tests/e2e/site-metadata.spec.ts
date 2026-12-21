@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
 
+test('home and forms display branded titles', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle('Component Registry · Cesco UI');
+  await page.goto('/forms');
+  await expect(page).toHaveTitle('Forms · Cesco UI');
+});
+
 test('robots.txt allows crawling and advertises the sitemap', async ({ request }) => {
   const response = await request.get('/robots.txt');
   expect(response.status()).toBe(200);
