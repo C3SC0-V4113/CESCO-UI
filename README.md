@@ -4,6 +4,8 @@ Next.js app scaffolded with strict quality tooling, shadcn, React Doctor, React 
 
 ## Development
 
+Use Node.js 24 (specified in `.nvmrc`); run `nvm use` if you use nvm, then install dependencies with `npm ci`.
+
 ```bash
 npm run dev
 ```
