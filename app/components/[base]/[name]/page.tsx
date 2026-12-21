@@ -24,7 +24,7 @@ export async function generateMetadata({
   const component = registryItems.find((item) => item.name === name);
   if (!component) notFound();
 
-  return { title: `${component.title} | Cesco UI`, description: component.description };
+  return { title: component.title, description: component.description };
 }
 
 export default async function ComponentPage({

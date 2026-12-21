@@ -25,7 +25,7 @@ import type { PageSectionLink } from '@/app/components/_components/on-this-page'
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Forms | Cesco UI',
+  title: 'Forms',
   description: 'Use Cesco UI components with React Hook Form, TanStack Form, and Formisch.',
 };
 
