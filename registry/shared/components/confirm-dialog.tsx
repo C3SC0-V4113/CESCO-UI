@@ -199,13 +199,18 @@ type ConfirmController = {
 /**
  * Promise based confirmations. Concurrent `confirm()` calls are queued: they are shown one at a
  * time in call order, so a pending request is never replaced or dismissed by a later one.
- * Requests still waiting when the host unmounts resolve with `false`.
+ * Calls made before the dialog has mounted wait in the queue. Requests still waiting when the
+ * hook's component unmounts, and calls made after that, resolve with `false`.
  */
 function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
   const [queue, setQueue] = useState<ConfirmRequest[]>([]);
   const queueRef = useRef(queue);
   const nextId = useRef(0);
   const hostMounted = useRef(false);
+  const warnedRef = useRef(false);
+  // True from the first render so a child of the provider can call confirm() in its own mount
+  // effect, which runs before this hook's effects.
+  const controllerMounted = useRef(true);
   const registerHost = useCallback(() => {
     hostMounted.current = true;
     return () => {
@@ -217,17 +222,18 @@ function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
     queueRef.current = queue;
   });
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    controllerMounted.current = true;
+    return () => {
+      controllerMounted.current = false;
       for (const request of queueRef.current) request.resolve(false);
-    },
-    []
-  );
+    };
+  }, []);
 
   const confirm = useCallback(
     (options: ConfirmOptions) =>
       new Promise<boolean>((resolve) => {
-        if (!hostMounted.current) {
+        if (!controllerMounted.current) {
           resolve(false);
           return;
         }
@@ -236,6 +242,16 @@ function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
         const opener = active instanceof HTMLElement && active !== document.body ? active : null;
         const request: ConfirmRequest = { ...options, id: nextId.current, resolve, opener };
         setQueue((current) => [...current, request]);
+        if (process.env.NODE_ENV !== 'production') {
+          // By the next task the host's effect has run, even for calls made in a mount effect.
+          setTimeout(() => {
+            if (hostMounted.current || warnedRef.current || !controllerMounted.current) return;
+            warnedRef.current = true;
+            console.warn(
+              'confirm() was called but no dialog is rendered. Render the `dialog` returned by useConfirm(), or wrap the app in <ConfirmProvider>.'
+            );
+          }, 0);
+        }
       }),
     []
   );

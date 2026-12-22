@@ -332,7 +332,7 @@ export const confirmDialogApi: ApiProp[] = [
     type: '{ confirm: (options: ConfirmOptions) => Promise<boolean>; dialog: ReactNode }',
     defaultValue: '—',
     description:
-      'Imperative API without a provider. Render dialog once. confirm resolves true after a successful confirmation and false on cancel, Escape, or unmount. It also resolves false immediately when no dialog is rendered, for example before the first render or after unmount. Concurrent calls are queued and shown one at a time, in call order.',
+      'Imperative API without a provider. Render dialog once. confirm resolves true after a successful confirmation and false on cancel, Escape, or unmount. Calls made before the dialog mounts, such as from a child effect, wait in the queue. Calls made after unmount resolve false immediately. In development a warning is logged once if confirm is called but no dialog is rendered. Concurrent calls are queued and shown one at a time, in call order.',
   },
   {
     name: 'ConfirmOptions',

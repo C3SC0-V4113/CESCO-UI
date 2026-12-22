@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as ariaApi from '@/registry/bases/aria/confirm-dialog/confirm-dialog';
@@ -462,24 +462,36 @@ describe.each(bases)('%s useConfirm edge cases', (_base, api) => {
     expect(results).toEqual([]);
   });
 
-  it('resolves false immediately when no dialog is rendered', async () => {
-    let confirmed: boolean | undefined;
+  it('warns once in development when confirm() is called without a rendered dialog', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     function NoHost() {
       const { confirm } = api.useConfirm();
-      async function ask() {
-        confirmed = await confirm({ title: 'Nobody sees this' });
-      }
       return (
-        <button type="button" onClick={() => void ask()}>
+        <button type="button" onClick={() => void confirm({ title: 'Nobody sees this' })}>
           Ask
         </button>
       );
     }
     render(<NoHost />);
     press(screen.getByRole('button', { name: 'Ask' }));
+    press(screen.getByRole('button', { name: 'Ask' }));
 
-    await waitFor(() => expect(confirmed).toBe(false));
+    await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    expect(String(warn.mock.calls[0]?.[0])).toContain('no dialog is rendered');
     expect(dialogQuery()).toBeNull();
+  });
+
+  it('resolves false when confirm() is called after the component unmounted', async () => {
+    let ask: ((options: { title: string }) => Promise<boolean>) | undefined;
+    function Capture() {
+      const { confirm, dialog } = api.useConfirm();
+      ask = confirm;
+      return dialog;
+    }
+    const { unmount } = render(<Capture />);
+    unmount();
+
+    await expect(ask?.({ title: 'Too late' })).resolves.toBe(false);
   });
 });
 
@@ -507,6 +519,26 @@ describe.each(bases)('%s ConfirmProvider', (_base, api) => {
     await screen.findByRole('alertdialog');
 
     press(screen.getByRole('button', { name: 'Stay' }));
+    await waitFor(() => expect(results).toEqual([false]));
+  });
+
+  it('shows a confirm() made from a child mount effect', async () => {
+    const results: boolean[] = [];
+    function Startup() {
+      const { confirm } = api.useConfirmContext();
+      useEffect(() => {
+        void confirm({ title: 'Restore draft?' }).then((value) => results.push(value));
+      }, [confirm]);
+      return null;
+    }
+    render(
+      <api.ConfirmProvider>
+        <Startup />
+      </api.ConfirmProvider>
+    );
+
+    expect(await screen.findByText('Restore draft?')).toBeTruthy();
+    press(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(results).toEqual([false]));
   });
 

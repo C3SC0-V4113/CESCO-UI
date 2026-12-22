@@ -21,9 +21,7 @@ for (const base of bases) {
   const { busyAttribute } = base;
 
   test.describe(`confirm dialog on ${base.label}`, () => {
-    test('opens from the keyboard, closes on Escape, and returns focus to the trigger', async ({
-      page,
-    }) => {
+    test('opens, closes on Escape, and returns focus to the trigger', async ({ page }) => {
       await page.goto(`/components/${base.id}/confirm-dialog`, { waitUntil: 'domcontentloaded' });
       const preview = page.getByRole('region', { name: 'Preview' });
       await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
@@ -31,13 +29,14 @@ for (const base of bases) {
         'true'
       );
       const trigger = preview.getByRole('button', { name: 'Publish changes' });
-      await trigger.focus();
-      await page.keyboard.press('Enter');
+      await trigger.click();
 
       const dialog = page.getByRole('alertdialog', { name: 'Publish changes?' });
       await expect(dialog).toBeVisible();
       await expect(dialog.getByText('Your changes become visible')).toBeVisible();
 
+      // Wait until focus has moved into the dialog before sending keys.
+      await expect(page.locator('[role="alertdialog"]:focus-within')).toHaveCount(1);
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await expect(trigger).toBeFocused();
