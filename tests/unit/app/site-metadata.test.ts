@@ -30,11 +30,11 @@ describe('site metadata', () => {
   it('lists each public page and generated docs route exactly once', () => {
     const urls = sitemap().map(({ url }) => url);
     const expectedDocs = ['base', 'radix', 'aria'].flatMap((base) =>
-      ['multi-select', 'password-input', 'phone-input', 'use-hydrated'].map(
+      ['confirm-dialog', 'multi-select', 'password-input', 'phone-input', 'use-hydrated'].map(
         (name) => `https://ui.cescovalle.com/components/${base}/${name}`
       )
     );
-    expect(urls).toHaveLength(15);
+    expect(urls).toHaveLength(18);
     expect(new Set(urls).size).toBe(urls.length);
     expect(urls.sort()).toEqual(
       [

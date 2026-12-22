@@ -1,6 +1,7 @@
 import type { ComponentDocsPage } from './types';
 
 export const componentDocs = {
+  'confirm-dialog': () => import('./confirm-dialog').then((module) => module.ConfirmDialogDocsPage),
   'multi-select': () => import('./multi-select').then((module) => module.MultiSelectDocsPage),
   'password-input': () => import('./password-input').then((module) => module.PasswordInputDocsPage),
   'phone-input': () => import('./phone-input').then((module) => module.PhoneInputDocsPage),

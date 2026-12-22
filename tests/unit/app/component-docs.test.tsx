@@ -155,6 +155,15 @@ describe('per-base example imports', () => {
       'trigger.tsx',
       'with-icons.tsx',
     ],
+    'confirm-dialog': [
+      'async-error.tsx',
+      'basic.tsx',
+      'destructive.tsx',
+      'provider.tsx',
+      'reason.tsx',
+      'spanish.tsx',
+      'use-confirm.tsx',
+    ],
     'password-input': [
       'custom-labels.tsx',
       'default.tsx',
