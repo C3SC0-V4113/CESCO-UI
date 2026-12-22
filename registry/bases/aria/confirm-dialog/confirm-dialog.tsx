@@ -2,6 +2,7 @@
 
 import { cn } from 'cn';
 import { type ComponentProps, type ReactNode } from 'react';
+import { TextContext, useSlottedContext } from 'react-aria-components';
 
 import { Alert, AlertDescription } from '@/registry/bases/aria/ui/alert';
 import {
@@ -96,7 +97,16 @@ function ConfirmDialogTitle(props: ComponentProps<typeof AlertDialogTitle>) {
 }
 
 function ConfirmDialogDescription(props: ComponentProps<typeof AlertDialogDescription>) {
-  return <AlertDialogDescription data-slot="confirm-dialog-description" {...props} />;
+  // The vendored description is a plain div. React Aria's Dialog hands out the id its
+  // aria-describedby points at through TextContext, so the description has to render with it.
+  const description = useSlottedContext(TextContext, 'description');
+  return (
+    <AlertDialogDescription
+      data-slot="confirm-dialog-description"
+      id={description?.id}
+      {...props}
+    />
+  );
 }
 
 type ConfirmDialogBodyProps = Omit<ComponentProps<'fieldset'>, 'children'> & {

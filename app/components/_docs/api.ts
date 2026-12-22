@@ -299,7 +299,7 @@ export const confirmDialogApi: ApiProp[] = [
     type: '() => void | boolean | Promise<void | boolean>',
     defaultValue: 'undefined',
     description:
-      'Runs on press. While a returned promise is pending the dialog is locked and the action shows a spinner and aria-busy, staying focusable. Resolve to close, reject to show the error and stay open, or return false to stay open silently.',
+      'Runs on press. While a returned promise is pending the dialog is locked and the action shows a spinner, staying focusable (aria-busy on Base UI and Radix, the React Aria pending state with data-pending and aria-disabled on React Aria). A synchronous or missing onConfirm never shows the busy state. Resolve to close, reject to show the error and stay open, or return false to stay open silently.',
   },
   {
     name: 'ConfirmDialogCancel',
@@ -332,7 +332,7 @@ export const confirmDialogApi: ApiProp[] = [
     type: '{ confirm: (options: ConfirmOptions) => Promise<boolean>; dialog: ReactNode }',
     defaultValue: '—',
     description:
-      'Imperative API without a provider. Render dialog once. confirm resolves true after a successful confirmation and false on cancel, Escape, or unmount. Concurrent calls are queued and shown one at a time, in call order.',
+      'Imperative API without a provider. Render dialog once. confirm resolves true after a successful confirmation and false on cancel, Escape, or unmount. It also resolves false immediately when no dialog is rendered, for example before the first render or after unmount. Concurrent calls are queued and shown one at a time, in call order.',
   },
   {
     name: 'ConfirmOptions',

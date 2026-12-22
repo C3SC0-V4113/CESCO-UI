@@ -188,6 +188,7 @@ type ConfirmDialogActionProps = Omit<
 function ConfirmDialogAction({
   variant = 'default',
   onConfirm,
+  disabled,
   children,
   ...props
 }: ConfirmDialogActionProps) {
@@ -198,8 +199,8 @@ function ConfirmDialogAction({
       data-slot="confirm-dialog-action"
       variant={variant}
       {...props}
-      disabled={pending}
-      focusableWhenDisabled
+      disabled={pending || disabled}
+      focusableWhenDisabled={pending}
       aria-busy={pending || undefined}
       onClick={() => void run(onConfirm)}
     >

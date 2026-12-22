@@ -191,6 +191,8 @@ type ConfirmController = {
   /** The request on screen, or `null` once it settled. */
   request: ConfirmRequest | null;
   settle: (request: ConfirmRequest, confirmed: boolean) => void;
+  /** Whether a rendered host is mounted. `confirm()` resolves `false` right away without one. */
+  registerHost: () => () => void;
   defaults: ConfirmDefaults | undefined;
 };
 
@@ -203,6 +205,13 @@ function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
   const [queue, setQueue] = useState<ConfirmRequest[]>([]);
   const queueRef = useRef(queue);
   const nextId = useRef(0);
+  const hostMounted = useRef(false);
+  const registerHost = useCallback(() => {
+    hostMounted.current = true;
+    return () => {
+      hostMounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -218,6 +227,10 @@ function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
   const confirm = useCallback(
     (options: ConfirmOptions) =>
       new Promise<boolean>((resolve) => {
+        if (!hostMounted.current) {
+          resolve(false);
+          return;
+        }
         nextId.current += 1;
         const active = document.activeElement;
         const opener = active instanceof HTMLElement && active !== document.body ? active : null;
@@ -232,14 +245,14 @@ function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
     setQueue((current) => current.filter((item) => item !== request));
   }, []);
 
-  return { confirm, request: queue[0] ?? null, settle, defaults };
+  return { confirm, request: queue[0] ?? null, settle, registerHost, defaults };
 }
 
 /**
  * Drives the dialog of a confirm request. The last request stays rendered with `open` false so
  * the dialog can play its exit animation before the next request replaces it.
  */
-function useConfirmHost({ request, settle, defaults }: ConfirmController) {
+function useConfirmHost({ request, settle, registerHost, defaults }: ConfirmController) {
   const [displayed, setDisplayed] = useState<ConfirmRequest | null>(request);
   const confirmedRef = useRef(false);
 
@@ -248,10 +261,19 @@ function useConfirmHost({ request, settle, defaults }: ConfirmController) {
   }
 
   const current = request ?? displayed;
-  const onConfirm = useCallback(async () => {
-    const result = await current?.onConfirm?.();
-    if (result !== false) confirmedRef.current = true;
-    return result;
+  useEffect(() => registerHost(), [registerHost]);
+
+  // Not async on purpose: a missing or synchronous onConfirm must not look pending.
+  const onConfirm = useCallback((): ConfirmResult => {
+    const returned = current?.onConfirm?.();
+    if (isPromiseLike(returned)) {
+      return Promise.resolve(returned).then((result) => {
+        if (result !== false) confirmedRef.current = true;
+        return result;
+      });
+    }
+    if (returned !== false) confirmedRef.current = true;
+    return returned;
   }, [current]);
 
   const onOpenChange = useCallback(

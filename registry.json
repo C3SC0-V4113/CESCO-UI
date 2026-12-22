@@ -135,7 +135,12 @@
           "type": "registry:component",
           "target": "components/confirm-dialog/index.tsx"
         }
-      ]
+      ],
+      "dependenciesByBase": {
+        "base": [],
+        "radix": [],
+        "aria": ["react-aria-components"]
+      }
     }
   ]
 }

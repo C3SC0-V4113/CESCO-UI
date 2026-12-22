@@ -98,7 +98,37 @@ function openDialog() {
 
 const dialogQuery = () => screen.queryByRole('alertdialog');
 
-describe.each(bases)('%s confirm dialog', (_base, api) => {
+describe.each(bases)('%s confirm dialog', (base, api) => {
+  it('links the dialog to its description', async () => {
+    render(<Declarative api={api} />);
+    openDialog();
+
+    const dialog = await screen.findByRole('alertdialog');
+    const description = screen.getByText('This cannot be undone.');
+    expect(description.id).toBeTruthy();
+    expect(dialog.getAttribute('aria-describedby')).toBe(description.id);
+  });
+
+  it('keeps an action disabled by the caller disabled', async () => {
+    render(
+      <api.ConfirmDialog defaultOpen>
+        <api.ConfirmDialogContent>
+          <api.ConfirmDialogTitle>Title</api.ConfirmDialogTitle>
+          <api.ConfirmDialogAction
+            {...(base === 'aria' ? { isDisabled: true } : { disabled: true })}
+          >
+            Go
+          </api.ConfirmDialogAction>
+        </api.ConfirmDialogContent>
+      </api.ConfirmDialog>
+    );
+
+    const action = await screen.findByRole('button', { name: 'Go' });
+    expect(
+      (action as HTMLButtonElement).disabled || action.getAttribute('aria-disabled') === 'true'
+    ).toBe(true);
+  });
+
   it('opens from the trigger and names the dialog', async () => {
     render(<Declarative api={api} />);
     openDialog();
@@ -409,6 +439,47 @@ describe.each(bases)('%s useConfirm', (_base, api) => {
 
     expect(screen.getByRole('button', { name: 'Sí' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'No' })).toBeTruthy();
+  });
+});
+
+describe.each(bases)('%s useConfirm edge cases', (_base, api) => {
+  it('does not show the busy state without onConfirm or with a synchronous one', async () => {
+    const results: (boolean | string)[] = [];
+    render(
+      <ConfirmHarness
+        api={api}
+        results={results}
+        options={[{ title: 'Stay open?', onConfirm: () => false }]}
+      />
+    );
+    press(screen.getByRole('button', { name: 'Ask' }));
+    await screen.findByRole('alertdialog');
+
+    const action = screen.getByRole('button', { name: 'Confirm' });
+    press(action);
+    expect(isBusy(action)).toBe(false);
+    expect(screen.getByRole('alertdialog')).not.toBeNull();
+    expect(results).toEqual([]);
+  });
+
+  it('resolves false immediately when no dialog is rendered', async () => {
+    let confirmed: boolean | undefined;
+    function NoHost() {
+      const { confirm } = api.useConfirm();
+      async function ask() {
+        confirmed = await confirm({ title: 'Nobody sees this' });
+      }
+      return (
+        <button type="button" onClick={() => void ask()}>
+          Ask
+        </button>
+      );
+    }
+    render(<NoHost />);
+    press(screen.getByRole('button', { name: 'Ask' }));
+
+    await waitFor(() => expect(confirmed).toBe(false));
+    expect(dialogQuery()).toBeNull();
   });
 });
 
