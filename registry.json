@@ -121,6 +121,25 @@
           "type": "registry:component"
         }
       ]
+    },
+    {
+      "name": "copy-button",
+      "type": "registry:component",
+      "title": "Copy Button",
+      "description": "A button that copies text to the clipboard, swaps its icon and announces the result.",
+      "dependencies": ["class-variance-authority", "cn"],
+      "registryDependencies": ["button"],
+      "files": [
+        {
+          "path": "registry/shared/lib/icon-swap.ts",
+          "type": "registry:lib",
+          "target": "lib/icon-swap.ts"
+        },
+        {
+          "path": "registry/bases/{base}/copy-button/copy-button.tsx",
+          "type": "registry:component"
+        }
+      ]
     }
   ]
 }
