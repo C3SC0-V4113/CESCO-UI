@@ -166,6 +166,7 @@ describe('per-base example imports', () => {
       'controlled.tsx',
       'custom-label.tsx',
       'default.tsx',
+      'in-dialog.tsx',
       'rich-content.tsx',
       'with-field.tsx',
     ],

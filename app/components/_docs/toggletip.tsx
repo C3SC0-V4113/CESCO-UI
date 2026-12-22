@@ -27,6 +27,11 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/toggletip/custom-label')),
     aria: lazy(() => import('../_examples/aria/toggletip/custom-label')),
   },
+  'in-dialog': {
+    base: lazy(() => import('../_examples/base/toggletip/in-dialog')),
+    radix: lazy(() => import('../_examples/radix/toggletip/in-dialog')),
+    aria: lazy(() => import('../_examples/aria/toggletip/in-dialog')),
+  },
   'with-field': {
     base: lazy(() => import('../_examples/base/toggletip/with-field')),
     radix: lazy(() => import('../_examples/radix/toggletip/with-field')),
@@ -70,6 +75,13 @@ export function ToggletipDocsPage({ base }: { base: ComponentBase }) {
         'Place the button next to a label. It is a type="button", so it never submits the form. Add Field and Input first with `npx shadcn@latest add field input`.',
       source: readExampleSource(base, 'toggletip', 'with-field.tsx'),
       preview: renderPreview(previews['with-field']),
+    },
+    'in-dialog': {
+      title: 'In a dialog',
+      description:
+        'Inside a Dialog, Escape closes the toggletip first and the dialog on the next press.',
+      source: readExampleSource(base, 'toggletip', 'in-dialog.tsx'),
+      preview: renderPreview(previews['in-dialog']),
     },
     'rich-content': {
       title: 'Rich content',
@@ -125,8 +137,9 @@ export function ToggletipDocsPage({ base }: { base: ComponentBase }) {
             them.
           </li>
           <li>
-            Escape, from anywhere, and a press outside close it. After Escape it does not reopen
-            until the pointer leaves the button and enters it again.
+            Escape and a press outside close it, unless another overlay such as a Dialog or Select
+            is open above it, which gets Escape first. After Escape it does not reopen until the
+            pointer leaves the button and enters it again.
           </li>
           <li>
             Focus never moves when it opens or closes, and a pinned panel stays open while you Tab
