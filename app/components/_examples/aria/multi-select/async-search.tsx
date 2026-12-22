@@ -20,24 +20,6 @@ const options = [
   { value: 'research', label: 'Research' },
 ];
 
-function Options() {
-  return (
-    <MultiSelectContent>
-      <MultiSelectEmpty />
-      <MultiSelectList>
-        {(option) => <MultiSelectItem key={option.value} option={option} />}
-      </MultiSelectList>
-    </MultiSelectContent>
-  );
-}
-function Control() {
-  return (
-    <MultiSelectChips>
-      <MultiSelectChipList />
-      <MultiSelectInput aria-label="Teams" />
-    </MultiSelectChips>
-  );
-}
 export default function AsyncSearchExample() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
@@ -70,8 +52,16 @@ export default function AsyncSearchExample() {
       onInputValueChange={search}
       loading={loading}
     >
-      <Control />
-      <Options />
+      <MultiSelectChips>
+        <MultiSelectChipList />
+        <MultiSelectInput aria-label="Teams" />
+      </MultiSelectChips>
+      <MultiSelectContent>
+        <MultiSelectEmpty />
+        <MultiSelectList>
+          {(option) => <MultiSelectItem key={option.value} option={option} />}
+        </MultiSelectList>
+      </MultiSelectContent>
       <span aria-live="polite" className="text-sm text-muted-foreground">
         {loading ? 'Loading options…' : ''}
       </span>

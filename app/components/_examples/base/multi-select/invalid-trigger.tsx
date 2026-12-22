@@ -19,41 +19,26 @@ const options = [
   { value: 'research', label: 'Research' },
 ];
 
-function Options() {
-  return (
-    <MultiSelectContent>
-      <MultiSelectSearch aria-label="Search teams" />
-      <MultiSelectEmpty />
-      <MultiSelectList>
-        {(option) => <MultiSelectItem key={option.value} option={option} />}
-      </MultiSelectList>
-    </MultiSelectContent>
-  );
-}
-function Trigger() {
-  return (
-    <MultiSelectTrigger
-      id="teams-invalid-trigger"
-      aria-label="Teams"
-      aria-describedby="teams-trigger-error"
-    >
-      <MultiSelectValue />
-    </MultiSelectTrigger>
-  );
-}
-function InvalidControl() {
-  return (
-    <MultiSelectRoot options={options} presentation="trigger" invalid>
-      <Trigger />
-      <Options />
-    </MultiSelectRoot>
-  );
-}
 export default function InvalidTriggerExample() {
   return (
     <Field data-invalid="true" className="max-w-sm">
       <FieldLabel htmlFor="teams-invalid-trigger">Teams</FieldLabel>
-      <InvalidControl />
+      <MultiSelectRoot options={options} presentation="trigger" invalid>
+        <MultiSelectTrigger
+          id="teams-invalid-trigger"
+          aria-label="Teams"
+          aria-describedby="teams-trigger-error"
+        >
+          <MultiSelectValue />
+        </MultiSelectTrigger>
+        <MultiSelectContent>
+          <MultiSelectSearch aria-label="Search teams" />
+          <MultiSelectEmpty />
+          <MultiSelectList>
+            {(option) => <MultiSelectItem key={option.value} option={option} />}
+          </MultiSelectList>
+        </MultiSelectContent>
+      </MultiSelectRoot>
       <FieldError id="teams-trigger-error">Select at least one team.</FieldError>
     </Field>
   );
