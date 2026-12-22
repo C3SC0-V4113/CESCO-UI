@@ -481,6 +481,24 @@ describe.each(bases)('%s useConfirm edge cases', (_base, api) => {
     expect(dialogQuery()).toBeNull();
   });
 
+  it('resolves false when the component unmounts in the same batch as confirm()', async () => {
+    let ask: ((options: { title: string }) => Promise<boolean>) | undefined;
+    function Capture() {
+      const { confirm, dialog } = api.useConfirm();
+      ask = confirm;
+      return dialog;
+    }
+    const { unmount } = render(<Capture />);
+
+    let answer: Promise<boolean> | undefined;
+    act(() => {
+      answer = ask?.({ title: 'Never committed' });
+      unmount();
+    });
+
+    await expect(answer).resolves.toBe(false);
+  });
+
   it('resolves false when confirm() is called after the component unmounted', async () => {
     let ask: ((options: { title: string }) => Promise<boolean>) | undefined;
     function Capture() {

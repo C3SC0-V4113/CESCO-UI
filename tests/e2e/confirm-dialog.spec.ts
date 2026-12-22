@@ -21,7 +21,17 @@ for (const base of bases) {
   const { busyAttribute } = base;
 
   test.describe(`confirm dialog on ${base.label}`, () => {
-    test('opens, closes on Escape, and returns focus to the trigger', async ({ page }) => {
+    test('opens from the keyboard, closes on Escape, and returns focus to the trigger', async ({
+      page,
+      browserName,
+    }) => {
+      // Diagnosed: onOpenChange(false) fires and focus is inside the dialog, but in WebKit React
+      // Aria's enter animation sometimes never reports completion (data-entering stays set), so
+      // the exit that Escape starts never unmounts the overlay. Base UI and Radix are unaffected.
+      test.fixme(
+        base.id === 'aria' && browserName === 'webkit',
+        'React Aria overlay stays mounted when Escape is pressed during its enter animation in WebKit'
+      );
       await page.goto(`/components/${base.id}/confirm-dialog`, { waitUntil: 'domcontentloaded' });
       const preview = page.getByRole('region', { name: 'Preview' });
       await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
@@ -29,7 +39,8 @@ for (const base of bases) {
         'true'
       );
       const trigger = preview.getByRole('button', { name: 'Publish changes' });
-      await trigger.click();
+      await trigger.focus();
+      await page.keyboard.press('Enter');
 
       const dialog = page.getByRole('alertdialog', { name: 'Publish changes?' });
       await expect(dialog).toBeVisible();

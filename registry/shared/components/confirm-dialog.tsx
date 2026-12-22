@@ -204,10 +204,12 @@ type ConfirmController = {
  */
 function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
   const [queue, setQueue] = useState<ConfirmRequest[]>([]);
-  const queueRef = useRef(queue);
   const nextId = useRef(0);
   const hostMounted = useRef(false);
   const warnedRef = useRef(false);
+  // Requests that have not settled yet. Filled synchronously by confirm(), so a request made in
+  // the same batch as an unmount is still found and resolved by the cleanup below.
+  const unsettled = useRef(new Set<ConfirmRequest>());
   // True from the first render so a child of the provider can call confirm() in its own mount
   // effect, which runs before this hook's effects.
   const controllerMounted = useRef(true);
@@ -219,16 +221,25 @@ function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
   }, []);
 
   useEffect(() => {
-    queueRef.current = queue;
-  });
-
-  useEffect(() => {
     controllerMounted.current = true;
+    const pendingRequests = unsettled.current;
     return () => {
       controllerMounted.current = false;
-      for (const request of queueRef.current) request.resolve(false);
+      for (const request of pendingRequests) request.resolve(false);
+      pendingRequests.clear();
     };
   }, []);
+
+  // Development diagnostic, checked after every commit of the owner. The host registers in an
+  // effect of a descendant, which always runs before this one, so a missing host is real.
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production') return;
+    if (unsettled.current.size === 0 || hostMounted.current || warnedRef.current) return;
+    warnedRef.current = true;
+    console.warn(
+      'confirm() was called but no dialog is rendered. Render the `dialog` returned by useConfirm(), or wrap the app in <ConfirmProvider>.'
+    );
+  });
 
   const confirm = useCallback(
     (options: ConfirmOptions) =>
@@ -241,22 +252,14 @@ function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
         const active = document.activeElement;
         const opener = active instanceof HTMLElement && active !== document.body ? active : null;
         const request: ConfirmRequest = { ...options, id: nextId.current, resolve, opener };
+        unsettled.current.add(request);
         setQueue((current) => [...current, request]);
-        if (process.env.NODE_ENV !== 'production') {
-          // By the next task the host's effect has run, even for calls made in a mount effect.
-          setTimeout(() => {
-            if (hostMounted.current || warnedRef.current || !controllerMounted.current) return;
-            warnedRef.current = true;
-            console.warn(
-              'confirm() was called but no dialog is rendered. Render the `dialog` returned by useConfirm(), or wrap the app in <ConfirmProvider>.'
-            );
-          }, 0);
-        }
       }),
     []
   );
 
   const settle = useCallback((request: ConfirmRequest, confirmed: boolean) => {
+    unsettled.current.delete(request);
     request.resolve(confirmed);
     setQueue((current) => current.filter((item) => item !== request));
   }, []);

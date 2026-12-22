@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { componentBases, componentNames } from '../../app/components/_docs/route-lists';
+
 test('home and forms display branded titles', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('Component Registry · Cesco UI');
@@ -23,7 +25,7 @@ test('sitemap.xml lists only pages that respond successfully', async ({ request 
   expect(response.headers()['content-type']).toContain('xml');
   const body = await response.text();
   const locations = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-  expect(locations).toHaveLength(15);
+  expect(locations).toHaveLength(3 + componentBases.length * componentNames.length);
   expect(locations).toContain('https://ui.cescovalle.com/components/base/use-hydrated');
   for (const location of locations) {
     const url = new URL(location);
