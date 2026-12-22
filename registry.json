@@ -140,6 +140,31 @@
       ]
     },
     {
+      "name": "confirm-dialog",
+      "type": "registry:component",
+      "title": "Confirm Dialog",
+      "description": "An accessible confirmation dialog with an async action that locks the dialog while pending, plus a promise-based useConfirm hook.",
+      "dependencies": ["cn"],
+      "registryDependencies": ["alert", "alert-dialog", "button"],
+      "files": [
+        {
+          "path": "registry/shared/components/confirm-dialog.tsx",
+          "type": "registry:component",
+          "target": "components/confirm-dialog/confirm-dialog-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/confirm-dialog/confirm-dialog.tsx",
+          "type": "registry:component",
+          "target": "components/confirm-dialog/index.tsx"
+        }
+      ],
+      "dependenciesByBase": {
+        "base": [],
+        "radix": [],
+        "aria": ["react-aria-components"]
+      }
+    },
+    {
       "name": "copy-button",
       "type": "registry:component",
       "title": "Copy Button",

@@ -298,6 +298,106 @@ export const multiSelectApi: ApiProp[] = [
   },
 ];
 
+export const confirmDialogApi: ApiProp[] = [
+  {
+    name: 'ConfirmDialog: open / defaultOpen',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Controlled or initial open state.',
+  },
+  {
+    name: 'ConfirmDialog: onOpenChange',
+    type: '(open: boolean) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called when the open state changes. Escape, outside presses, and Cancel cannot close the dialog while onConfirm is pending, so they never reach this callback.',
+  },
+  {
+    name: 'ConfirmDialog: errorMessage',
+    type: 'string | ((error: unknown) => string)',
+    defaultValue: 'error.message, then "Something went wrong. Please try again."',
+    description: 'Text of the inline error shown by ConfirmDialogError after a rejection.',
+  },
+  {
+    name: 'ConfirmDialog: pendingLabel',
+    type: 'string',
+    defaultValue: '"Working…"',
+    description: 'Screen reader announcement while onConfirm is pending.',
+  },
+  {
+    name: 'ConfirmDialogTrigger',
+    type: 'Button props',
+    defaultValue: 'variant="outline"',
+    description:
+      'A button that opens the dialog. Accepts the same variant and size props as Button.',
+  },
+  {
+    name: 'ConfirmDialogAction: variant',
+    type: '"default" | "destructive"',
+    defaultValue: '"default"',
+    description: 'Button variant of the action.',
+  },
+  {
+    name: 'ConfirmDialogAction: onConfirm',
+    type: '() => void | boolean | Promise<void | boolean>',
+    defaultValue: 'undefined',
+    description:
+      'Runs on press. While a returned promise is pending the dialog is locked and the action shows a spinner, staying focusable (aria-busy on Base UI and Radix, the React Aria pending state with data-pending and aria-disabled on React Aria). A synchronous or missing onConfirm never shows the busy state. Resolve to close, reject to show the error and stay open, or return false to stay open silently.',
+  },
+  {
+    name: 'ConfirmDialogCancel',
+    type: 'Button props',
+    defaultValue: '—',
+    description: 'Closes the dialog. It is inert while onConfirm is pending.',
+  },
+  {
+    name: 'ConfirmDialogBody',
+    type: 'fieldset props and children, or (state: { pending: boolean }) => ReactNode',
+    defaultValue: '—',
+    description:
+      'Slot for extra content such as a reason field. Its native controls are disabled while pending.',
+  },
+  {
+    name: 'ConfirmDialogError',
+    type: 'Alert props',
+    defaultValue: '—',
+    description:
+      'Destructive alert with the message of the last rejection. Renders nothing otherwise. Place it above the footer.',
+  },
+  {
+    name: 'ConfirmDialogContent, Header, Title, Description, Footer',
+    type: 'AlertDialog parts',
+    defaultValue: '—',
+    description: 'Layout parts from the shadcn alert-dialog, forwarded with their own props.',
+  },
+  {
+    name: 'useConfirm(defaults?)',
+    type: '{ confirm: (options: ConfirmOptions) => Promise<boolean>; dialog: ReactNode }',
+    defaultValue: '—',
+    description:
+      'Imperative API without a provider. Render dialog once. confirm resolves true after a successful confirmation and false on cancel, Escape, or unmount. Calls made before the dialog mounts, such as from a child effect, wait in the queue. Calls made after unmount resolve false immediately. In development a warning is logged once if confirm is called but no dialog is rendered. Concurrent calls are queued and shown one at a time, in call order.',
+  },
+  {
+    name: 'ConfirmOptions',
+    type: '{ title, description?, confirmLabel?, cancelLabel?, variant?, onConfirm?, body?, errorMessage?, pendingLabel? }',
+    defaultValue: 'confirmLabel "Confirm", cancelLabel "Cancel"',
+    description:
+      'Options of confirm(). body is a node or a function receiving { pending }. defaults of useConfirm and ConfirmProvider fill the missing labels, variant, errorMessage, and pendingLabel.',
+  },
+  {
+    name: 'ConfirmProvider',
+    type: 'defaults and children',
+    defaultValue: '—',
+    description: 'Renders the dialog and provides confirm to descendants.',
+  },
+  {
+    name: 'useConfirmContext()',
+    type: '{ confirm: (options: ConfirmOptions) => Promise<boolean> }',
+    defaultValue: '—',
+    description: 'Returns confirm from the closest ConfirmProvider and throws without one.',
+  },
+];
+
 export const copyButtonApi: ApiProp[] = [
   {
     name: 'value',
