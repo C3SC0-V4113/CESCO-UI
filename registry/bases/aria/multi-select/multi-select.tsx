@@ -787,9 +787,9 @@ export function MultiSelectSelectedList({
   );
 }
 function MultiSelectPopup() {
-  const { freeTags, creatable, options } = useMultiSelect();
-  // A tags-only input has nothing to list, so it gets no popup.
-  if (freeTags && !creatable && options.length === 0) return null;
+  const { freeTags, creatable, options, loading } = useMultiSelect();
+  // A tags-only input has nothing to list, so it gets no popup, except to show that it is loading.
+  if (freeTags && !creatable && options.length === 0 && !loading) return null;
   return (
     <MultiSelectContent>
       <MultiSelectEmpty />

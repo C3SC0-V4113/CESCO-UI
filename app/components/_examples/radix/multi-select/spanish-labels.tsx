@@ -42,6 +42,7 @@ export default function SpanishLabelsExample() {
         create: (query) => `Crear "${query}"`,
         created: (label, count) => `${label} creado, ${count} seleccionados`,
         createFailed: (query) => `No se pudo crear "${query}"`,
+        createDiscarded: (label) => `${label} se creó pero no se agregó`,
         actions: 'Acciones',
         tagDuplicate: (tag) => `${tag} ya está seleccionado`,
         tagInvalid: (tag) => `${tag} no se puede añadir`,

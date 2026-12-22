@@ -142,6 +142,22 @@ describe.each([
       expect(screen.queryByRole('button', { name: 'Remove Plum', hidden: true })).toBeNull();
     });
 
+    it('keeps a real group named Actions apart from the Create group', async () => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { input } = setup({
+        options: [
+          { value: 'apple', label: 'Apple', group: 'Actions' },
+          { value: 'carrot', label: 'Carrot', group: 'Vegetables' },
+        ],
+      });
+      type(baseName, input, 'zzz');
+      expect(await screen.findByRole('option', { name: 'Create "zzz"' })).toBeTruthy();
+      type(baseName, input, 'Apple');
+      expect(await screen.findByRole('option', { name: 'Apple' })).toBeTruthy();
+      expect(spy.mock.calls.filter((call) => String(call[0]).includes('key'))).toHaveLength(0);
+      spy.mockRestore();
+    });
+
     it('puts Create in a named group of its own when options are grouped', async () => {
       const { input } = setup({ options: grouped });
       type(baseName, input, 'Plum');
@@ -343,7 +359,7 @@ describe.each([
         await screen.findByRole('button', { name: 'Remove Apple', hidden: true })
       ).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Remove Plum', hidden: true })).toBeNull();
-      expect(screen.getByText('Could not create "Plum"')).toBeTruthy();
+      expect(screen.getByText('Plum was created but not added')).toBeTruthy();
     });
 
     it('still creates when the parent refuses an unrelated change while pending', async () => {
@@ -375,7 +391,10 @@ describe.each([
       expect(screen.getByRole('button', { name: 'Remove Apple', hidden: true })).toBeTruthy();
     });
 
-    it('still creates when the parent sorts the value it echoes back', async () => {
+    it.each([
+      ['at proposal time', false],
+      ['after a wait', true],
+    ])('still confirms the create when the parent sorts the value %s', async (_name, late) => {
       const pending = deferred<Created>();
       function Sorting() {
         const [value, setValue] = useState<string[]>(['carrot']);
@@ -384,7 +403,11 @@ describe.each([
             options={options}
             aria-label="Food"
             value={value}
-            onValueChange={(next) => setValue([...next].sort())}
+            onValueChange={(next) => {
+              const sorted = [...next].sort();
+              if (late) setTimeout(() => setValue(sorted), 30);
+              else setValue(sorted);
+            }}
             onCreate={() => pending.promise}
           />
         );
@@ -398,6 +421,12 @@ describe.each([
       await act(async () => pending.resolve({ value: 'aaa', label: 'Aaa' }));
       await screen.findByRole('button', { name: 'Remove Aaa', hidden: true });
       expect(screen.getByRole('button', { name: 'Remove Carrot', hidden: true })).toBeTruthy();
+      expect(await screen.findByText('Aaa created, 2 selected')).toBeTruthy();
+      await waitFor(() => expect(input.value).toBe(''));
+      // Aria keeps its popup open after a pick by design, like the other selections.
+      await waitFor(() =>
+        expect(input.getAttribute('aria-expanded')).toBe(baseName === 'aria' ? 'true' : 'false')
+      );
     });
 
     it('ignores a result after cancelCreate, for a reset that leaves the value unchanged', async () => {
@@ -653,6 +682,17 @@ describe.each([
       // Positive control: the same input outside a composition does split.
       fireEvent.input(input, { target: { value: 'abd,' }, inputType: 'insertText' });
       await screen.findByRole('button', { name: 'Remove abd', hidden: true });
+    });
+
+    it('shows the popup with the loading row for a tags-only input while loading', async () => {
+      const { input } = tagSetup({ options: [], loading: true });
+      type(baseName, input, 'zz');
+      expect(
+        await screen.findByText('Loading options', {
+          selector: '[data-slot="multi-select-loading"]',
+        })
+      ).toBeTruthy();
+      expect(screen.queryByText('No results')).toBeNull();
     });
 
     it('does not add the pending Create text as a tag on Enter', async () => {

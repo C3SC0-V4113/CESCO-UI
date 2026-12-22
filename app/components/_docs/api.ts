@@ -213,7 +213,7 @@ export const multiSelectApi: ApiProp[] = [
     type: '(query: string) => MultiSelectOption<T> | null | undefined | Promise<...>',
     defaultValue: 'undefined',
     description:
-      'Enables the Create option. It is offered when the trimmed search text matches no option or chip label (ignoring case), the list is not loading and maxSelected is not reached. Return the created option (a stable value and its label) to select it. Returning null or undefined cancels silently (for example a dismissed dialog); a rejection is a failure that keeps the text and announces labels.createFailed. A pending create is dropped when the selection is replaced from outside (a form library reset, a parent changing the value). The result is applied against the state at that time: a reset, unmount or removed chip during the wait is respected, a controlled parent that rejects the value gets no success announcement, the search is cleared only if it was not edited meanwhile, and a second create is ignored while one is pending. With keepSearchOnSelect the same text does not offer Create again until it changes.',
+      'Enables the Create option. It is offered when the trimmed search text matches no option or chip label (ignoring case), the list is not loading and maxSelected is not reached. Return the created option (a stable value and its label) to select it. Returning null or undefined cancels silently (for example a dismissed dialog); a rejection is a failure that keeps the text and announces labels.createFailed. A pending create is dropped when the selection is replaced from outside (a form library reset, a parent changing the value); the created option is then not added and labels.createDiscarded is announced. The result is applied against the state at that time: a reset, unmount or removed chip during the wait is respected, a controlled parent that rejects the value gets no success announcement, the search is cleared only if it was not edited meanwhile, and a second create is ignored while one is pending. With keepSearchOnSelect the same text does not offer Create again until it changes.',
   },
   {
     name: 'freeTags / tagDelimiters / validateTag',
@@ -227,7 +227,7 @@ export const multiSelectApi: ApiProp[] = [
     type: 'Partial<MultiSelectLabels>',
     defaultValue: 'English labels',
     description:
-      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, actions, tagDuplicate, tagInvalid and tagsAdded. The function labels (optionSelected, optionRemoved, create, created, createFailed, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
+      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid and tagsAdded. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
   },
   {
     name: 'presentation',
@@ -275,7 +275,7 @@ export const multiSelectApi: ApiProp[] = [
     type: '() => void',
     defaultValue: '—',
     description:
-      'Drops a pending onCreate, so its result is ignored. A reset or a replaced value is detected by itself; call cancelCreate from a form reset handler only when the reset leaves the value unchanged (for example, a TanStack Form reset with nothing selected). Exported from each base as useMultiSelect and must be called inside the root.',
+      'Drops a pending onCreate, so its result is ignored. For an explicit form library reset, call cancelCreate whenever the pending operation must be invalidated, so the result is dropped silently. The automatic detection of a replaced value is only a safety net: it announces labels.createDiscarded, and it cannot see a reset that leaves the value unchanged (for example, a TanStack Form reset with nothing selected). Exported from each base as useMultiSelect and must be called inside the root.',
   },
   {
     name: 'MultiSelectGroup / MultiSelectLabel / MultiSelectEmpty',

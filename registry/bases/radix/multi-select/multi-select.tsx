@@ -54,6 +54,8 @@ export type {
 
 type Option = MultiSelectOption<Value>;
 type Presentation = 'chips' | 'trigger';
+// A reserved key for the synthetic Actions group, so it never collides with a real group's name.
+const ACTIONS_GROUP_KEY = '\u0000multi-select-actions';
 const PresentationContext = createContext<Presentation>('chips');
 interface OptionGroup {
   value: string;
@@ -85,7 +87,7 @@ function Provider({
     items: state.options.filter((item) => (item.group ?? '') === group),
   }));
   if (grouped && createItem)
-    groups.push({ value: state.labels.actions, items: [createItem], actions: true });
+    groups.push({ value: ACTIONS_GROUP_KEY, items: [createItem], actions: true });
   const items = grouped ? groups : createItem ? [...state.options, createItem] : state.options;
   // Without a filter option Base UI keeps its own filtering. With Create the filter must let the
   // Create item through, and it matches like Base UI does by default.
@@ -356,7 +358,11 @@ export function MultiSelectList({
     <ComboboxList data-slot="multi-select-list">
       {grouped
         ? (group: OptionGroup) => (
-            <ComboboxGroup key={group.value} items={group.items} data-slot="multi-select-group">
+            <ComboboxGroup
+              key={group.actions ? ACTIONS_GROUP_KEY : group.value}
+              items={group.items}
+              data-slot="multi-select-group"
+            >
               {group.actions ? (
                 <ComboboxLabel data-slot="multi-select-label" className="sr-only">
                   {labels.actions}
@@ -489,9 +495,9 @@ export function MultiSelectSelectedList({
 }
 
 function MultiSelectPopup() {
-  const { freeTags, creatable, options } = useMultiSelect();
-  // A tags-only input has nothing to list, so it gets no popup.
-  if (freeTags && !creatable && options.length === 0) return null;
+  const { freeTags, creatable, options, loading } = useMultiSelect();
+  // A tags-only input has nothing to list, so it gets no popup, except to show that it is loading.
+  if (freeTags && !creatable && options.length === 0 && !loading) return null;
   return (
     <MultiSelectContent>
       <MultiSelectEmpty />

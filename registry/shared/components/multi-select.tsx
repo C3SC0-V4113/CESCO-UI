@@ -37,6 +37,8 @@ export interface MultiSelectLabels {
   created: (label: string, count: number) => string;
   /** Announced when `onCreate` rejected or returned nothing. */
   createFailed: (query: string) => string;
+  /** Announced when `onCreate` succeeded but the selection was replaced or refused, so it was not added. */
+  createDiscarded: (label: string) => string;
   /** Accessible name of the group that holds the Create option when options are grouped. */
   actions: string;
   /** Announced when a typed tag matches a selected value. */
@@ -61,6 +63,7 @@ const defaultMultiSelectLabels: MultiSelectLabels = {
   create: (query) => `Create "${query}"`,
   created: (label, count) => `${label} created, ${count} selected`,
   createFailed: (query) => `Could not create "${query}"`,
+  createDiscarded: (label) => `${label} was created but not added`,
   actions: 'Actions',
   tagDuplicate: (tag) => `${tag} is already selected`,
   tagInvalid: (tag) => `${tag} cannot be added`,
@@ -151,7 +154,8 @@ export interface MultiSelectBaseProps<T extends MultiSelectValue = string> {
    * is selected and its label shown). Returning null or undefined cancels silently, for example when a
    * dialog was dismissed. A rejection is a failure: the text is kept and `labels.createFailed` is
    * announced. A pending create is dropped if the selection is replaced from outside, such as a form
-   * library reset.
+   * library reset: call `cancelCreate` from an explicit reset to drop it silently, otherwise
+   * `labels.createDiscarded` is announced.
    */
   onCreate?: (query: string) => CreatedOption<T> | Promise<CreatedOption<T>>;
   children: React.ReactNode;
@@ -542,13 +546,15 @@ function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>
         if (failed) return fail();
         if (!created) return;
         const option = created as MultiSelectOption<T>;
-        if (now.selected.some((item) => Object.is(item, option.value))) return onCommitted?.();
+        // The result was valid but cannot be added: tell the user, so they do not create it twice.
+        const discard = () => announce(now.labels.createDiscarded(option.label));
         // A selection that is neither what the root proposed nor where it started (a form library
         // reset, a parent replacing the value) invalidates the create. A parent that refused or
         // sorted an unrelated change still matches one of the two, so the create goes ahead.
         const known = [baseline, proposedRef.current ?? baseline];
-        if (!known.some((value) => hasSameMembers(now.selected, value))) return fail();
-        if (now.disabled) return fail();
+        if (!known.some((value) => hasSameMembers(now.selected, value))) return discard();
+        if (now.disabled) return discard();
+        if (now.selected.some((item) => Object.is(item, option.value))) return onCommitted?.();
         // The label is remembered while a controlled parent may still accept the value later.
         setExtraLabels((map) => {
           const next = new Map<MultiSelectValue, string>();
@@ -561,7 +567,7 @@ function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>
           (_previous, after) => now.labels.created(option.label, after.length),
           onCommitted
         );
-        if (committed === null) fail();
+        if (committed === null) discard();
       };
       Promise.resolve()
         .then(() => start.onCreate?.(query))
@@ -766,7 +772,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     const pending = pendingAnnouncement.current;
     if (!pending || hasSameSelection(selected, pending.previous)) return;
     pendingAnnouncement.current = null;
-    if (!hasSameSelection(selected, pending.expected)) return;
+    if (!hasSameMembers(selected, pending.expected)) return;
     queueMicrotask(() => {
       announceCommitted(pending.previous, selected, pending.announcer);
       pending.onCommitted?.();
