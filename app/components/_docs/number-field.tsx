@@ -142,8 +142,10 @@ export function NumberFieldDocsPage({ base }: { base: ComponentBase }) {
       <ComponentPreview example={examples[0]} />
       <InstallationSection name="number-field" />
       <UsageSection
-        usage={`import { NumberField, NumberFieldGroup, NumberFieldInput } from '@/components/number-field';
+        usage={`import { Label } from '@/components/ui/label';
+import { NumberField, NumberFieldGroup, NumberFieldInput } from '@/components/number-field';
 
+<Label htmlFor="quantity">Quantity</Label>
 <NumberField defaultValue={1} min={0}>
   <NumberFieldGroup>
     <NumberFieldInput id="quantity" />
