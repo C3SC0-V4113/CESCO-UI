@@ -17,6 +17,22 @@ function mockClipboard(writeText: (text: string) => Promise<void>) {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
 async function press(name: string) {
   fireEvent.click(screen.getByRole('button', { name }));
   await act(async () => {
@@ -113,6 +129,7 @@ describe.each(bases)('%s copy button', (_base, CopyButton) => {
     expect(status().textContent).toBe('Copied');
 
     await press('Copy');
+    expect(vi.getTimerCount()).toBe(1);
     act(() => {
       vi.advanceTimersByTime(800);
     });
@@ -148,19 +165,154 @@ describe.each(bases)('%s copy button', (_base, CopyButton) => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('does not update state when unmounted before the copy settles', async () => {
-    let resolve!: () => void;
-    mockClipboard(() => new Promise<void>((done) => (resolve = done)));
+  it('does nothing after unmount when the copy is still pending', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    mockClipboard(writeText);
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const pending = deferred<string>();
     const onCopy = vi.fn();
-    const { unmount } = render(<CopyButton value="secret" onCopy={onCopy} />);
+    const { unmount } = render(<CopyButton value={() => pending.promise} onCopy={onCopy} />);
     await press('Copy');
     unmount();
-    await act(async () => resolve());
+    pending.resolve('late');
+    await flush();
 
+    expect(writeText).not.toHaveBeenCalled();
+    expect(onCopy).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
-    expect(onCopy).toHaveBeenCalledWith('secret');
     expect(error).not.toHaveBeenCalled();
+  });
+
+  it('starts the clipboard write synchronously for a string value', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    mockClipboard(writeText);
+    render(<CopyButton value="now" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+
+    expect(writeText).toHaveBeenCalledWith('now');
+  });
+
+  it('starts the clipboard write synchronously for a function returning a string', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    mockClipboard(writeText);
+    render(<CopyButton value={() => 'sync result'} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+
+    expect(writeText).toHaveBeenCalledWith('sync result');
+  });
+
+  it('hands a deferred ClipboardItem to the clipboard for an async value', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const items: Record<string, Promise<Blob>>[] = [];
+    const write = vi.fn(async () => {
+      await items[0]['text/plain'];
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText, write },
+    });
+    vi.stubGlobal(
+      'ClipboardItem',
+      class {
+        constructor(data: Record<string, Promise<Blob>>) {
+          items.push(data);
+        }
+      }
+    );
+    const pending = deferred<string>();
+    const onCopy = vi.fn();
+    render(<CopyButton value={() => pending.promise} onCopy={onCopy} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(writeText).not.toHaveBeenCalled();
+    pending.resolve('deferred text');
+    const blob = await items[0]['text/plain'];
+    expect(blob.type).toBe('text/plain');
+    expect(await blob.text()).toBe('deferred text');
+    await flush();
+    expect(onCopy).toHaveBeenCalledWith('deferred text');
+    expect(status().textContent).toBe('Copied');
+    vi.unstubAllGlobals();
+  });
+
+  it('lets the latest press win when an older async copy resolves last', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    mockClipboard(writeText);
+    const first = deferred<string>();
+    const second = deferred<string>();
+    const queue = [first, second];
+    const onCopy = vi.fn();
+    render(<CopyButton value={() => queue.shift()!.promise} onCopy={onCopy} />);
+
+    await press('Copy');
+    await press('Copy');
+    second.resolve('second');
+    await flush();
+    first.resolve('first');
+    await flush();
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith('second');
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    expect(onCopy).toHaveBeenCalledWith('second');
+    expect(status().textContent).toBe('Copied');
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('ignores a stale failure and a stale ClipboardItem after a newer press', async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined), write },
+    });
+    const items: Record<string, Promise<Blob>>[] = [];
+    vi.stubGlobal(
+      'ClipboardItem',
+      class {
+        constructor(data: Record<string, Promise<Blob>>) {
+          items.push(data);
+        }
+      }
+    );
+    const first = deferred<string>();
+    const second = deferred<string>();
+    const queue = [first, second];
+    const onError = vi.fn();
+    render(<CopyButton value={() => queue.shift()!.promise} onError={onError} />);
+
+    await press('Copy');
+    await press('Copy');
+    second.resolve('second');
+    first.resolve('first');
+    await flush();
+
+    await expect(items[0]['text/plain']).rejects.toThrow('superseded');
+    expect(await (await items[1]['text/plain']).text()).toBe('second');
+    expect(onError).not.toHaveBeenCalled();
+    expect(status().textContent).toBe('Copied');
+    vi.unstubAllGlobals();
+  });
+
+  it('ignores a stale rejection after a newer press', async () => {
+    mockClipboard(vi.fn().mockResolvedValue(undefined));
+    const first = deferred<string>();
+    const queue = [first, undefined];
+    const onError = vi.fn();
+    render(
+      <CopyButton value={() => queue.shift()?.promise ?? Promise.resolve('ok')} onError={onError} />
+    );
+
+    await press('Copy');
+    await press('Copy');
+    first.reject(new Error('old'));
+    await flush();
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(status().textContent).toBe('Copied');
   });
 
   it('overrides the accessible name and announcements through labels', async () => {

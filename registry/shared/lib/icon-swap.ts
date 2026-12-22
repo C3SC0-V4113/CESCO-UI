@@ -6,11 +6,16 @@ import { cva, type VariantProps } from 'class-variance-authority';
  * Put the icons inside a `grid place-items-center` parent and give each one these
  * classes with `state: 'shown'` for the visible icon and `state: 'hidden'` for the rest.
  *
- * Motion rationale: only `opacity`, `scale` and `filter` change, so the work stays on
- * the compositor. The hidden icon is `scale-25` (0.25), transparent and blurred 4px;
- * the blur hides the overlap while both icons are partly visible, so the swap reads as
- * one shape morphing into another. The transition is 300ms with `ease-out`,
- * which starts fast so the icon responds to the press at once, then settles.
+ * Motion rationale: the hidden icon is `scale-25` (0.25), transparent and blurred 4px; the
+ * blur hides the overlap while both icons are partly visible, so the swap reads as one
+ * shape morphing into another. Only `opacity`, `scale` and `filter` actually change, so
+ * only they animate (the `transition` token lists more properties but nothing else
+ * changes). Opacity and scale are compositor-friendly; the blur is not guaranteed to stay
+ * off the main thread and may paint on some browsers, which is acceptable because it
+ * touches one 16px icon for 300ms. The easing is `ease-out`: it starts fast so the icon
+ * responds to the press at once, then settles. The reference recipe uses
+ * `cubic-bezier(0.2, 0, 0, 1)`, but a registry item cannot ship a theme easing token and
+ * the design system lint rejects arbitrary values, so the standard token is used.
  * Animation `auto` drops the transition under `prefers-reduced-motion` (an instant swap
  * that still changes the icon, so motion is never the only cue), `always` keeps it, and
  * `none` never animates.

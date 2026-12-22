@@ -115,11 +115,12 @@ export function CopyButtonDocsPage({ base }: { base: ComponentBase }) {
         </h2>
         <p className="text-sm text-muted-foreground">
           The icons share one grid cell, so the button never changes size. A swap changes only
-          opacity, scale and blur, which the browser animates without layout or paint. The hidden
-          icon rests at 0.25 scale with a 4px blur: the blur hides the overlap while both icons are
-          partly visible, so they read as one shape turning into another. It runs for 300ms with
-          ease-out, which reacts to the press at once and then settles, and every press can
-          interrupt it because transitions retarget from the current value.
+          opacity, scale and blur. Opacity and scale are compositor-friendly; the blur may paint on
+          some browsers, which is acceptable for a 16px icon over 300ms. The hidden icon rests at
+          0.25 scale with a 4px blur: the blur hides the overlap while both icons are partly
+          visible, so they read as one shape turning into another. It uses the ease-out token, which
+          reacts to the press at once and then settles, and every press can interrupt it because
+          transitions retarget from the current value.
         </p>
         <p className="text-sm text-muted-foreground">
           With animation set to auto, users who prefer reduced motion get an instant swap. The icon

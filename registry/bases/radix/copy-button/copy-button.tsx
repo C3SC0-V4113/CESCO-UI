@@ -94,6 +94,7 @@ function CopyButton({
   const [announcement, setAnnouncement] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mounted = useRef(true);
+  const operation = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -112,21 +113,54 @@ function CopyButton({
     }, timeout);
   }
 
-  async function copy() {
+  // Latest press wins: an older copy that is still pending can no longer write to
+  // the clipboard, change the feedback or call the callbacks.
+  function copy() {
+    const id = ++operation.current;
     clearTimeout(timer.current);
     setStatus('idle');
     setAnnouncement('');
-    let resolved: string;
-    try {
-      resolved = typeof value === 'function' ? await value() : value;
-      await navigator.clipboard.writeText(resolved);
-    } catch (error) {
-      if (mounted.current) settle('failed', text.failed);
+    const isCurrent = () => mounted.current && operation.current === id;
+    const succeed = (copied: string) => {
+      if (!isCurrent()) return;
+      settle('copied', text.copied);
+      onCopy?.(copied);
+    };
+    const fail = (error: unknown) => {
+      if (!isCurrent()) return;
+      settle('failed', text.failed);
       onError?.(error);
-      return;
+    };
+
+    try {
+      const produced = typeof value === 'function' ? value() : value;
+      if (typeof produced === 'string') {
+        // Start the write inside the user gesture: Safari rejects it after an await.
+        navigator.clipboard.writeText(produced).then(() => succeed(produced), fail);
+      } else if (typeof ClipboardItem !== 'undefined' && 'write' in navigator.clipboard) {
+        // A deferred ClipboardItem keeps the gesture while the text is still loading.
+        let copied = '';
+        const blob = produced.then((resolved) => {
+          if (!isCurrent()) throw new Error('Copy superseded by a newer press.');
+          copied = resolved;
+          return new Blob([resolved], { type: 'text/plain' });
+        });
+        blob.catch(() => {}); // a superseded press rejects its own item; the write reports it
+        navigator.clipboard
+          .write([new ClipboardItem({ 'text/plain': blob })])
+          .then(() => succeed(copied), fail);
+      } else {
+        produced
+          .then(async (resolved) => {
+            if (!isCurrent()) return;
+            await navigator.clipboard.writeText(resolved);
+            succeed(resolved);
+          })
+          .catch(fail);
+      }
+    } catch (error) {
+      fail(error);
     }
-    if (mounted.current) settle('copied', text.copied);
-    onCopy?.(resolved);
   }
 
   const icons: [CopyStatus, ReactNode][] = [
@@ -177,7 +211,7 @@ function CopyButton({
         variant={variant}
         size={size ?? (children ? 'default' : 'icon')}
         aria-label={children ? ariaLabel : (ariaLabel ?? text.copy)}
-        onClick={() => void copy()}
+        onClick={copy}
         {...props}
       >
         <span data-slot="copy-button-icons" aria-hidden="true" className="grid place-items-center">
