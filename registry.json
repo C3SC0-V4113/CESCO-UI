@@ -16,6 +16,18 @@
       ]
     },
     {
+      "name": "use-media-query",
+      "type": "registry:hook",
+      "title": "Use Media Query",
+      "description": "A hook that tracks whether a CSS media query matches, safe for server rendering.",
+      "files": [
+        {
+          "path": "registry/shared/hooks/use-media-query.ts",
+          "type": "registry:hook"
+        }
+      ]
+    },
+    {
       "name": "multi-select",
       "type": "registry:component",
       "title": "Multi Select",
