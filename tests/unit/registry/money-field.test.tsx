@@ -46,6 +46,20 @@ const commit = (text: string) => {
 };
 
 describe.each(bases)('%s money field', (_base, parts) => {
+  it('does not throw when formatOptions ask for more minimum digits than the currency allows', () => {
+    render(
+      <Controlled
+        parts={parts}
+        currency="JPY"
+        valueUnit="minor"
+        locale="en-US"
+        formatOptions={{ minimumFractionDigits: 4 }}
+        initial={1234}
+      />
+    );
+    expect(input().value).toBe('¥1,234');
+  });
+
   it('shows major units and emits decimals', () => {
     render(<Controlled parts={parts} currency="USD" locale="en-US" initial={1234.5} />);
     expect(input().value).toBe('$1,234.50');

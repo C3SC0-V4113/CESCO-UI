@@ -41,8 +41,8 @@ export function useMoneyFieldProps({
     const extra = JSON.parse(formatOptionsKey) as Intl.NumberFormatOptions;
     const maximum = Math.min(extra.maximumFractionDigits ?? digits, minor ? digits : 20);
     return {
-      minimumFractionDigits: Math.min(extra.minimumFractionDigits ?? digits, maximum),
       ...extra,
+      minimumFractionDigits: Math.min(extra.minimumFractionDigits ?? digits, maximum),
       maximumFractionDigits: maximum,
       style: 'currency',
       currency,
