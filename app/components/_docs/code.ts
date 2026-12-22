@@ -8,12 +8,17 @@ export const SUBMISSION_HELPER_INSTALL_PATH = 'components/submission-result.tsx'
 const SUBMISSION_HELPER_PRIVATE_IMPORT = '@/app/forms/_components/submission-result';
 const SUBMISSION_HELPER_READER_IMPORT = '@/components/submission-result';
 
+/** Matches an import of a registry item entry (`bases/<base>/<item>/<item>`), such as number-field. */
+function registryItemImport(base: ComponentBase) {
+  return new RegExp(`@/registry/bases/${base}/([\\w-]+)/\\1(?=')`, 'g');
+}
+
 export function readExampleSource(base: ComponentBase, name: string, file: string) {
   const exampleRoot = resolve(process.cwd(), 'app/components/_examples');
   const source = readFileSync(resolve(exampleRoot, base, name, file), 'utf8');
 
   return source
-    .replaceAll(`@/registry/bases/${base}/${name}/${name}`, `@/components/${name}`)
+    .replace(registryItemImport(base), '@/components/$1')
     .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/')
     .trim();
 }
@@ -28,7 +33,7 @@ export function readFormExampleSource(
   );
 
   return source
-    .replaceAll(`@/registry/bases/base/${name}/${name}`, `@/components/${name}`)
+    .replace(registryItemImport('base'), '@/components/$1')
     .replaceAll(SUBMISSION_HELPER_PRIVATE_IMPORT, SUBMISSION_HELPER_READER_IMPORT)
     .trim();
 }

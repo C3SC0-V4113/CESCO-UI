@@ -9,22 +9,16 @@ import {
   type MoneyFieldCoreProps,
 } from '@/registry/shared/components/money-field';
 
-type MoneyFieldProps = MoneyFieldCoreProps &
-  Pick<NumberFieldProps, 'className' | 'children' | 'inputProps'>;
+type MoneyFieldProps = MoneyFieldCoreProps & Pick<NumberFieldProps, 'className' | 'children'>;
 
 /**
- * A currency amount field. Without children it renders a group with an input; pass children to
- * add steppers or addons.
+ * A currency amount field. Compose it like `NumberField`: a `NumberFieldGroup` holding a
+ * `NumberFieldInput`, plus any addons or steppers.
  */
-function MoneyField({ children, className, inputProps, ...props }: MoneyFieldProps) {
+function MoneyField({ children, className, ...props }: MoneyFieldProps) {
   const rootProps = useMoneyFieldProps(props);
   return (
-    <NumberField
-      data-slot="money-field"
-      className={className}
-      inputProps={inputProps}
-      {...rootProps}
-    >
+    <NumberField data-slot="money-field" className={className} {...rootProps}>
       {children}
     </NumberField>
   );

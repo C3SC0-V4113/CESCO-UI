@@ -31,7 +31,7 @@ const pages = [
     example: '#example-minor-units',
     codeMarker: '@/components/money-field',
     apiRow: 'valueUnit',
-    examples: ['Minor units', 'With Field'],
+    examples: ['Minor units', 'Whole amounts', 'With Field'],
   },
   {
     name: 'copy-button',

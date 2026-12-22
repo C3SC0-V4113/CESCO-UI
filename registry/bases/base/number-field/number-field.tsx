@@ -2,7 +2,7 @@
 
 import { NumberField as NumberFieldPrimitive } from '@base-ui/react/number-field';
 import { cn } from 'cn';
-import { useId, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, type ComponentProps, type ReactNode, type Ref } from 'react';
 
 import {
   InputGroup,
@@ -14,6 +14,7 @@ import {
   NumberFieldContextProvider,
   NumberFieldLiveRegion,
   useAddonRegistration,
+  useInputIdRegistration,
   useFormReset,
   useNumberFieldContext,
   useNumberFieldCore,
@@ -34,11 +35,11 @@ export type { NumberFieldCoreProps } from '@/registry/shared/components/number-f
 type NumberFieldProps = NumberFieldCoreProps & {
   'data-slot'?: string;
   className?: string;
-  /** Parts of the field. Defaults to a group with an input. */
-  children?: ReactNode;
-  /** Attributes of the default input, such as `aria-label`, `aria-invalid` and `aria-describedby`. */
-  inputProps?: NumberFieldInputProps;
+  /** The parts of the field: a `NumberFieldGroup` holding a `NumberFieldInput`, plus any addons or steppers. */
+  children: ReactNode;
 };
+
+const TEXT_INSERTIONS = new Set(['insertText', 'insertFromDrop', 'insertReplacementText']);
 
 const STEP_REASONS = new Set(['keyboard', 'increment-press', 'decrement-press', 'wheel', 'scrub']);
 
@@ -46,7 +47,6 @@ function NumberField({
   'data-slot': dataSlot = 'number-field',
   className,
   children,
-  inputProps,
   ...props
 }: NumberFieldProps) {
   const { context, announcement } = useNumberFieldCore(props);
@@ -87,11 +87,7 @@ function NumberField({
         id={context.id}
         className={cn('w-full', className)}
       >
-        {children ?? (
-          <NumberFieldGroup>
-            <NumberFieldInput {...inputProps} />
-          </NumberFieldGroup>
-        )}
+        {children}
         <NumberFieldLiveRegion announcement={announcement} />
       </NumberFieldPrimitive.Root>
     </NumberFieldContextProvider>
@@ -107,12 +103,20 @@ function NumberFieldGroup({ className, ...props }: ComponentProps<typeof InputGr
   );
 }
 
-type NumberFieldInputProps = Omit<ComponentProps<typeof NumberFieldPrimitive.Input>, 'ref'> & {
+/**
+ * Native input attributes (`id`, `aria-*`, `placeholder`, `className`, events, `ref`). The field owns
+ * the value, type, input mode and range, so those props are not accepted.
+ */
+type NumberFieldInputProps = Omit<
+  ComponentProps<typeof InputGroupInput>,
+  'ref' | 'type' | 'value' | 'defaultValue' | 'inputMode' | 'min' | 'max' | 'step' | 'name'
+> & {
   ref?: Ref<HTMLInputElement>;
 };
 
 function NumberFieldInput({
   ref,
+  id,
   onPaste,
   onKeyDown,
   onBlur,
@@ -121,15 +125,35 @@ function NumberFieldInput({
   ...props
 }: NumberFieldInputProps) {
   const context = useNumberFieldContext();
+  useInputIdRegistration(id);
   const setRefs = (node: HTMLInputElement | null) => {
     context.setInputNode(node);
     if (typeof ref === 'function') ref(node);
     else if (ref) ref.current = node;
   };
 
+  const { inputRef, syncKey, readOnly, disabled, info } = context;
+  const rejectsDecimal = info.maxFractionDigits === 0 && !info.percent;
+  const decimal = info.decimal;
+  // The primitive lets the decimal separator through when no fraction digits are shown. Key presses
+  // are stopped on keydown below; typed, dropped and replacement text is stopped here, before the
+  // browser inserts it. Paste has its own path, and composition text is left alone.
+  useEffect(() => {
+    const node = inputRef.current;
+    if (!node || !rejectsDecimal || readOnly || disabled) return undefined;
+    const handleBeforeInput = (event: InputEvent) => {
+      if (event.isComposing || !TEXT_INSERTIONS.has(event.inputType)) return;
+      const text = event.data ?? event.dataTransfer?.getData('text/plain') ?? '';
+      if (text.includes(decimal)) event.preventDefault();
+    };
+    node.addEventListener('beforeinput', handleBeforeInput);
+    return () => node.removeEventListener('beforeinput', handleBeforeInput);
+  }, [inputRef, syncKey, rejectsDecimal, decimal, readOnly, disabled]);
+
   return (
     <NumberFieldPrimitive.Input
       ref={setRefs}
+      id={id ?? context.id}
       render={<InputGroupInput />}
       aria-roledescription={context.roleDescription}
       aria-describedby={mergeDescribedBy(ariaDescribedBy, context.describedBy)}
@@ -149,6 +173,20 @@ function NumberFieldInput({
       onKeyDown={(event) => {
         onKeyDown?.(event);
         if (event.defaultPrevented || context.readOnly || context.disabled) return;
+        // Key events inside an IME composition report keyCode 229 and belong to the composition.
+        const composing = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+        if (
+          event.key === decimal &&
+          rejectsDecimal &&
+          !composing &&
+          !event.ctrlKey &&
+          !event.metaKey
+        ) {
+          // The primitive lets the decimal separator through even when no fraction digits are shown.
+          event.preventBaseUIHandler();
+          event.preventDefault();
+          return;
+        }
         if (event.key !== 'PageUp' && event.key !== 'PageDown') return;
         // The primitive leaves PageUp and PageDown to the browser.
         event.preventBaseUIHandler();
@@ -192,11 +230,13 @@ function NumberFieldIncrement({
   children,
   ...props
 }: NumberFieldStepperProps) {
+  const { controlsId } = useNumberFieldContext();
   return (
     <NumberFieldPrimitive.Increment
       data-slot="number-field-increment"
       render={<InputGroupButton variant="ghost" size="icon-sm" />}
       aria-label={ariaLabel}
+      aria-controls={controlsId}
       {...(props as Record<string, unknown>)}
     >
       {children ?? (
@@ -217,11 +257,13 @@ function NumberFieldDecrement({
   children,
   ...props
 }: NumberFieldStepperProps) {
+  const { controlsId } = useNumberFieldContext();
   return (
     <NumberFieldPrimitive.Decrement
       data-slot="number-field-decrement"
       render={<InputGroupButton variant="ghost" size="icon-sm" />}
       aria-label={ariaLabel}
+      aria-controls={controlsId}
       {...(props as Record<string, unknown>)}
     >
       {children ?? (

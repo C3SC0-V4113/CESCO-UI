@@ -180,7 +180,7 @@ describe('per-base example imports', () => {
       'spanish.tsx',
       'use-confirm.tsx',
     ],
-    'money-field': ['default.tsx', 'minor-units.tsx', 'with-field.tsx'],
+    'money-field': ['default.tsx', 'minor-units.tsx', 'whole-amounts.tsx', 'with-field.tsx'],
     'number-field': [
       'currency-es.tsx',
       'currency.tsx',
@@ -236,12 +236,14 @@ describe('per-base example imports', () => {
         for (const file of files) {
           const source = readFileSync(join(directory, file), 'utf8').trim();
           const baseImport = `@/registry/bases/${base}/${name}/${name}`;
-          const installableImport = `@/components/${name}`;
           expect(source).toContain(`from '${baseImport}'`);
           expect(source).not.toMatch(/from ['"]@\/app\//);
 
           const normalized = source
-            .replaceAll(baseImport, installableImport)
+            .replace(
+              new RegExp(`@/registry/bases/${base}/([\\w-]+)/\\1(?=')`, 'g'),
+              '@/components/$1'
+            )
             .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/');
           // Examples that compose another primitive (a Dialog) legitimately differ per base.
           const key = file === 'in-dialog.tsx' ? `${base}:${file}` : file;
