@@ -66,7 +66,8 @@ for (const base of bases) {
       await example.getByRole('button', { name: 'Copy with toast' }).click();
 
       await expect(page.getByText('Copy button pressed', { exact: true })).toBeVisible();
-      await expect(example.getByRole('status').first()).toHaveText('Copied');
+      await expect(example.getByRole('status')).toHaveText(['Copied', '']);
+      await expect(page.locator('[data-slot="toast-title"]')).toHaveText(['Copy button pressed']);
       expect(
         await page.evaluate(() => (window as never as { __copied: string[] }).__copied)
       ).toEqual(['npx shadcn@latest add @cesco/copy-button']);
@@ -86,8 +87,8 @@ for (const base of bases) {
       await example.getByRole('button', { name: 'Copy with toast' }).click();
 
       await expect(page.getByText('Copy button pressed', { exact: true })).toBeVisible();
-      await expect(example.getByRole('status').first()).toHaveText('Copy failed');
-      await expect(page.getByText('Copied', { exact: true })).toHaveCount(0);
+      await expect(example.getByRole('status')).toHaveText(['Copy failed', '']);
+      await expect(page.locator('[data-slot="toast-title"]')).toHaveText(['Copy button pressed']);
     });
 
     test('announces failure and shows custom Spanish labels', async ({ page }) => {
