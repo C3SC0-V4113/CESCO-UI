@@ -1,6 +1,7 @@
 import type { ComponentDocsPage } from './types';
 
 export const componentDocs = {
+  'copy-button': () => import('./copy-button').then((module) => module.CopyButtonDocsPage),
   'multi-select': () => import('./multi-select').then((module) => module.MultiSelectDocsPage),
   'password-input': () => import('./password-input').then((module) => module.PasswordInputDocsPage),
   'phone-input': () => import('./phone-input').then((module) => module.PhoneInputDocsPage),
