@@ -1,12 +1,18 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import {
   Toggletip,
   ToggletipContent,
   ToggletipTrigger,
 } from '@/registry/bases/radix/toggletip/toggletip';
+import { Button } from '@/registry/bases/radix/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from '@/registry/bases/radix/ui/dialog';
 
 function VatNumberHint() {
   return (
@@ -20,8 +26,12 @@ function VatNumberHint() {
 export default function InDialogExample() {
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="outline" />}>Billing details</DialogTrigger>
-      <DialogContent aria-label="Billing details">
+      <DialogTrigger asChild>
+        <Button variant="outline">Billing details</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>Billing details</DialogTitle>
+        <DialogDescription>Check the VAT number before you save.</DialogDescription>
         <VatNumberHint />
       </DialogContent>
     </Dialog>

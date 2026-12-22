@@ -204,10 +204,14 @@ describe('per-base example imports', () => {
           expect(source).toContain(`from '${baseImport}'`);
           expect(source).not.toMatch(/from ['"]@\/app\//);
 
-          const normalized = source.replaceAll(baseImport, installableImport);
-          const expectedNormalized = normalizedSourceByFile.get(file) ?? normalized;
+          const normalized = source
+            .replaceAll(baseImport, installableImport)
+            .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/');
+          // Examples that compose another primitive (a Dialog) legitimately differ per base.
+          const key = file === 'in-dialog.tsx' ? `${base}:${file}` : file;
+          const expectedNormalized = normalizedSourceByFile.get(key) ?? normalized;
           expect(normalized).toBe(expectedNormalized);
-          normalizedSourceByFile.set(file, expectedNormalized);
+          normalizedSourceByFile.set(key, expectedNormalized);
 
           expect(readExampleSource(base, name, file)).toBe(normalized);
           expect(readExampleSource(base, name, file)).not.toContain('@/registry/bases/');

@@ -280,7 +280,7 @@ export const toggletipApi: ApiProp[] = [
     type: 'boolean',
     defaultValue: 'false',
     description:
-      'Disables hover and activation. An open panel closes and onOpenChange(false) is called.',
+      'Disables hover and activation and closes an open panel without calling onOpenChange. Controlled users should also set open to false.',
   },
   {
     name: 'delay',

@@ -327,23 +327,25 @@ describe.each(bases)('%s toggletip', (_base, { Toggletip, Trigger, Content }) =>
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  it('reports a forced close when it becomes disabled and stays closed on re-enable', async () => {
+  it('closes without calling onOpenChange when it becomes disabled', async () => {
     const onOpenChange = vi.fn();
-    function Harness({ isOff }: { isOff: boolean }) {
-      return (
-        <Toggletip open={!isOff} disabled={isOff} onOpenChange={onOpenChange}>
-          <Trigger />
-          <Content>Controlled</Content>
-        </Toggletip>
-      );
-    }
-    const view = render(<Harness isOff={false} />);
+    const view = render(
+      <Toggletip defaultOpen onOpenChange={onOpenChange}>
+        <Trigger />
+        <Content>Text</Content>
+      </Toggletip>
+    );
     await flush(50);
     expect(panel()).not.toBeNull();
-    view.rerender(<Harness isOff />);
+    view.rerender(
+      <Toggletip defaultOpen disabled onOpenChange={onOpenChange}>
+        <Trigger />
+        <Content>Text</Content>
+      </Toggletip>
+    );
     await flush(300);
-    expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(panel()).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('keeps the panel without focus targets: no tabindex on the panel', async () => {
@@ -390,6 +392,58 @@ describe.each(bases)('%s toggletip', (_base, { Toggletip, Trigger, Content }) =>
     document.removeEventListener('keydown', seen, true);
     await flush(300);
     expect(seen).not.toHaveBeenCalled();
+    expect(panel()).toBeNull();
+  });
+
+  it.each([
+    [
+      'a native open dialog',
+      <dialog key="d" open aria-label="Native">
+        <button type="button">Field</button>
+      </dialog>,
+    ],
+    [
+      'a positioned listbox',
+      <div key="l" role="listbox" aria-label="Options">
+        <button type="button">Field</button>
+      </div>,
+    ],
+  ])('yields Escape to %s that has focus', async (name, layer) => {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = real(element, pseudo);
+      // jsdom has no layout: report the listbox as a positioned popup.
+      return name === 'a positioned listbox' && element.getAttribute('role') === 'listbox'
+        ? ({ ...style, position: 'absolute' } as CSSStyleDeclaration)
+        : style;
+    });
+    setup();
+    fireEvent.click(trigger());
+    await flush(50);
+    render(layer);
+    const field = screen.getByRole('button', { name: 'Field', hidden: true });
+    field.focus();
+    const seen = vi.fn();
+    document.addEventListener('keydown', seen, true);
+    fireEvent.keyDown(field, { key: 'Escape' });
+    document.removeEventListener('keydown', seen, true);
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(panel()).not.toBeNull();
+  });
+
+  it('still closes on Escape when focus is in an inline listbox', async () => {
+    setup();
+    fireEvent.click(trigger());
+    await flush(50);
+    render(
+      <div role="listbox" aria-label="Inline">
+        <button type="button">Field</button>
+      </div>
+    );
+    const field = screen.getByRole('button', { name: 'Field', hidden: true });
+    field.focus();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    await flush(300);
     expect(panel()).toBeNull();
   });
 

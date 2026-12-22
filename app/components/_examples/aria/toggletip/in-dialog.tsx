@@ -1,12 +1,17 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import {
   Toggletip,
   ToggletipContent,
   ToggletipTrigger,
 } from '@/registry/bases/aria/toggletip/toggletip';
+import { Button } from '@/registry/bases/aria/ui/button';
+import {
+  Dialog,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from '@/registry/bases/aria/ui/dialog';
 
 function VatNumberHint() {
   return (
@@ -19,11 +24,13 @@ function VatNumberHint() {
 
 export default function InDialogExample() {
   return (
-    <Dialog>
-      <DialogTrigger render={<Button variant="outline" />}>Billing details</DialogTrigger>
-      <DialogContent aria-label="Billing details">
+    <DialogTrigger>
+      <Button variant="outline">Billing details</Button>
+      <Dialog>
+        <DialogTitle>Billing details</DialogTitle>
+        <DialogDescription>Check the VAT number before you save.</DialogDescription>
         <VatNumberHint />
-      </DialogContent>
-    </Dialog>
+      </Dialog>
+    </DialogTrigger>
   );
 }
