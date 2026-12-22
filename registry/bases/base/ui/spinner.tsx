@@ -1,5 +1,3 @@
-import * as React from 'react';
-
 import { cn } from 'cn';
 
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
@@ -7,7 +5,7 @@ import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 function Spinner({ className, ...props }: React.ComponentProps<'svg'>) {
   return (
     <IconPlaceholder
-      lucide="LoaderCircleIcon"
+      lucide="Loader2Icon"
       tabler="IconLoader"
       hugeicons="Loading03Icon"
       phosphor="SpinnerIcon"
