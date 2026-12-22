@@ -233,6 +233,22 @@ describe.each(bases)('%s number field', (_base, parts) => {
     expect(input().value).toBe('12');
   });
 
+  it('leaves a composing decimal key alone', () => {
+    render(
+      <Harness
+        parts={parts}
+        defaultValue={12}
+        locale="en-US"
+        formatOptions={{ maximumFractionDigits: 0 }}
+      />
+    );
+    fireEvent.focus(input());
+    // Browsers report keyCode 229 for key events inside a composition.
+    expect(fireEvent.keyDown(input(), { key: '.', keyCode: 229, isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(input(), { key: '.', keyCode: 229 })).toBe(true);
+    expect(fireEvent.keyDown(input(), { key: '.' })).toBe(_base !== 'base');
+  });
+
   it('keeps the es-ES group separator insertable when no fraction digits show', () => {
     render(
       <Harness

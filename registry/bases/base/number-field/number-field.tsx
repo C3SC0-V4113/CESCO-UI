@@ -173,7 +173,15 @@ function NumberFieldInput({
       onKeyDown={(event) => {
         onKeyDown?.(event);
         if (event.defaultPrevented || context.readOnly || context.disabled) return;
-        if (event.key === decimal && rejectsDecimal && !event.ctrlKey && !event.metaKey) {
+        // Key events inside an IME composition report keyCode 229 and belong to the composition.
+        const composing = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+        if (
+          event.key === decimal &&
+          rejectsDecimal &&
+          !composing &&
+          !event.ctrlKey &&
+          !event.metaKey
+        ) {
           // The primitive lets the decimal separator through even when no fraction digits are shown.
           event.preventBaseUIHandler();
           event.preventDefault();
