@@ -271,6 +271,20 @@
         "radix": ["button", "popover"],
         "aria": ["button", "popover"]
       }
+    },
+    {
+      "name": "truncated-text",
+      "type": "registry:component",
+      "title": "Truncated Text",
+      "description": "Text that is cut off with an ellipsis after a number of lines, with a hook that reports whether it is truncated right now. Shows the full text until the browser has taken over and in print.",
+      "dependencies": ["cn"],
+      "files": [
+        {
+          "path": "registry/shared/components/truncated-text.tsx",
+          "type": "registry:component",
+          "target": "components/truncated-text.tsx"
+        }
+      ]
     }
   ]
 }
