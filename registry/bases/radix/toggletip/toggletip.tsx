@@ -1,6 +1,7 @@
 'use client';
 
 import { cn } from 'cn';
+import { type ComponentProps, type ReactNode } from 'react';
 
 import { Button } from '@/registry/bases/radix/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/registry/bases/radix/ui/popover';
@@ -14,14 +15,12 @@ import {
 } from '@/registry/shared/components/toggletip';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 
-import type * as React from 'react';
-
 export { useToggletip } from '@/registry/shared/components/toggletip';
 export type { ToggletipRootProps } from '@/registry/shared/components/toggletip';
 
 const ignoreOpenChange = () => {};
 
-function PopoverBridge({ children }: { children: React.ReactNode }) {
+function PopoverBridge({ children }: { children: ReactNode }) {
   const { open } = useToggletipContext();
   // The shared state owns every open and close; the primitive only renders and positions.
   return (
@@ -39,7 +38,7 @@ function Toggletip({ children, ...props }: ToggletipRootProps) {
   );
 }
 
-type ToggletipTriggerProps = Omit<React.ComponentProps<typeof Button>, 'asChild' | 'disabled'> & {
+type ToggletipTriggerProps = Omit<ComponentProps<typeof Button>, 'asChild' | 'disabled'> & {
   /** Accessible name of the button. */
   label?: string;
 };
@@ -89,7 +88,7 @@ function ToggletipTrigger({
 }
 
 type ToggletipContentProps = Omit<
-  React.ComponentProps<typeof PopoverContent>,
+  ComponentProps<typeof PopoverContent>,
   'onOpenAutoFocus' | 'onCloseAutoFocus' | 'onEscapeKeyDown' | 'onInteractOutside'
 > & {
   /** Plain-text message sent to the live region. Defaults to the text of the content. */

@@ -2,6 +2,7 @@
 
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip';
 import { cn } from 'cn';
+import { type ComponentProps, type ReactNode } from 'react';
 
 import { Button } from '@/registry/bases/base/ui/button';
 import {
@@ -14,8 +15,6 @@ import {
 } from '@/registry/shared/components/toggletip';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 
-import type * as React from 'react';
-
 export { useToggletip } from '@/registry/shared/components/toggletip';
 export type { ToggletipRootProps } from '@/registry/shared/components/toggletip';
 
@@ -25,7 +24,7 @@ const ignoreOpenChange = () => {};
 // Base UI's Popover is not used on purpose: it manages focus (guards that send Tab into the
 // panel), and a text-only toggletip must never take focus. The Tooltip popup renders and
 // positions the same panel without a trigger, focus manager or dialog role.
-function PanelBridge({ children }: { children: React.ReactNode }) {
+function PanelBridge({ children }: { children: ReactNode }) {
   const { open } = useToggletipContext();
   return (
     <TooltipPrimitive.Root open={open} onOpenChange={ignoreOpenChange}>
@@ -42,7 +41,7 @@ function Toggletip({ children, ...props }: ToggletipRootProps) {
   );
 }
 
-type ToggletipTriggerProps = Omit<React.ComponentProps<typeof Button>, 'render' | 'disabled'> & {
+type ToggletipTriggerProps = Omit<ComponentProps<typeof Button>, 'render' | 'disabled'> & {
   /** Accessible name of the button. */
   label?: string;
 };

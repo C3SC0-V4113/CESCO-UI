@@ -1,6 +1,22 @@
 'use client';
 
-import * as React from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent as ReactClipboardEvent,
+  type Dispatch,
+  type FormEvent as ReactFormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+} from 'react';
 
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 import {
@@ -159,7 +175,7 @@ export interface MultiSelectBaseProps<T extends MultiSelectValue = string> {
    * `labels.createDiscarded` is announced.
    */
   onCreate?: (query: string) => CreatedOption<T> | Promise<CreatedOption<T>>;
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 /** Free tags: typed text becomes a value. Chips only, and only when `string` is a valid value. */
@@ -206,7 +222,7 @@ interface MultiSelectContextValue {
   creating: boolean;
   freeTags: boolean;
   tagDelimiters: readonly string[];
-  formResetting: React.RefObject<boolean>;
+  formResetting: RefObject<boolean>;
   /** Announces a message through the persistent live region. */
   announce: (message: string) => void;
   /** Runs `onCreate` for the query and selects the result once it is confirmed. */
@@ -224,10 +240,10 @@ interface MultiSelectContextValue {
   commitSelection: (value: MultiSelectValue[], onCommitted?: () => void) => boolean;
 }
 
-const MultiSelectContext = React.createContext<MultiSelectContextValue | null>(null);
+const MultiSelectContext = createContext<MultiSelectContextValue | null>(null);
 
 export function useMultiSelect() {
-  const context = React.useContext(MultiSelectContext);
+  const context = useContext(MultiSelectContext);
   if (!context) throw new Error('Multi-select parts must be inside MultiSelectRoot');
   return context;
 }
@@ -250,14 +266,14 @@ export function useMultiSelectSearchOwner() {
     labels,
     requestCreate,
   } = useMultiSelect();
-  const [search, setSearch] = React.useState('');
-  const [doneQuery, setDoneQuery] = React.useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [doneQuery, setDoneQuery] = useState<string | null>(null);
   const query = inputValue ?? search;
-  const queryRef = React.useRef(query);
-  React.useEffect(() => {
+  const queryRef = useRef(query);
+  useEffect(() => {
     queryRef.current = query;
   });
-  const onSearchChange = React.useCallback(
+  const onSearchChange = useCallback(
     (next: string) => {
       if (inputValue === undefined) setSearch(next);
       setDoneQuery((done) => (done !== null && next.trim() !== done ? null : done));
@@ -329,7 +345,7 @@ export function useMultiSelectTagInput() {
   const pattern = new RegExp(separators.map(escapeRegExp).join('|'));
   return {
     /** Returns true when the key was consumed. */
-    onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    onKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
       if (event.nativeEvent.isComposing || event.keyCode === 229) return false;
       if (event.altKey || event.ctrlKey || event.metaKey) return false;
       const isEnter = event.key === 'Enter';
@@ -352,7 +368,7 @@ export function useMultiSelectTagInput() {
     },
     // Virtual keyboards report keydown as "Unidentified", so a typed delimiter only shows up in the
     // new value. Everything before it becomes a tag and the text after it stays in the input.
-    onInput(event: React.FormEvent<HTMLInputElement>) {
+    onInput(event: ReactFormEvent<HTMLInputElement>) {
       const input = event.currentTarget;
       if ('isComposing' in event.nativeEvent && event.nativeEvent.isComposing) return;
       if (tagDelimiters.length === 0 || !tagDelimiters.some((d) => input.value.includes(d))) return;
@@ -362,7 +378,7 @@ export function useMultiSelectTagInput() {
       commit(parts, rest);
     },
     // The pasted text goes in at the caret, so what was already typed is kept.
-    onPaste(event: React.ClipboardEvent<HTMLInputElement>) {
+    onPaste(event: ReactClipboardEvent<HTMLInputElement>) {
       const text = event.clipboardData.getData('text');
       if (!separators.some((separator) => text.includes(separator))) return;
       event.preventDefault();
@@ -396,12 +412,12 @@ const syncFormSlot = (control: HTMLSelectElement | null, currentKey: string) => 
 // Tracks the native form's reset so the selection returns to defaultValue, and flags the reset while
 // it happens so list callbacks that React Aria or Base UI fire during it are ignored.
 function useFormReset(
-  rootRef: React.RefObject<HTMLDivElement | null>,
-  formResetting: React.RefObject<boolean>,
+  rootRef: RefObject<HTMLDivElement | null>,
+  formResetting: RefObject<boolean>,
   onReset: () => void
 ) {
-  const handleReset = React.useEffectEvent(onReset);
-  React.useEffect(() => {
+  const handleReset = useEffectEvent(onReset);
+  useEffect(() => {
     const form = rootRef.current?.closest('form');
     if (!form) return;
     const disposed = { current: false };
@@ -498,35 +514,35 @@ interface CreateAndTagsArgs<T extends MultiSelectValue> {
   announce: (message: string) => void;
   labelLookup: ReadonlyMap<MultiSelectValue, string>;
   validateTag: ((tag: string) => boolean) | undefined;
-  setExtraLabels: React.Dispatch<React.SetStateAction<ReadonlyMap<MultiSelectValue, string>>>;
+  setExtraLabels: Dispatch<SetStateAction<ReadonlyMap<MultiSelectValue, string>>>;
   /** The selection this root last proposed. A different one arriving means it changed from outside. */
-  proposedRef: React.RefObject<readonly MultiSelectValue[] | null>;
+  proposedRef: RefObject<readonly MultiSelectValue[] | null>;
 }
 
 // Creating an option and adding free tags. Both resolve against the state at the time they finish
 // (a latest-props ref), so a reset, an unmount or a removed chip during an async onCreate is respected.
 function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>) {
   const { announce, setExtraLabels, proposedRef } = args;
-  const operation = React.useRef(0);
-  const creatingRef = React.useRef(false);
-  const [creating, setCreating] = React.useState(false);
-  const latest = React.useRef(args);
-  React.useEffect(() => {
+  const operation = useRef(0);
+  const creatingRef = useRef(false);
+  const [creating, setCreating] = useState(false);
+  const latest = useRef(args);
+  useEffect(() => {
     latest.current = args;
   });
-  React.useEffect(
+  useEffect(
     () => () => {
       // Invalidate a create that is still pending when the root unmounts.
       operation.current += 1;
     },
     []
   );
-  const cancelCreate = React.useCallback(() => {
+  const cancelCreate = useCallback(() => {
     operation.current += 1;
     creatingRef.current = false;
     setCreating(false);
   }, []);
-  const requestCreate = React.useCallback(
+  const requestCreate = useCallback(
     (query: string, onCommitted?: () => void) => {
       const start = latest.current;
       if (!start.onCreate || start.disabled || creatingRef.current) return;
@@ -579,7 +595,7 @@ function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>
     },
     [announce, proposedRef, setExtraLabels]
   );
-  const addTags = React.useCallback(
+  const addTags = useCallback(
     (tokens: readonly string[], onCommitted?: () => void) => {
       const now = latest.current;
       const byValue = new Map<MultiSelectValue, string>(
@@ -651,7 +667,7 @@ function useSelectedOptions<T extends MultiSelectValue>(
   selected: readonly T[],
   extraLabels: ReadonlyMap<MultiSelectValue, string>
 ) {
-  const [selectedOptionCache, setSelectedOptionCache] = React.useState<ReadonlyMap<T, string>>(
+  const [selectedOptionCache, setSelectedOptionCache] = useState<ReadonlyMap<T, string>>(
     () => new Map()
   );
   const rememberedValues = new Set<T>([...defaultValue, ...selected]);
@@ -705,19 +721,19 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   loading = false,
   children,
 }: MultiSelectInternalProps<T>) {
-  const rootRef = React.useRef<HTMLDivElement>(null);
-  const formResetting = React.useRef(false);
-  const proposedRef = React.useRef<readonly MultiSelectValue[] | null>(null);
-  const pendingAnnouncement = React.useRef<{
+  const rootRef = useRef<HTMLDivElement>(null);
+  const formResetting = useRef(false);
+  const proposedRef = useRef<readonly MultiSelectValue[] | null>(null);
+  const pendingAnnouncement = useRef<{
     previous: readonly MultiSelectValue[];
     expected: readonly MultiSelectValue[];
     onCommitted?: () => void;
     announcer?: Announcer;
   } | null>(null);
-  const [extraLabels, setExtraLabels] = React.useState<ReadonlyMap<MultiSelectValue, string>>(
+  const [extraLabels, setExtraLabels] = useState<ReadonlyMap<MultiSelectValue, string>>(
     () => new Map()
   );
-  const [uncontrolled, setUncontrolled] = React.useState<readonly T[]>(defaultValue);
+  const [uncontrolled, setUncontrolled] = useState<readonly T[]>(defaultValue);
   const selected = value ?? uncontrolled;
   const { selectedOptionCache, selectedOptions } = useSelectedOptions(
     options,
@@ -725,7 +741,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     selected,
     extraLabels
   );
-  const handleInputValueChange = React.useCallback(
+  const handleInputValueChange = useCallback(
     (next: string) => {
       onInputValueChange?.(next);
     },
@@ -738,23 +754,21 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     { length: Math.max(selected.length, baselineValues.length) },
     (_, index) => ({ current: selected[index], baseline: baselineValues[index] })
   );
-  const [announcement, setAnnouncement] = React.useState<{ id: number; message: string } | null>(
-    null
-  );
-  React.useEffect(() => {
+  const [announcement, setAnnouncement] = useState<{ id: number; message: string } | null>(null);
+  useEffect(() => {
     if (!announcement) return;
     const timer = setTimeout(() => setAnnouncement(null), 5000);
     return () => clearTimeout(timer);
   }, [announcement]);
-  const mergedLabels = React.useMemo(() => ({ ...defaultMultiSelectLabels, ...labels }), [labels]);
-  const announce = React.useCallback((message: string) => {
+  const mergedLabels = useMemo(() => ({ ...defaultMultiSelectLabels, ...labels }), [labels]);
+  const announce = useCallback((message: string) => {
     setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
   }, []);
-  const labelLookup = React.useMemo(
+  const labelLookup = useMemo(
     () => new Map<MultiSelectValue, string>([...extraLabels, ...selectedOptionCache]),
     [extraLabels, selectedOptionCache]
   );
-  const announceChange = React.useCallback(
+  const announceChange = useCallback(
     (
       previous: readonly MultiSelectValue[],
       next: readonly MultiSelectValue[],
@@ -768,8 +782,8 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     },
     [announce, labelLookup, mergedLabels, options]
   );
-  const announceCommitted = React.useEffectEvent(announceChange);
-  React.useEffect(() => {
+  const announceCommitted = useEffectEvent(announceChange);
+  useEffect(() => {
     const pending = pendingAnnouncement.current;
     if (!pending || hasSameMembers(selected, pending.previous)) return;
     pendingAnnouncement.current = null;
@@ -779,7 +793,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       pending.onCommitted?.();
     });
   }, [selected]);
-  const applyValue = React.useCallback(
+  const applyValue = useCallback(
     (
       next: MultiSelectValue[],
       shouldAnnounce: boolean | Announcer = false,
@@ -816,14 +830,14 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     },
     [announceChange, disabled, maxSelected, onValueChange, selected, value]
   );
-  const setValue = React.useCallback(
+  const setValue = useCallback(
     (next: MultiSelectValue[]) => {
       pendingAnnouncement.current = null;
       applyValue(next);
     },
     [applyValue]
   );
-  const commitSelection = React.useCallback(
+  const commitSelection = useCallback(
     (next: MultiSelectValue[], onCommitted?: () => void) =>
       applyValue(next, true, onCommitted) !== null,
     [applyValue]
@@ -852,7 +866,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     else onValueChange?.(resetValue);
   };
   useFormReset(rootRef, formResetting, handleReset);
-  const removeValue = React.useCallback(
+  const removeValue = useCallback(
     (removedValue: MultiSelectValue, restoreFocus = true) => {
       const index = selected.findIndex((item) => Object.is(item, removedValue));
       if (index < 0) return;
@@ -886,7 +900,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     },
     [applyValue, selected]
   );
-  const context = React.useMemo(
+  const context = useMemo(
     () => ({
       options,
       value: selected,

@@ -2,7 +2,15 @@
 
 import { Combobox as ComboboxPrimitive } from '@base-ui/react';
 import { cn } from 'cn';
-import { createContext, useContext, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 
 import { Badge } from '@/registry/bases/base/ui/badge';
 import { Button } from '@/registry/bases/base/ui/button';
@@ -42,8 +50,6 @@ import {
   createItemQuery,
 } from '@/registry/shared/lib/multi-select-search';
 
-import type * as React from 'react';
-
 export { useMultiSelect };
 export type {
   MultiSelectFreeTagProps,
@@ -67,7 +73,7 @@ function Provider({
   children,
   presentation,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
   presentation: 'chips' | 'trigger';
 }) {
   const state = useMultiSelect();
@@ -166,7 +172,7 @@ function Provider({
   );
 }
 
-type RootImplProps<T extends Value> = MultiSelectInternalProps<T> & { children: React.ReactNode };
+type RootImplProps<T extends Value> = MultiSelectInternalProps<T> & { children: ReactNode };
 
 function RootImpl<T extends Value>({
   children,
@@ -186,7 +192,7 @@ export function MultiSelectRoot<T extends Value = string>(props: MultiSelectRoot
   return <RootImpl {...(props as RootImplProps<T>)} />;
 }
 
-export function MultiSelectChips(props: React.ComponentProps<'div'>) {
+export function MultiSelectChips(props: ComponentProps<'div'>) {
   return <ComboboxChips {...props} data-slot="multi-select-chips" />;
 }
 
@@ -220,7 +226,7 @@ export function MultiSelectChipList({
   children,
 }: {
   max?: number;
-  children?: (option: Option) => React.ReactNode;
+  children?: (option: Option) => ReactNode;
 }) {
   const { selectedOptions: selected, labels } = useMultiSelect();
   const visible = max === undefined ? selected : selected.slice(0, Math.max(0, max));
@@ -245,7 +251,7 @@ export function MultiSelectChipList({
   );
 }
 
-export function MultiSelectInput(props: React.ComponentProps<'input'>) {
+export function MultiSelectInput(props: ComponentProps<'input'>) {
   const { labels, invalid, value, removeValue } = useMultiSelect();
   const tags = useMultiSelectTagInput();
   return (
@@ -278,7 +284,7 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
   );
 }
 
-export function MultiSelectTrigger(props: React.ComponentProps<'button'>) {
+export function MultiSelectTrigger(props: ComponentProps<'button'>) {
   const { invalid } = useMultiSelect();
   return (
     <ComboboxTrigger
@@ -290,7 +296,7 @@ export function MultiSelectTrigger(props: React.ComponentProps<'button'>) {
     />
   );
 }
-export function MultiSelectValue({ children }: { children?: (option: Option) => React.ReactNode }) {
+export function MultiSelectValue({ children }: { children?: (option: Option) => ReactNode }) {
   const { value, labels, selectedOptions } = useMultiSelect();
   return (
     <span data-slot="multi-select-value" className="min-w-0 overflow-hidden">
@@ -317,7 +323,7 @@ export function MultiSelectValue({ children }: { children?: (option: Option) => 
     </span>
   );
 }
-export function MultiSelectContent({ children, ...props }: React.ComponentProps<'div'>) {
+export function MultiSelectContent({ children, ...props }: ComponentProps<'div'>) {
   const presentation = useContext(PresentationContext);
   return (
     <ComboboxContent {...props} data-slot="multi-select-content">
@@ -326,7 +332,7 @@ export function MultiSelectContent({ children, ...props }: React.ComponentProps<
     </ComboboxContent>
   );
 }
-export function MultiSelectSearch(props: React.ComponentProps<'input'>) {
+export function MultiSelectSearch(props: ComponentProps<'input'>) {
   const { labels } = useMultiSelect();
   return (
     <>
@@ -344,9 +350,9 @@ export function MultiSelectList({
   children,
   createItem,
 }: {
-  children: (option: Option) => React.ReactNode;
+  children: (option: Option) => ReactNode;
   /** Customize the Create row. Defaults to `<MultiSelectCreate item={item} />`. */
-  createItem?: (item: Option) => React.ReactNode;
+  createItem?: (item: Option) => ReactNode;
 }) {
   const { options, labels } = useMultiSelect();
   const grouped = options.some((item) => item.group !== undefined);
@@ -397,7 +403,7 @@ export function MultiSelectCreate({
   children,
 }: {
   item: Option;
-  children?: React.ReactNode | ((state: MultiSelectCreateState) => React.ReactNode);
+  children?: ReactNode | ((state: MultiSelectCreateState) => ReactNode);
 }) {
   const { creating } = useMultiSelect();
   const state = {
@@ -427,13 +433,7 @@ export function MultiSelectCreate({
     </ComboboxItem>
   );
 }
-export function MultiSelectItem({
-  option,
-  children,
-}: {
-  option: Option;
-  children?: React.ReactNode;
-}) {
+export function MultiSelectItem({ option, children }: { option: Option; children?: ReactNode }) {
   const { value, maxSelected } = useMultiSelect();
   return (
     <ComboboxItem
@@ -454,12 +454,10 @@ export function MultiSelectEmpty() {
   if (loading || (freeTags && !creatable)) return null;
   return <ComboboxEmpty data-slot="multi-select-empty">{labels.empty}</ComboboxEmpty>;
 }
-export function MultiSelectGroup(
-  props: React.ComponentProps<'div'> & { items?: readonly Option[] }
-) {
+export function MultiSelectGroup(props: ComponentProps<'div'> & { items?: readonly Option[] }) {
   return <ComboboxGroup {...props} data-slot="multi-select-group" />;
 }
-export function MultiSelectLabel(props: React.ComponentProps<'div'>) {
+export function MultiSelectLabel(props: ComponentProps<'div'>) {
   return <ComboboxLabel {...props} data-slot="multi-select-label" />;
 }
 export function MultiSelectClear() {
@@ -479,7 +477,7 @@ export function MultiSelectClear() {
 export function MultiSelectSelectedList({
   children,
 }: {
-  children?: (option: Option) => React.ReactNode;
+  children?: (option: Option) => ReactNode;
 }) {
   const { selectedOptions } = useMultiSelect();
   return (

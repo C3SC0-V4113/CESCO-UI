@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -8,8 +8,6 @@ import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
 import { useMultiSelect } from '@/registry/shared/components/multi-select';
-
-import type * as React from 'react';
 
 const options = [
   { value: 'apple', label: 'Apple', group: 'Fruit' },
@@ -49,7 +47,7 @@ const mixedOptions: { value: string | number; label: string }[] = [
 ];
 const mixedDefault: (string | number)[] = ['1'];
 
-function Rerenderable({ render: renderForm }: { render: () => React.ReactNode }) {
+function Rerenderable({ render: renderForm }: { render: () => ReactNode }) {
   const [count, setCount] = useState(0);
   return (
     <>

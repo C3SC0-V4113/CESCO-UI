@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from 'cn';
-import { useCallback } from 'react';
+import { useCallback, type ComponentProps, type ReactNode } from 'react';
 
 import { Button } from '@/registry/bases/aria/ui/button';
 import { Popover } from '@/registry/bases/aria/ui/popover';
@@ -15,8 +15,6 @@ import {
 } from '@/registry/shared/components/toggletip';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 
-import type * as React from 'react';
-
 export { useToggletip } from '@/registry/shared/components/toggletip';
 export type { ToggletipRootProps } from '@/registry/shared/components/toggletip';
 
@@ -24,7 +22,7 @@ function Toggletip(props: ToggletipRootProps) {
   return <ToggletipRoot activation="press" {...props} />;
 }
 
-type ToggletipTriggerProps = Omit<React.ComponentProps<typeof Button>, 'isDisabled'> & {
+type ToggletipTriggerProps = Omit<ComponentProps<typeof Button>, 'isDisabled'> & {
   /** Accessible name of the button. */
   label?: string;
 };
@@ -74,7 +72,7 @@ function ToggletipTrigger({
 }
 
 type ToggletipContentProps = Omit<
-  React.ComponentProps<typeof Popover>,
+  ComponentProps<typeof Popover>,
   | 'isOpen'
   | 'defaultOpen'
   | 'onOpenChange'
@@ -93,7 +91,7 @@ type ToggletipContentProps = Omit<
   sideOffset?: number;
   /** Shift in pixels along the alignment axis. */
   alignOffset?: number;
-  children?: React.ReactNode;
+  children?: ReactNode;
   /** Plain-text message sent to the live region. Defaults to the text of the content. */
   announcement?: string;
 };
