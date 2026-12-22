@@ -75,6 +75,15 @@ const hasSameSelection = (
   next: readonly MultiSelectValue[]
 ) => current.length === next.length && current.every((item, index) => Object.is(item, next[index]));
 
+// Same members, in any order: a parent may sort or normalize the value it echoes back.
+const hasSameMembers = (
+  current: readonly MultiSelectValue[],
+  next: readonly MultiSelectValue[]
+) => {
+  const nextSet = new Set(next);
+  return current.length === next.length && current.every((item) => nextSet.has(item));
+};
+
 function selectionMessage<T extends MultiSelectValue>(
   previous: readonly MultiSelectValue[],
   next: readonly MultiSelectValue[],
@@ -307,8 +316,9 @@ export function useMultiSelectTagInput() {
       if (keepSearchOnSelect) return;
       // The input event reaches the library's own change handler after this one, so the text that
       // stays in the input is set once that has run.
-      if (rest === '') onSearchChange('');
-      else queueMicrotask(() => onSearchChange(rest));
+      // Always deferred, also when nothing is left, or the library's handler would write the
+      // delimiter back.
+      queueMicrotask(() => onSearchChange(rest));
     });
   const separators = [...tagDelimiters, '\n', '\r'];
   const pattern = new RegExp(separators.map(escapeRegExp).join('|'));
@@ -339,6 +349,7 @@ export function useMultiSelectTagInput() {
     // new value. Everything before it becomes a tag and the text after it stays in the input.
     onInput(event: React.FormEvent<HTMLInputElement>) {
       const input = event.currentTarget;
+      if ('isComposing' in event.nativeEvent && event.nativeEvent.isComposing) return;
       if (tagDelimiters.length === 0 || !tagDelimiters.some((d) => input.value.includes(d))) return;
       if (creating) return;
       const parts = input.value.split(pattern);
@@ -530,12 +541,14 @@ function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>
         // A rejection is a failure. null or undefined is a deliberate cancel: nothing is announced.
         if (failed) return fail();
         if (!created) return;
-        // A selection this root did not propose (a form library reset, a parent replacing the value)
-        // invalidates the create, so its result is not added to the new selection.
-        if (!hasSameSelection(now.selected, proposedRef.current ?? baseline)) return;
-        if (now.disabled) return fail();
         const option = created as MultiSelectOption<T>;
         if (now.selected.some((item) => Object.is(item, option.value))) return onCommitted?.();
+        // A selection that is neither what the root proposed nor where it started (a form library
+        // reset, a parent replacing the value) invalidates the create. A parent that refused or
+        // sorted an unrelated change still matches one of the two, so the create goes ahead.
+        const known = [baseline, proposedRef.current ?? baseline];
+        if (!known.some((value) => hasSameMembers(now.selected, value))) return fail();
+        if (now.disabled) return fail();
         // The label is remembered while a controlled parent may still accept the value later.
         setExtraLabels((map) => {
           const next = new Map<MultiSelectValue, string>();

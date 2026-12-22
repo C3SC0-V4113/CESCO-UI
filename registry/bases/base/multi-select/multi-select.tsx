@@ -44,6 +44,7 @@ import {
 
 import type * as React from 'react';
 
+export { useMultiSelect };
 export type {
   MultiSelectFreeTagProps,
   MultiSelectLabels,

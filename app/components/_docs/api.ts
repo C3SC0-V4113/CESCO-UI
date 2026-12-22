@@ -271,6 +271,13 @@ export const multiSelectApi: ApiProp[] = [
       'The Create row is a real option of the list. MultiSelectList renders it for you; pass createItem to render your own with MultiSelectCreate. Its children can be a function that receives { query, label, pending }: the raw trimmed search text, the formatted row text, and whether onCreate is running. The row has data-slot="multi-select-create". The loading row that every MultiSelectContent shows while loading (below the search field in trigger mode) has data-slot="multi-select-loading", and a separate polite status region announces it so it never replaces a selection message.',
   },
   {
+    name: 'useMultiSelect().cancelCreate',
+    type: '() => void',
+    defaultValue: '—',
+    description:
+      'Drops a pending onCreate, so its result is ignored. A reset or a replaced value is detected by itself; call cancelCreate from a form reset handler only when the reset leaves the value unchanged (for example, a TanStack Form reset with nothing selected). Exported from each base as useMultiSelect and must be called inside the root.',
+  },
+  {
     name: 'MultiSelectGroup / MultiSelectLabel / MultiSelectEmpty',
     type: 'composition',
     defaultValue: '—',

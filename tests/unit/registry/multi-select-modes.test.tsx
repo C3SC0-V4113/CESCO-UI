@@ -343,7 +343,61 @@ describe.each([
         await screen.findByRole('button', { name: 'Remove Apple', hidden: true })
       ).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Remove Plum', hidden: true })).toBeNull();
-      expect(screen.queryByText(/created|Could not create/)).toBeNull();
+      expect(screen.getByText('Could not create "Plum"')).toBeTruthy();
+    });
+
+    it('still creates when the parent refuses an unrelated change while pending', async () => {
+      const pending = deferred<Created>();
+      function Refusing() {
+        const [value, setValue] = useState<string[]>(['apple']);
+        return (
+          <A.MultiSelect
+            options={options}
+            aria-label="Food"
+            value={value}
+            onValueChange={(next) => {
+              if (next.length < value.length) return;
+              setValue(next);
+            }}
+            onCreate={() => pending.promise}
+          />
+        );
+      }
+      render(<Refusing />);
+      const input = screen.getByRole('combobox', { name: 'Food' }) as HTMLInputElement;
+      focus(input);
+      type(baseName, input, 'Plum');
+      fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
+      await flush();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Apple', hidden: true }));
+      await act(async () => pending.resolve({ value: 'plum', label: 'Plum' }));
+      await screen.findByRole('button', { name: 'Remove Plum', hidden: true });
+      expect(screen.getByRole('button', { name: 'Remove Apple', hidden: true })).toBeTruthy();
+    });
+
+    it('still creates when the parent sorts the value it echoes back', async () => {
+      const pending = deferred<Created>();
+      function Sorting() {
+        const [value, setValue] = useState<string[]>(['carrot']);
+        return (
+          <A.MultiSelect
+            options={options}
+            aria-label="Food"
+            value={value}
+            onValueChange={(next) => setValue([...next].sort())}
+            onCreate={() => pending.promise}
+          />
+        );
+      }
+      render(<Sorting />);
+      const input = screen.getByRole('combobox', { name: 'Food' }) as HTMLInputElement;
+      focus(input);
+      type(baseName, input, 'Aaa');
+      fireEvent.click(await screen.findByRole('option', { name: 'Create "Aaa"' }));
+      await flush();
+      await act(async () => pending.resolve({ value: 'aaa', label: 'Aaa' }));
+      await screen.findByRole('button', { name: 'Remove Aaa', hidden: true });
+      expect(screen.getByRole('button', { name: 'Remove Carrot', hidden: true })).toBeTruthy();
     });
 
     it('ignores a result after cancelCreate, for a reset that leaves the value unchanged', async () => {
@@ -578,6 +632,27 @@ describe.each([
       fireEvent.input(input, { target: { value: 'abc,de' }, inputType: 'insertText' });
       await screen.findByRole('button', { name: 'Remove abc', hidden: true });
       await waitFor(() => expect(input.value).toBe('de'));
+    });
+
+    it('clears a trailing delimiter typed on a virtual keyboard', async () => {
+      const { input } = tagSetup();
+      fireEvent.input(input, { target: { value: 'abc,' }, inputType: 'insertText' });
+      await screen.findByRole('button', { name: 'Remove abc', hidden: true });
+      await waitFor(() => expect(input.value).toBe(''));
+    });
+
+    it('ignores a delimiter inside an IME composition', async () => {
+      const { input } = tagSetup();
+      fireEvent.input(input, {
+        target: { value: 'abc,' },
+        inputType: 'insertCompositionText',
+        isComposing: true,
+      });
+      await flush();
+      expect(screen.queryByRole('button', { name: 'Remove abc', hidden: true })).toBeNull();
+      // Positive control: the same input outside a composition does split.
+      fireEvent.input(input, { target: { value: 'abd,' }, inputType: 'insertText' });
+      await screen.findByRole('button', { name: 'Remove abd', hidden: true });
     });
 
     it('does not add the pending Create text as a tag on Enter', async () => {
