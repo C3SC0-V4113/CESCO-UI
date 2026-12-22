@@ -213,7 +213,7 @@ export const multiSelectApi: ApiProp[] = [
     type: '(query: string) => MultiSelectOption<T> | null | undefined | Promise<...>',
     defaultValue: 'undefined',
     description:
-      'Enables the Create option. It is offered when the trimmed search text matches no option or chip label (ignoring case), the list is not loading and maxSelected is not reached. Return the created option (a stable value and its label) to select it, or null/undefined to cancel; a rejection counts as a failure. The result is applied against the state at that time: a reset, unmount or removed chip during the wait is respected, a controlled parent that rejects the value gets no success announcement, the search is cleared only if it was not edited meanwhile, and a second create is ignored while one is pending. With keepSearchOnSelect the same text does not offer Create again until it changes.',
+      'Enables the Create option. It is offered when the trimmed search text matches no option or chip label (ignoring case), the list is not loading and maxSelected is not reached. Return the created option (a stable value and its label) to select it. Returning null or undefined cancels silently (for example a dismissed dialog); a rejection is a failure that keeps the text and announces labels.createFailed. A pending create is dropped when the selection is replaced from outside (a form library reset, a parent changing the value). The result is applied against the state at that time: a reset, unmount or removed chip during the wait is respected, a controlled parent that rejects the value gets no success announcement, the search is cleared only if it was not edited meanwhile, and a second create is ignored while one is pending. With keepSearchOnSelect the same text does not offer Create again until it changes.',
   },
   {
     name: 'freeTags / tagDelimiters / validateTag',
@@ -227,7 +227,7 @@ export const multiSelectApi: ApiProp[] = [
     type: 'Partial<MultiSelectLabels>',
     defaultValue: 'English labels',
     description:
-      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, actions, tagDuplicate, tagInvalid and tagsAdded. The function labels build the Create row text and the polite status messages, for example "Design selected, 2 selected". The optionSelected and optionRemoved pair are functions that build the polite status message announced after a selection change, for example "Design selected, 2 selected".',
+      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, actions, tagDuplicate, tagInvalid and tagsAdded. The function labels (optionSelected, optionRemoved, create, created, createFailed, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
   },
   {
     name: 'presentation',
@@ -262,6 +262,13 @@ export const multiSelectApi: ApiProp[] = [
     defaultValue: '—',
     description:
       'Render the popup. MultiSelectList accepts a function that receives an option; items accept custom children.',
+  },
+  {
+    name: 'MultiSelectCreate / MultiSelectList createItem',
+    type: '({ item, children }) / (item: Option) => ReactNode',
+    defaultValue: 'plus icon and labels.create(query)',
+    description:
+      'The Create row is a real option of the list. MultiSelectList renders it for you; pass createItem to render your own with MultiSelectCreate. Its children can be a function that receives { query, label, pending }: the raw trimmed search text, the formatted row text, and whether onCreate is running. The row has data-slot="multi-select-create". The loading row that every MultiSelectContent shows while loading (below the search field in trigger mode) has data-slot="multi-select-loading", and a separate polite status region announces it so it never replaces a selection message.',
   },
   {
     name: 'MultiSelectGroup / MultiSelectLabel / MultiSelectEmpty',

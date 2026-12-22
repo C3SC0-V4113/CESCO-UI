@@ -58,6 +58,11 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/multi-select/creatable')),
     aria: lazy(() => import('../_examples/aria/multi-select/creatable')),
   },
+  'custom-create': {
+    base: lazy(() => import('../_examples/base/multi-select/custom-create')),
+    radix: lazy(() => import('../_examples/radix/multi-select/custom-create')),
+    aria: lazy(() => import('../_examples/aria/multi-select/custom-create')),
+  },
   'free-tags': {
     base: lazy(() => import('../_examples/base/multi-select/free-tags')),
     radix: lazy(() => import('../_examples/radix/multi-select/free-tags')),
@@ -158,14 +163,21 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
     creatable: {
       title: 'Creatable',
       description:
-        'Pass onCreate to offer a Create option when the search text matches no label. Return the created option, or a Promise of it; its value is selected and its label is shown. The option is a real item of the list, so arrow keys and a pointer reach it. Create is chosen explicitly: it is never highlighted by itself, and it is hidden while loading, at the selection limit, and when an existing label matches. If onCreate rejects or returns nothing, the text is kept and labels.createFailed is announced.',
+        'Pass onCreate to offer a Create option when the search text matches no label. Return the created option, or a Promise of it; its value is selected and its label is shown. The option is a real item of the list, so arrow keys and a pointer reach it. Create is chosen explicitly: it is never highlighted by itself, and it is hidden while loading, at the selection limit, and when an existing label matches. If onCreate rejects, the text is kept and labels.createFailed is announced; returning nothing cancels silently.',
       source: readExampleSource(base, 'multi-select', 'creatable.tsx'),
       preview: renderPreview(previews['creatable']),
+    },
+    'custom-create': {
+      title: 'Custom Create row',
+      description:
+        'Render your own Create row with MultiSelectList createItem and MultiSelectCreate. The render function receives the raw query, the row label and whether onCreate is running, so you can show a swatch, an icon or extra text without parsing the label.',
+      source: readExampleSource(base, 'multi-select', 'custom-create.tsx'),
+      preview: renderPreview(previews['custom-create']),
     },
     'free-tags': {
       title: 'Free tags',
       description:
-        'With freeTags on the chips presentation, Enter (and each tagDelimiters key) turns the typed text into a value. Pasting delimited text adds several tags. Tags are deduplicated ignoring case, a typed label that names an option selects that option, and validateTag can reject a tag. Rejections are announced. Enter with no text, or with an active option, keeps its usual behavior, including submitting a form. freeTags needs a value type that accepts any string and is ignored by the trigger presentation.',
+        'With freeTags on the chips presentation, Enter (and each tagDelimiters key) turns the typed text into a value. Pasting delimited text adds several tags. Tags are deduplicated ignoring case, a typed label that names an option selects that option, and validateTag can reject a tag. Rejections are announced. Enter with no text, or with an active option, keeps its usual behavior, including submitting a form. Delimiters also work on virtual keyboards, where the key event does not identify the character. freeTags needs a value type that accepts any string and is ignored by the trigger presentation; a tags-only input gets no popup.',
       source: readExampleSource(base, 'multi-select', 'free-tags.tsx'),
       preview: renderPreview(previews['free-tags']),
     },

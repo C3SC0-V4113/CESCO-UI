@@ -20,8 +20,11 @@ export default function SpanishLabelsExample() {
       options={items}
       value={selected}
       onValueChange={setSelected}
+      freeTags
+      tagDelimiters={[',']}
       onCreate={(name) => {
-        const created = { value: name.toLowerCase(), label: name };
+        // Prefix the value so a new team never collides with an existing one.
+        const created = { value: `equipo-${name.toLowerCase()}`, label: name };
         setItems((current) => [...current, created]);
         return created;
       }}
@@ -31,13 +34,19 @@ export default function SpanishLabelsExample() {
         empty: 'Sin resultados',
         clear: 'Borrar selección',
         loading: 'Cargando opciones',
+        overflow: (count) => `+${count} más`,
         remove: (label) => `Quitar ${label}`,
+        selectedCount: (count) => `${count} seleccionados`,
         optionSelected: (label, count) => `${label} seleccionado, ${count} seleccionados`,
         optionRemoved: (label, count) => `${label} quitado, ${count} seleccionados`,
         create: (query) => `Crear "${query}"`,
         created: (label, count) => `${label} creado, ${count} seleccionados`,
         createFailed: (query) => `No se pudo crear "${query}"`,
         actions: 'Acciones',
+        tagDuplicate: (tag) => `${tag} ya está seleccionado`,
+        tagInvalid: (tag) => `${tag} no se puede añadir`,
+        tagsAdded: (added, skipped, count) =>
+          `${added} añadidos${skipped ? `, ${skipped} omitidos` : ''}, ${count} seleccionados`,
       }}
     />
   );
