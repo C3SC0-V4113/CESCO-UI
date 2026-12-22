@@ -708,17 +708,17 @@ export const moneyFieldApi: ApiProp[] = [
   },
   {
     name: 'formatOptions',
-    type: 'Intl.NumberFormatOptions',
+    type: 'MoneyFormatOptions',
     defaultValue: 'undefined',
     description:
-      'Extra format options. style and currency are owned by the field. In minor mode the fraction digits never exceed the minor unit digits.',
+      'Display options only: currencyDisplay, currencySign, signDisplay, useGrouping and minimumIntegerDigits, plus minimumFractionDigits and maximumFractionDigits when allowDecimals is true (never above the minor unit digits in minor mode). Options that change the number or its precision, such as notation, roundingIncrement and significant digits, are not accepted and are ignored.',
   },
   {
     name: 'allowDecimals',
     type: 'boolean',
     defaultValue: 'true',
     description:
-      'Whether the field takes cents. With false it shows and accepts whole amounts only: the fraction digits are 0, a typed decimal separator is rejected like any invalid character, and a pasted decimal amount is rejected with the paste error. Incoming values round to whole major units (half away from zero), min rounds up, max rounds down and step is a whole number of at least 1, so the text, onValueChange and the form value agree. It wins over formatOptions fraction and significant digits. In minor mode $12 is 1200.',
+      'Whether the field takes cents. With false it shows and accepts whole amounts only: the fraction digits are 0, a typed decimal separator is rejected like any invalid character, and a pasted decimal amount is rejected with the paste error. Incoming values round to whole major units (half away from zero), min rounds up, max rounds down and step is a whole number of at least 1, so the text, onValueChange and the form value agree. It wins over formatOptions fraction digits. If no whole amount fits min and max, both collapse to the whole amount nearest their midpoint and development logs an error. In minor mode $12 is 1200.',
   },
   {
     name: 'children',

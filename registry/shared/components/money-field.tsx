@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { fromMinorUnits, getMinorUnitDigits, toMinorUnits } from '../lib/number-format';
 
@@ -25,14 +25,40 @@ export type MoneyFieldCoreProps = Omit<NumberFieldCoreProps, 'formatOptions'> & 
    *   like the displayed text (`valueUnit="minor"`, `1250` EUR shows `13 €`, submits `13` and emits
    *   `1300` on the next change). Rounding alone never calls `onValueChange`.
    * - `min` rounds up, `max` rounds down, and `step` is at least one major unit and a whole number.
-   * - It wins over `formatOptions`: fraction digits are forced to 0 and `minimumSignificantDigits`,
-   *   `maximumSignificantDigits` and `roundingPriority` are ignored.
+   * - When no whole amount fits the bounds (`ceil(min) > floor(max)`, such as `[12.2, 12.8]`), both
+   *   bounds collapse to the whole amount nearest their midpoint, and development logs an error.
+   * - It wins over `formatOptions`: fraction digits are forced to 0 (see `formatOptions`).
    * `valueUnit="minor"` stays correct: `$12` is `1200`.
    */
   allowDecimals?: boolean;
-  /** Extra `Intl.NumberFormat` options. `style` and `currency` are owned by the field. */
-  formatOptions?: Omit<Intl.NumberFormatOptions, 'style' | 'currency'>;
+  /**
+   * Display options only. `style` and `currency` are owned by the field, and any option that could
+   * change the number or its precision (`notation`, `roundingIncrement`, `roundingMode`,
+   * `roundingPriority`, significant digits, `trailingZeroDisplay`, ...) is not accepted and is
+   * ignored at runtime. `minimumFractionDigits` and `maximumFractionDigits` apply only when
+   * `allowDecimals` is `true`, capped to the minor unit digits in minor mode.
+   */
+  formatOptions?: MoneyFormatOptions;
 };
+
+export type MoneyFormatOptions = Pick<
+  Intl.NumberFormatOptions,
+  | 'currencyDisplay'
+  | 'currencySign'
+  | 'signDisplay'
+  | 'useGrouping'
+  | 'minimumIntegerDigits'
+  | 'minimumFractionDigits'
+  | 'maximumFractionDigits'
+>;
+
+const ALLOWED_FORMAT_OPTIONS = [
+  'currencyDisplay',
+  'currencySign',
+  'signDisplay',
+  'useGrouping',
+  'minimumIntegerDigits',
+] as const;
 
 const roundHalfAwayFromZero = (amount: number) =>
   Math.sign(amount) * Math.round(Math.abs(amount)) || 0;
@@ -56,11 +82,14 @@ export function useMoneyFieldProps({
   const minor = valueUnit === 'minor';
   const formatOptionsKey = JSON.stringify(formatOptions ?? {});
   const resolvedFormatOptions = useMemo(() => {
-    const extra = JSON.parse(formatOptionsKey) as Intl.NumberFormatOptions;
-    if (!allowDecimals) {
-      delete extra.minimumSignificantDigits;
-      delete extra.maximumSignificantDigits;
-      delete extra.roundingPriority;
+    const parsed = JSON.parse(formatOptionsKey) as Intl.NumberFormatOptions;
+    const extra: Intl.NumberFormatOptions = {};
+    for (const key of ALLOWED_FORMAT_OPTIONS) {
+      if (parsed[key] !== undefined) Object.assign(extra, { [key]: parsed[key] });
+    }
+    if (allowDecimals) {
+      extra.minimumFractionDigits = parsed.minimumFractionDigits;
+      extra.maximumFractionDigits = parsed.maximumFractionDigits;
     }
     const maximum = allowDecimals
       ? Math.min(extra.maximumFractionDigits ?? digits, minor ? digits : 20)
@@ -84,6 +113,24 @@ export function useMoneyFieldProps({
   };
   const toField = (amount: number | null | undefined) => toBound(amount, roundHalfAwayFromZero);
   const wholeStep = toMajor(step);
+  let minField = toBound(min, Math.ceil);
+  let maxField = toBound(max, Math.floor);
+  let emptyIntervalMessage: string | null = null;
+  if (!allowDecimals && minField != null && maxField != null && minField > maxField) {
+    const rawMin = toMajor(min) as number;
+    const rawMax = toMajor(max) as number;
+    emptyIntervalMessage =
+      `MoneyField: no whole amount fits min ${rawMin} and max ${rawMax} with allowDecimals={false}. ` +
+      'Both bounds use the whole amount nearest their midpoint.';
+    minField = roundHalfAwayFromZero((rawMin + rawMax) / 2);
+    maxField = minField;
+  }
+  // Logged once per distinct pair of bounds, and only in development.
+  useEffect(() => {
+    if (emptyIntervalMessage && process.env.NODE_ENV !== 'production') {
+      console.error(emptyIntervalMessage);
+    }
+  }, [emptyIntervalMessage]);
   return {
     ...rest,
     value: toField(value),
@@ -91,8 +138,8 @@ export function useMoneyFieldProps({
     onValueChange: onValueChange
       ? (next) => onValueChange(!minor || next == null ? next : toMinorUnits(next, digits))
       : undefined,
-    min: toBound(min, Math.ceil) ?? undefined,
-    max: toBound(max, Math.floor) ?? undefined,
+    min: minField ?? undefined,
+    max: maxField ?? undefined,
     step:
       wholeStep == null || allowDecimals
         ? (wholeStep ?? undefined)

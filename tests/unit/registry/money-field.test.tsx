@@ -341,12 +341,57 @@ describe.each(bases)('%s money field', (_base, parts) => {
       renderForm({
         locale: 'en-US',
         defaultValue: 12.34,
-        formatOptions: { maximumSignificantDigits: 5 },
+        formatOptions: { maximumSignificantDigits: 5 } as MoneyProps['formatOptions'],
       });
       expect(submitted()).toBe('12');
       expect(input().value).toBe('€12');
       commit('€12.5');
       expect(input().value).toBe('€12');
     });
+
+    it.each([
+      ['roundingIncrement', { roundingIncrement: 5 }, 13, '13'],
+      ['compact notation', { notation: 'compact' }, 1234, '1234'],
+    ])('ignores %s so display, emit and submit agree', (_name, options, amount, expected) => {
+      const onValueChange = vi.fn();
+      renderForm({
+        defaultValue: amount,
+        formatOptions: options as MoneyProps['formatOptions'],
+        onValueChange,
+      });
+      expect(input().value.replace(/\D/g, '')).toBe(expected);
+      expect(submitted()).toBe(expected);
+      expect(onValueChange).not.toHaveBeenCalled();
+      commit('12,5');
+      // Base UI emits its lenient reading while typing and restores the amount on blur.
+      expect(onValueChange.mock.lastCall?.[0] ?? Number(expected)).toBe(Number(expected));
+      expect(submitted()).toBe(expected);
+    });
+
+    it('collapses an interval with no whole amount to its midpoint', () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const onValueChange = vi.fn();
+      renderForm({ defaultValue: 12.5, min: 12.2, max: 12.8, onValueChange });
+      expect(input().value.replace(/\s/g, ' ')).toBe('13 €');
+      expect(submitted()).toBe('13');
+      commit('20');
+      expect(input().value.replace(/\s/g, ' ')).toBe('13 €');
+      expect(submitted()).toBe('13');
+      expect(onValueChange.mock.lastCall?.[0] ?? 13).toBe(13);
+      error.mockRestore();
+    });
+  });
+
+  it('only keeps display options when decimals are allowed', () => {
+    render(
+      <Controlled
+        parts={parts}
+        currency="EUR"
+        locale="en-US"
+        formatOptions={{ roundingIncrement: 5, notation: 'compact' } as MoneyProps['formatOptions']}
+        initial={1234.5}
+      />
+    );
+    expect(input().value).toBe('€1,234.50');
   });
 });
