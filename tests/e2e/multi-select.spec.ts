@@ -736,3 +736,72 @@ test.describe('React Aria search text', () => {
     await expect(input).toHaveValue('zz');
   });
 });
+
+for (const base of bases) {
+  test.describe(`${base.label} creatable, async and free tags`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.goto('/e2e/multi-select');
+      await waitForHydration(page);
+    });
+
+    test('creates with the keyboard, tags with Enter and comma, and submits plain values', async ({
+      page,
+    }) => {
+      const input = page.getByRole('combobox', { name: `${base.label} tags` });
+      await input.click();
+      await input.pressSequentially('Plum');
+      const create = page.getByRole('option', { name: 'Create "Plum"' });
+      await expect(create).toBeVisible();
+      await input.press('ArrowDown');
+      await expect(input).toHaveAttribute(
+        'aria-activedescendant',
+        (await create.getAttribute('id'))!
+      );
+      await input.press('Enter');
+      await expect(
+        page.getByRole('button', { name: 'Remove Plum', includeHidden: true })
+      ).toBeVisible();
+      await input.pressSequentially('free');
+      await input.press('Enter');
+      await input.pressSequentially('comma,');
+      await expect(
+        page.getByRole('button', { name: 'Remove free', includeHidden: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Remove comma', includeHidden: true })
+      ).toBeVisible();
+      await input.press('Escape');
+      await page.getByRole('button', { name: `Submit ${base.label} tags` }).click();
+      await expect(page.getByLabel(`${base.label} submitted tags`)).toHaveText(
+        '["id-plum","free","comma"]'
+      );
+    });
+
+    test('creates with a click and Escape does not create', async ({ page }) => {
+      const input = page.getByRole('combobox', { name: `${base.label} tags` });
+      await input.click();
+      await input.pressSequentially('Kiwi');
+      await input.press('ArrowDown');
+      await input.press('Escape');
+      await expect(
+        page.getByRole('button', { name: 'Remove Kiwi', includeHidden: true })
+      ).toHaveCount(0);
+      // Closing the list may discard the typed text, so set it again.
+      await input.fill('Kiwi');
+      await page.getByRole('option', { name: 'Create "Kiwi"' }).click();
+      await expect(
+        page.getByRole('button', { name: 'Remove Kiwi', includeHidden: true })
+      ).toBeVisible();
+    });
+
+    test('shows loading, then consumer results, without a No results flash', async ({ page }) => {
+      const input = page.getByRole('combobox', { name: `${base.label} remote` });
+      await input.click();
+      await input.pressSequentially('sup');
+      await expect(page.locator('[data-slot="multi-select-loading"]')).toBeVisible();
+      await expect(page.locator('[data-slot="multi-select-empty"]')).toHaveCount(0);
+      await expect(page.getByRole('option', { name: 'Support' })).toBeVisible();
+      await expect(page.locator('[data-slot="multi-select-loading"]')).toHaveCount(0);
+    });
+  });
+}
