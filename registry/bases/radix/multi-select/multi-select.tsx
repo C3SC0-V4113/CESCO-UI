@@ -1,7 +1,8 @@
 'use client';
 
+import { Combobox as ComboboxPrimitive } from '@base-ui/react';
 import { cn } from 'cn';
-import { useRef, useState } from 'react';
+import { createContext, useContext, useMemo, useRef, useState } from 'react';
 
 import { Badge } from '@/registry/bases/radix/ui/badge';
 import { Button } from '@/registry/bases/radix/ui/button';
@@ -21,23 +22,46 @@ import {
   ComboboxTrigger,
 } from '@/registry/bases/radix/ui/combobox';
 import {
+  MultiSelectLoadingRow,
   MultiSelectRoot as SharedRoot,
   useMultiSelect,
   useMultiSelectSearchOwner,
+  useMultiSelectTagInput,
+  type MultiSelectBaseProps,
+  type MultiSelectFreeTagProps,
+  type MultiSelectInternalProps,
+  type MultiSelectNoFreeTagProps,
   type MultiSelectOption,
   type MultiSelectRootProps,
   type MultiSelectValue as Value,
 } from '@/registry/shared/components/multi-select';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
+import {
+  MultiSelectSearchProvider,
+  isCreateItem,
+  createItemQuery,
+} from '@/registry/shared/lib/multi-select-search';
 
 import type * as React from 'react';
 
+export { useMultiSelect };
 export type {
+  MultiSelectFreeTagProps,
+  MultiSelectLabels,
   MultiSelectOption,
   MultiSelectRootProps,
 } from '@/registry/shared/components/multi-select';
 
 type Option = MultiSelectOption<Value>;
+type Presentation = 'chips' | 'trigger';
+// A reserved key for the synthetic Actions group, so it never collides with a real group's name.
+const ACTIONS_GROUP_KEY = '\u0000multi-select-actions';
+const PresentationContext = createContext<Presentation>('chips');
+interface OptionGroup {
+  value: string;
+  items: Option[];
+  actions?: boolean;
+}
 
 function Provider({
   children,
@@ -47,80 +71,119 @@ function Provider({
   presentation: 'chips' | 'trigger';
 }) {
   const state = useMultiSelect();
-  const { query, onSearchChange, selectFromList } = useMultiSelectSearchOwner();
+  const search = useMultiSelectSearchOwner();
+  const { query, onSearchChange, selectFromList, createItem, createFromList } = search;
+  const searchValue = useMemo(() => ({ query, onSearchChange }), [query, onSearchChange]);
   const [open, setOpen] = useState(false);
   const selectionCommitted = useRef(false);
+  const { contains } = ComboboxPrimitive.useFilter();
   const selected = state.selectedOptions;
   const grouped = state.options.some((item) => item.group !== undefined);
-  const groups = Array.from(new Set(state.options.map((item) => item.group ?? ''))).map(
-    (group) => ({
-      value: group,
-      items: state.options.filter((item) => (item.group ?? '') === group),
-    })
-  );
+  // The Create option is a real item of the collection, so arrows and the active descendant reach it.
+  const groups: OptionGroup[] = Array.from(
+    new Set(state.options.map((item) => item.group ?? ''))
+  ).map((group) => ({
+    value: group,
+    items: state.options.filter((item) => (item.group ?? '') === group),
+  }));
+  if (grouped && createItem)
+    groups.push({ value: ACTIONS_GROUP_KEY, items: [createItem], actions: true });
+  const items = grouped ? groups : createItem ? [...state.options, createItem] : state.options;
+  // Without a filter option Base UI keeps its own filtering. With Create the filter must let the
+  // Create item through, and it matches like Base UI does by default.
+  const filter = !state.filter
+    ? null
+    : createItem
+      ? (item: Option, text: string, toString?: (item: Option) => string) =>
+          isCreateItem(item) || contains(toString ? toString(item) : item.label, text)
+      : undefined;
   return (
-    <Combobox
-      multiple
-      items={grouped ? groups : state.options}
-      inputValue={query}
-      open={open}
-      onOpenChange={(nextOpen, eventDetails) => {
-        // Close after a confirmed selection, so a controlled parent can reject it.
-        if (
-          !nextOpen &&
-          eventDetails.reason === 'item-press' &&
-          (presentation !== 'chips' || state.keepSearchOnSelect || !selectionCommitted.current)
-        )
-          eventDetails.cancel();
-        else setOpen(nextOpen);
-      }}
-      onInputValueChange={(next, eventDetails) => {
-        if (eventDetails.isItemPress) {
-          eventDetails.cancel();
-          return;
-        }
-        onSearchChange(next);
-      }}
-      value={selected}
-      disabled={state.disabled}
-      isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
-      itemToStringLabel={(item: Option) => item.label}
-      onValueChange={(items: Option[], eventDetails) => {
-        if (eventDetails.reason === 'escape-key') return;
-        const next = [
-          ...items.map((item) => item.value),
-          ...state.value.filter((value) => !state.options.some((option) => option.value === value)),
-        ];
-        if (eventDetails.reason === 'item-press') {
-          selectionCommitted.current = false;
-          selectFromList(next, (queryAtSelection) => {
-            selectionCommitted.current = true;
-            // Base UI's default: only a selection made from a filtered list closes it.
-            if (
-              presentation === 'chips' &&
-              !state.keepSearchOnSelect &&
-              queryAtSelection.trim() !== ''
-            )
-              setOpen(false);
-          });
-        } else state.setValue(next);
-      }}
-    >
-      {children}
-    </Combobox>
+    <MultiSelectSearchProvider value={searchValue}>
+      <Combobox
+        multiple
+        items={items}
+        filter={filter}
+        inputValue={query}
+        open={open}
+        onOpenChange={(nextOpen, eventDetails) => {
+          // Close after a confirmed selection, so a controlled parent can reject it.
+          if (
+            !nextOpen &&
+            eventDetails.reason === 'item-press' &&
+            (presentation !== 'chips' || state.keepSearchOnSelect || !selectionCommitted.current)
+          )
+            eventDetails.cancel();
+          else setOpen(nextOpen);
+        }}
+        onInputValueChange={(next, eventDetails) => {
+          if (eventDetails.isItemPress) {
+            eventDetails.cancel();
+            return;
+          }
+          onSearchChange(next);
+        }}
+        value={selected}
+        disabled={state.disabled}
+        isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
+        itemToStringLabel={(item: Option) => item.label}
+        onValueChange={(items: Option[], eventDetails) => {
+          if (eventDetails.reason === 'escape-key') return;
+          if (items.some(isCreateItem)) {
+            // Never select the Create item: cancel Base UI's own selection, close and clearing, and
+            // let the confirmed result decide.
+            eventDetails.cancel();
+            selectionCommitted.current = false;
+            createFromList((cleared) => {
+              selectionCommitted.current = true;
+              if (presentation === 'chips' && cleared) setOpen(false);
+            });
+            return;
+          }
+          const next = [
+            ...items.map((item) => item.value),
+            ...state.value.filter(
+              (value) => !state.options.some((option) => option.value === value)
+            ),
+          ];
+          if (eventDetails.reason === 'item-press') {
+            selectionCommitted.current = false;
+            selectFromList(next, (queryAtSelection) => {
+              selectionCommitted.current = true;
+              // Base UI's default: only a selection made from a filtered list closes it.
+              if (
+                presentation === 'chips' &&
+                !state.keepSearchOnSelect &&
+                queryAtSelection.trim() !== ''
+              )
+                setOpen(false);
+            });
+          } else state.setValue(next);
+        }}
+      >
+        {children}
+      </Combobox>
+    </MultiSelectSearchProvider>
   );
 }
 
-export function MultiSelectRoot<T extends Value = string>({
+type RootImplProps<T extends Value> = MultiSelectInternalProps<T> & { children: React.ReactNode };
+
+function RootImpl<T extends Value>({
   children,
   presentation = 'chips',
   ...props
-}: MultiSelectRootProps<T>) {
+}: RootImplProps<T>) {
   return (
-    <SharedRoot {...props}>
-      <Provider presentation={presentation}>{children}</Provider>
+    <SharedRoot {...props} presentation={presentation}>
+      <PresentationContext.Provider value={presentation}>
+        <Provider presentation={presentation}>{children}</Provider>
+      </PresentationContext.Provider>
     </SharedRoot>
   );
+}
+
+export function MultiSelectRoot<T extends Value = string>(props: MultiSelectRootProps<T>) {
+  return <RootImpl {...(props as RootImplProps<T>)} />;
 }
 
 export function MultiSelectChips(props: React.ComponentProps<'div'>) {
@@ -184,14 +247,24 @@ export function MultiSelectChipList({
 
 export function MultiSelectInput(props: React.ComponentProps<'input'>) {
   const { labels, invalid, value, removeValue } = useMultiSelect();
+  const tags = useMultiSelectTagInput();
   return (
     <ComboboxChipsInput
       placeholder={labels.searchPlaceholder}
       aria-invalid={invalid || undefined}
       {...props}
+      onPaste={(event) => {
+        props.onPaste?.(event);
+        if (!event.defaultPrevented) tags?.onPaste(event);
+      }}
+      onInput={(event) => {
+        props.onInput?.(event);
+        tags?.onInput(event);
+      }}
       onKeyDownCapture={(event) => {
         props.onKeyDownCapture?.(event);
         if (event.defaultPrevented) return;
+        if (tags?.onKeyDown(event)) return;
         if (event.key === 'Backspace' && event.currentTarget.value === '' && value.length > 0) {
           props.onKeyDown?.(event);
           if (event.defaultPrevented) return;
@@ -244,36 +317,114 @@ export function MultiSelectValue({ children }: { children?: (option: Option) => 
     </span>
   );
 }
-export function MultiSelectContent(props: React.ComponentProps<'div'>) {
-  return <ComboboxContent {...props} data-slot="multi-select-content" />;
+export function MultiSelectContent({ children, ...props }: React.ComponentProps<'div'>) {
+  const presentation = useContext(PresentationContext);
+  return (
+    <ComboboxContent {...props} data-slot="multi-select-content">
+      {presentation === 'chips' && <MultiSelectLoadingRow />}
+      {children}
+    </ComboboxContent>
+  );
 }
 export function MultiSelectSearch(props: React.ComponentProps<'input'>) {
   const { labels } = useMultiSelect();
   return (
-    <ComboboxInput
-      showTrigger={false}
-      placeholder={labels.searchPlaceholder}
-      {...props}
-      data-slot="multi-select-search"
-    />
+    <>
+      <ComboboxInput
+        showTrigger={false}
+        placeholder={labels.searchPlaceholder}
+        {...props}
+        data-slot="multi-select-search"
+      />
+      <MultiSelectLoadingRow />
+    </>
   );
 }
-export function MultiSelectList({ children }: { children: (option: Option) => React.ReactNode }) {
-  const { options } = useMultiSelect();
+export function MultiSelectList({
+  children,
+  createItem,
+}: {
+  children: (option: Option) => React.ReactNode;
+  /** Customize the Create row. Defaults to `<MultiSelectCreate item={item} />`. */
+  createItem?: (item: Option) => React.ReactNode;
+}) {
+  const { options, labels } = useMultiSelect();
   const grouped = options.some((item) => item.group !== undefined);
+  const renderItem = (item: Option) =>
+    isCreateItem(item)
+      ? (createItem?.(item) ?? <MultiSelectCreate key="multi-select-create" item={item} />)
+      : children(item);
   return (
     <ComboboxList data-slot="multi-select-list">
       {grouped
-        ? (group: { value: string; items: Option[] }) => (
-            <ComboboxGroup key={group.value} items={group.items} data-slot="multi-select-group">
-              {group.value && (
-                <ComboboxLabel data-slot="multi-select-label">{group.value}</ComboboxLabel>
+        ? (group: OptionGroup) => (
+            <ComboboxGroup
+              key={group.actions ? ACTIONS_GROUP_KEY : group.value}
+              items={group.items}
+              data-slot="multi-select-group"
+            >
+              {group.actions ? (
+                <ComboboxLabel data-slot="multi-select-label" className="sr-only">
+                  {labels.actions}
+                </ComboboxLabel>
+              ) : (
+                group.value && (
+                  <ComboboxLabel data-slot="multi-select-label">{group.value}</ComboboxLabel>
+                )
               )}
-              <ComboboxCollection>{children}</ComboboxCollection>
+              <ComboboxCollection>{renderItem}</ComboboxCollection>
             </ComboboxGroup>
           )
-        : children}
+        : renderItem}
     </ComboboxList>
+  );
+}
+export interface MultiSelectCreateState {
+  /** The search text the row would create, as typed (trimmed). */
+  query: string;
+  /** The row text, `labels.create(query)`. */
+  label: string;
+  /** True while `onCreate` is running. The row is disabled meanwhile. */
+  pending: boolean;
+}
+
+/**
+ * The Create row. It is never selected; activating it asks the root to run `onCreate`. Pass a render
+ * function as children to customize it, for example to show a swatch or an icon for the query.
+ */
+export function MultiSelectCreate({
+  item,
+  children,
+}: {
+  item: Option;
+  children?: React.ReactNode | ((state: MultiSelectCreateState) => React.ReactNode);
+}) {
+  const { creating } = useMultiSelect();
+  const state = {
+    query: createItemQuery(item) ?? item.label,
+    label: item.label,
+    pending: creating,
+  };
+  return (
+    <ComboboxItem
+      data-slot="multi-select-create"
+      value={item}
+      disabled={creating}
+      aria-disabled={creating || undefined}
+    >
+      {(typeof children === 'function' ? children(state) : children) ?? (
+        <>
+          <IconPlaceholder
+            lucide="PlusIcon"
+            tabler="IconPlus"
+            hugeicons="Add01Icon"
+            phosphor="PlusIcon"
+            remixicon="RiAddLine"
+          />
+          <span className="min-w-0 truncate">{item.label}</span>
+        </>
+      )}
+    </ComboboxItem>
   );
 }
 export function MultiSelectItem({
@@ -298,12 +449,10 @@ export function MultiSelectItem({
   );
 }
 export function MultiSelectEmpty() {
-  const { labels, loading } = useMultiSelect();
-  return (
-    <ComboboxEmpty data-slot="multi-select-empty">
-      {loading ? labels.loading : labels.empty}
-    </ComboboxEmpty>
-  );
+  const { labels, loading, freeTags, creatable } = useMultiSelect();
+  // While loading, the loading row says it. With free tags a typed text is a tag, not a miss.
+  if (loading || (freeTags && !creatable)) return null;
+  return <ComboboxEmpty data-slot="multi-select-empty">{labels.empty}</ComboboxEmpty>;
 }
 export function MultiSelectGroup(
   props: React.ComponentProps<'div'> & { items?: readonly Option[] }
@@ -346,6 +495,9 @@ export function MultiSelectSelectedList({
 }
 
 function MultiSelectPopup() {
+  const { freeTags, creatable, options, loading } = useMultiSelect();
+  // A tags-only input has nothing to list, so it gets no popup, except to show that it is loading.
+  if (freeTags && !creatable && options.length === 0 && !loading) return null;
   return (
     <MultiSelectContent>
       <MultiSelectEmpty />
@@ -367,16 +519,19 @@ function MultiSelectDefaultControl({ label }: { label: string }) {
   );
 }
 
-export function MultiSelect<T extends Value = string>(
-  props: Omit<MultiSelectRootProps<T>, 'children' | 'presentation'> & { 'aria-label'?: string }
-) {
+export type MultiSelectProps<T extends Value = string> = Omit<MultiSelectBaseProps<T>, 'children'> &
+  ([string] extends [T] ? MultiSelectFreeTagProps : MultiSelectNoFreeTagProps) & {
+    'aria-label'?: string;
+  };
+
+export function MultiSelect<T extends Value = string>(props: MultiSelectProps<T>) {
   const { 'aria-label': ariaLabel, ...root } = props;
   return (
-    <MultiSelectRoot {...root}>
+    <RootImpl {...(root as MultiSelectInternalProps<T>)}>
       <MultiSelectDefaultControl
         label={ariaLabel ?? root.labels?.placeholder ?? 'Select options'}
       />
       <MultiSelectPopup />
-    </MultiSelectRoot>
+    </RootImpl>
   );
 }

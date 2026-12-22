@@ -2,10 +2,15 @@ import type { ComponentDocsPage } from './types';
 
 export const componentDocs = {
   'money-field': () => import('./money-field').then((module) => module.MoneyFieldDocsPage),
+  'confirm-dialog': () => import('./confirm-dialog').then((module) => module.ConfirmDialogDocsPage),
+  'copy-button': () => import('./copy-button').then((module) => module.CopyButtonDocsPage),
   'multi-select': () => import('./multi-select').then((module) => module.MultiSelectDocsPage),
   'number-field': () => import('./number-field').then((module) => module.NumberFieldDocsPage),
   'password-input': () => import('./password-input').then((module) => module.PasswordInputDocsPage),
   'phone-input': () => import('./phone-input').then((module) => module.PhoneInputDocsPage),
+  toggletip: () => import('./toggletip').then((module) => module.ToggletipDocsPage),
+  'use-media-query': () =>
+    import('./use-media-query').then((module) => module.UseMediaQueryDocsPage),
   'use-hydrated': () => import('./use-hydrated').then((module) => module.UseHydratedDocsPage),
 } satisfies Record<string, () => Promise<ComponentDocsPage>>;
 

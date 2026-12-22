@@ -34,6 +34,15 @@ const pages = [
     examples: ['Minor units', 'With Field'],
   },
   {
+    name: 'copy-button',
+    title: 'Copy Button',
+    input: '#preview [data-slot="copy-button"]',
+    example: '#example-icon-only',
+    codeMarker: '@/components/copy-button',
+    apiRow: 'Button attributes',
+    examples: ['Icon only', 'With text', 'Custom labels', 'Animation'],
+  },
+  {
     name: 'password-input',
     title: 'Password Input',
     input: '#password-default',

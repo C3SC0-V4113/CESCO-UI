@@ -14,6 +14,13 @@ export const passwordInputApi: ApiProp[] = [
     description: 'Accessible name of the visibility control while the value is visible.',
   },
   {
+    name: 'animation',
+    type: "'auto' | 'always' | 'none'",
+    defaultValue: '"auto"',
+    description:
+      'Icon swap animation. auto respects reduced motion, always ignores it, none disables it.',
+  },
+  {
     name: 'InputGroupInput attributes',
     type: 'InputGroupInput props (except type)',
     defaultValue: '—',
@@ -198,14 +205,36 @@ export const multiSelectApi: ApiProp[] = [
     name: 'loading',
     type: 'boolean',
     defaultValue: 'false',
-    description: 'Show the loading label in the empty state while results are loading.',
+    description:
+      'Show a visible loading row (decorative spinner plus labels.loading) and announce it once when loading starts. Create is unavailable while loading, so a stale result is never taken as proof that nothing matches.',
+  },
+  {
+    name: 'filter',
+    type: 'boolean',
+    defaultValue: 'true',
+    description:
+      'Filter options by the search text inside the component. Set false when you own the options (server search); the list then shows exactly what you pass. Debounce in your own code, as in the async search example.',
+  },
+  {
+    name: 'onCreate',
+    type: '(query: string) => MultiSelectOption<T> | null | undefined | Promise<...>',
+    defaultValue: 'undefined',
+    description:
+      'Enables the Create option. It is offered when the trimmed search text matches no option or chip label (ignoring case), the list is not loading and maxSelected is not reached. Return the created option (a stable value and its label) to select it. Returning null or undefined cancels silently (for example a dismissed dialog); a rejection is a failure that keeps the text and announces labels.createFailed. A pending create is dropped when the selection is replaced from outside (a form library reset, a parent changing the value); the created option is then not added and labels.createDiscarded is announced. The result is applied against the state at that time: a reset, unmount or removed chip during the wait is respected, a controlled parent that rejects the value gets no success announcement, the search is cleared only if it was not edited meanwhile, and a second create is ignored while one is pending. With keepSearchOnSelect the same text does not offer Create again until it changes.',
+  },
+  {
+    name: 'freeTags / tagDelimiters / validateTag',
+    type: 'boolean / readonly string[] / (tag: string) => boolean',
+    defaultValue: 'false / [] / undefined',
+    description:
+      'Chips presentation only, and only when T accepts any string (the types reject it otherwise; the trigger ignores it). Enter, or a delimiter key, adds the typed text as a value. Enter first activates an enabled active option; with none, it selects an exact enabled option match or adds a tag, and with no text it does nothing special (a form can still submit). A disabled exact match is never turned into a tag. Pasted text split by delimiters or line breaks adds several tags; rejected ones are dropped and counted in one message. IME composition and modifier keys are ignored.',
   },
   {
     name: 'labels',
     type: 'Partial<MultiSelectLabels>',
     defaultValue: 'English labels',
     description:
-      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected and optionRemoved. The last two are functions that build the polite status message announced after a selection change, for example "Design selected, 2 selected".',
+      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid and tagsAdded. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
   },
   {
     name: 'presentation',
@@ -242,6 +271,20 @@ export const multiSelectApi: ApiProp[] = [
       'Render the popup. MultiSelectList accepts a function that receives an option; items accept custom children.',
   },
   {
+    name: 'MultiSelectCreate / MultiSelectList createItem',
+    type: '({ item, children }) / (item: Option) => ReactNode',
+    defaultValue: 'plus icon and labels.create(query)',
+    description:
+      'The Create row is a real option of the list. MultiSelectList renders it for you; pass createItem to render your own with MultiSelectCreate. Its children can be a function that receives { query, label, pending }: the raw trimmed search text, the formatted row text, and whether onCreate is running. The row has data-slot="multi-select-create". The loading row that every MultiSelectContent shows while loading (below the search field in trigger mode) has data-slot="multi-select-loading", and a separate polite status region announces it so it never replaces a selection message.',
+  },
+  {
+    name: 'useMultiSelect().cancelCreate',
+    type: '() => void',
+    defaultValue: '—',
+    description:
+      'Drops a pending onCreate, so its result is ignored. For an explicit form library reset, call cancelCreate whenever the pending operation must be invalidated, so the result is dropped silently. The automatic detection of a replaced value is only a safety net: it announces labels.createDiscarded, and it cannot see a reset that leaves the value unchanged (for example, a TanStack Form reset with nothing selected). Exported from each base as useMultiSelect and must be called inside the root.',
+  },
+  {
     name: 'MultiSelectGroup / MultiSelectLabel / MultiSelectEmpty',
     type: 'composition',
     defaultValue: '—',
@@ -252,6 +295,256 @@ export const multiSelectApi: ApiProp[] = [
     type: 'composition',
     defaultValue: '—',
     description: 'Place removable selected badges or a clear action inside the root.',
+  },
+];
+
+export const confirmDialogApi: ApiProp[] = [
+  {
+    name: 'ConfirmDialog: open / defaultOpen',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Controlled or initial open state.',
+  },
+  {
+    name: 'ConfirmDialog: onOpenChange',
+    type: '(open: boolean) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called when the open state changes. Escape, outside presses, and Cancel cannot close the dialog while onConfirm is pending, so they never reach this callback.',
+  },
+  {
+    name: 'ConfirmDialog: errorMessage',
+    type: 'string | ((error: unknown) => string)',
+    defaultValue: 'error.message, then "Something went wrong. Please try again."',
+    description: 'Text of the inline error shown by ConfirmDialogError after a rejection.',
+  },
+  {
+    name: 'ConfirmDialog: pendingLabel',
+    type: 'string',
+    defaultValue: '"Working…"',
+    description: 'Screen reader announcement while onConfirm is pending.',
+  },
+  {
+    name: 'ConfirmDialogTrigger',
+    type: 'Button props',
+    defaultValue: 'variant="outline"',
+    description:
+      'A button that opens the dialog. Accepts the same variant and size props as Button.',
+  },
+  {
+    name: 'ConfirmDialogAction: variant',
+    type: '"default" | "destructive"',
+    defaultValue: '"default"',
+    description: 'Button variant of the action.',
+  },
+  {
+    name: 'ConfirmDialogAction: onConfirm',
+    type: '() => void | boolean | Promise<void | boolean>',
+    defaultValue: 'undefined',
+    description:
+      'Runs on press. While a returned promise is pending the dialog is locked and the action shows a spinner, staying focusable (aria-busy on Base UI and Radix, the React Aria pending state with data-pending and aria-disabled on React Aria). A synchronous or missing onConfirm never shows the busy state. Resolve to close, reject to show the error and stay open, or return false to stay open silently.',
+  },
+  {
+    name: 'ConfirmDialogCancel',
+    type: 'Button props',
+    defaultValue: '—',
+    description: 'Closes the dialog. It is inert while onConfirm is pending.',
+  },
+  {
+    name: 'ConfirmDialogBody',
+    type: 'fieldset props and children, or (state: { pending: boolean }) => ReactNode',
+    defaultValue: '—',
+    description:
+      'Slot for extra content such as a reason field. Its native controls are disabled while pending.',
+  },
+  {
+    name: 'ConfirmDialogError',
+    type: 'Alert props',
+    defaultValue: '—',
+    description:
+      'Destructive alert with the message of the last rejection. Renders nothing otherwise. Place it above the footer.',
+  },
+  {
+    name: 'ConfirmDialogContent, Header, Title, Description, Footer',
+    type: 'AlertDialog parts',
+    defaultValue: '—',
+    description: 'Layout parts from the shadcn alert-dialog, forwarded with their own props.',
+  },
+  {
+    name: 'useConfirm(defaults?)',
+    type: '{ confirm: (options: ConfirmOptions) => Promise<boolean>; dialog: ReactNode }',
+    defaultValue: '—',
+    description:
+      'Imperative API without a provider. Render dialog once. confirm resolves true after a successful confirmation and false on cancel, Escape, or unmount. Calls made before the dialog mounts, such as from a child effect, wait in the queue. Calls made after unmount resolve false immediately. In development a warning is logged once if confirm is called but no dialog is rendered. Concurrent calls are queued and shown one at a time, in call order.',
+  },
+  {
+    name: 'ConfirmOptions',
+    type: '{ title, description?, confirmLabel?, cancelLabel?, variant?, onConfirm?, body?, errorMessage?, pendingLabel? }',
+    defaultValue: 'confirmLabel "Confirm", cancelLabel "Cancel"',
+    description:
+      'Options of confirm(). body is a node or a function receiving { pending }. defaults of useConfirm and ConfirmProvider fill the missing labels, variant, errorMessage, and pendingLabel.',
+  },
+  {
+    name: 'ConfirmProvider',
+    type: 'defaults and children',
+    defaultValue: '—',
+    description: 'Renders the dialog and provides confirm to descendants.',
+  },
+  {
+    name: 'useConfirmContext()',
+    type: '{ confirm: (options: ConfirmOptions) => Promise<boolean> }',
+    defaultValue: '—',
+    description: 'Returns confirm from the closest ConfirmProvider and throws without one.',
+  },
+];
+
+export const copyButtonApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'string | (() => string | Promise<string>)',
+    defaultValue: 'required',
+    description:
+      'Text to copy, or a function that returns it (optionally asynchronously) on press.',
+  },
+  {
+    name: 'children',
+    type: 'ReactNode',
+    defaultValue: 'undefined',
+    description: 'Visible content next to the icon. Without it the button is icon-only.',
+  },
+  {
+    name: 'timeout',
+    type: 'number',
+    defaultValue: '2000',
+    description: 'Milliseconds before the copied or failed state returns to idle.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<CopyButtonLabels>',
+    defaultValue: '{ copy: "Copy", copied: "Copied", failed: "Copy failed" }',
+    description:
+      'Accessible name of an icon-only button (copy) and the live region announcements (copied, failed).',
+  },
+  {
+    name: 'icon',
+    type: 'ReactNode',
+    defaultValue: 'undefined',
+    description: 'Icon shown while idle. Defaults to the copy icon of your icon library.',
+  },
+  {
+    name: 'copiedIcon',
+    type: 'ReactNode',
+    defaultValue: 'undefined',
+    description: 'Icon shown after a successful copy. Defaults to a check.',
+  },
+  {
+    name: 'failedIcon',
+    type: 'ReactNode',
+    defaultValue: 'undefined',
+    description: 'Icon shown after a failed copy. Defaults to an X.',
+  },
+  {
+    name: 'animation',
+    type: "'auto' | 'always' | 'none'",
+    defaultValue: '"auto"',
+    description:
+      'Icon swap animation. auto respects reduced motion, always ignores it, none disables it.',
+  },
+  {
+    name: 'onCopy',
+    type: '(value: string) => void',
+    defaultValue: 'undefined',
+    description: 'Called with the copied text after it reached the clipboard.',
+  },
+  {
+    name: 'onError',
+    type: '(error: unknown) => void',
+    defaultValue: 'undefined',
+    description: 'Called when resolving the value or writing to the clipboard fails.',
+  },
+  {
+    name: 'Button attributes',
+    type: 'Button props (except children and the press handler)',
+    defaultValue: '—',
+    description:
+      'Accepts the underlying Button props, including variant (default "outline"), size (default "icon", or "default" with children), disabled, className, and ARIA attributes.',
+  },
+];
+
+export const toggletipApi: ApiProp[] = [
+  {
+    name: 'open',
+    type: 'boolean',
+    defaultValue: 'undefined',
+    description: 'Controlled open state. While true the panel stays open like a pinned one.',
+  },
+  {
+    name: 'defaultOpen',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Initial open state when uncontrolled. The panel starts pinned.',
+  },
+  {
+    name: 'onOpenChange',
+    type: '(open: boolean) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called when the panel should open or close. A controlled consumer may reject the change.',
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Disables hover and activation and closes an open panel without calling onOpenChange. Controlled users should also set open to false.',
+  },
+  {
+    name: 'delay',
+    type: 'number',
+    defaultValue: '200',
+    description: 'Milliseconds the mouse rests on the button before the panel opens.',
+  },
+  {
+    name: 'closeDelay',
+    type: 'number',
+    defaultValue: '150',
+    description:
+      'Milliseconds before a hover-opened panel closes after the pointer leaves the button, the panel and the area between them.',
+  },
+  {
+    name: 'ToggletipTrigger label',
+    type: 'string',
+    defaultValue: '"More information"',
+    description:
+      'Accessible name of the button. Custom children, such as another icon, replace the default info icon.',
+  },
+  {
+    name: 'ToggletipTrigger attributes',
+    type: 'Button props',
+    defaultValue: '—',
+    description:
+      'Accepts the Button props, including variant, size, className and ARIA attributes.',
+  },
+  {
+    name: 'ToggletipContent announcement',
+    type: 'string',
+    defaultValue: 'text content of the panel',
+    description:
+      'Plain-text sentence sent to the live region. Set it when the content is rich or visually structured.',
+  },
+  {
+    name: 'ToggletipContent attributes',
+    type: 'Popover content props',
+    defaultValue: '—',
+    description:
+      'Accepts the Popover content props: side, align, sideOffset, alignOffset and className. Defaults to side "top" with an 8px offset.',
+  },
+  {
+    name: 'useToggletip',
+    type: '() => { open: boolean; setOpen: (open: boolean) => void }',
+    defaultValue: '—',
+    description:
+      'Reads the state inside a Toggletip. setOpen(true) pins the panel and setOpen(false) closes it.',
   },
 ];
 

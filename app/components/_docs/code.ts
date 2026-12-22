@@ -14,6 +14,7 @@ export function readExampleSource(base: ComponentBase, name: string, file: strin
 
   return source
     .replaceAll(`@/registry/bases/${base}/${name}/${name}`, `@/components/${name}`)
+    .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/')
     .trim();
 }
 
