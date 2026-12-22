@@ -39,35 +39,23 @@ function OptionContent({ option }: { option: MultiSelectOption<string | number> 
   );
 }
 
-function IconControl() {
-  return (
-    <MultiSelectChips>
-      <MultiSelectChipList>{(option) => <OptionContent option={option} />}</MultiSelectChipList>
-      <MultiSelectInput aria-label="Teams with icons" />
-    </MultiSelectChips>
-  );
-}
-
-function IconOptions() {
-  return (
-    <MultiSelectContent>
-      <MultiSelectEmpty />
-      <MultiSelectList>
-        {(option) => (
-          <MultiSelectItem key={option.value} option={option}>
-            <OptionContent option={option} />
-          </MultiSelectItem>
-        )}
-      </MultiSelectList>
-    </MultiSelectContent>
-  );
-}
-
 export default function WithIconsExample() {
   return (
     <MultiSelectRoot options={options} defaultValue={['design']}>
-      <IconControl />
-      <IconOptions />
+      <MultiSelectChips>
+        <MultiSelectChipList>{(option) => <OptionContent option={option} />}</MultiSelectChipList>
+        <MultiSelectInput aria-label="Teams with icons" />
+      </MultiSelectChips>
+      <MultiSelectContent>
+        <MultiSelectEmpty />
+        <MultiSelectList>
+          {(option) => (
+            <MultiSelectItem key={option.value} option={option}>
+              <OptionContent option={option} />
+            </MultiSelectItem>
+          )}
+        </MultiSelectList>
+      </MultiSelectContent>
     </MultiSelectRoot>
   );
 }
