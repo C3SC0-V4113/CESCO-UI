@@ -5,7 +5,12 @@ import { configure, fireEvent, render, screen } from '@testing-library/react';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
-import { copyButtonApi, passwordInputApi, phoneInputApi } from '@/app/components/_docs/api';
+import {
+  copyButtonApi,
+  passwordInputApi,
+  phoneInputApi,
+  toggletipApi,
+} from '@/app/components/_docs/api';
 import { readExampleSource, readFormExampleSource } from '@/app/components/_docs/code';
 import {
   componentBaseFromPathname,
@@ -169,6 +174,14 @@ describe('per-base example imports', () => {
       'invalid.tsx',
       'with-field.tsx',
     ],
+    toggletip: [
+      'controlled.tsx',
+      'custom-label.tsx',
+      'default.tsx',
+      'in-dialog.tsx',
+      'rich-content.tsx',
+      'with-field.tsx',
+    ],
     'phone-input': [
       'composition.tsx',
       'default-country.tsx',
@@ -203,10 +216,14 @@ describe('per-base example imports', () => {
           expect(source).toContain(`from '${baseImport}'`);
           expect(source).not.toMatch(/from ['"]@\/app\//);
 
-          const normalized = source.replaceAll(baseImport, installableImport);
-          const expectedNormalized = normalizedSourceByFile.get(file) ?? normalized;
+          const normalized = source
+            .replaceAll(baseImport, installableImport)
+            .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/');
+          // Examples that compose another primitive (a Dialog) legitimately differ per base.
+          const key = file === 'in-dialog.tsx' ? `${base}:${file}` : file;
+          const expectedNormalized = normalizedSourceByFile.get(key) ?? normalized;
           expect(normalized).toBe(expectedNormalized);
-          normalizedSourceByFile.set(file, expectedNormalized);
+          normalizedSourceByFile.set(key, expectedNormalized);
 
           expect(readExampleSource(base, name, file)).toBe(normalized);
           expect(readExampleSource(base, name, file)).not.toContain('@/registry/bases/');
@@ -300,6 +317,31 @@ describe('documented component APIs', () => {
       })
     );
     expect(documented).toEqual(source);
+  });
+
+  it('matches toggletip docs to its declared root props and defaults', () => {
+    const path = 'registry/shared/components/toggletip.tsx';
+    const rootRows = toggletipApi.filter(
+      ({ name }) => !name.includes(' ') && name !== 'useToggletip'
+    );
+    expect(declaredProps(path, 'ToggletipRootProps').filter((name) => name !== 'children')).toEqual(
+      documentedProps(rootRows, '')
+    );
+    const defaults = sourceParameterDefaults(path, 'ToggletipRoot');
+    for (const { name, defaultValue } of rootRows) {
+      expect([name, defaults.get(name === 'open' ? 'openProp' : name)]).toEqual([
+        name,
+        defaultValue,
+      ]);
+    }
+  });
+
+  it.each(bases)('documents the %s toggletip trigger label default', (base) => {
+    const relativePath = `registry/bases/${base}/toggletip/toggletip.tsx`;
+    const row = toggletipApi.find(({ name }) => name === 'ToggletipTrigger label');
+    expect(sourceParameterDefaults(relativePath, 'ToggletipTrigger').get('label')).toBe(
+      row?.defaultValue
+    );
   });
 
   it.each(bases)('matches %s password docs to its declared custom props', (base) => {
