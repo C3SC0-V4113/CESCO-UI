@@ -48,7 +48,6 @@ export default function FormExample() {
             <Field data-invalid={fieldState.invalid}>
               <FieldLabel htmlFor="number-field-react-hook-form">Quantity</FieldLabel>
               <NumberField
-                id="number-field-react-hook-form"
                 clampOnBlur={false}
                 name={field.name}
                 value={field.value}
@@ -56,6 +55,7 @@ export default function FormExample() {
               >
                 <NumberFieldGroup>
                   <NumberFieldInput
+                    id="number-field-react-hook-form"
                     ref={field.ref}
                     onBlur={field.onBlur}
                     aria-invalid={fieldState.invalid}

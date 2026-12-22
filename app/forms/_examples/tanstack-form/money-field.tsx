@@ -8,6 +8,10 @@ import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/s
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { MoneyField } from '@/registry/bases/base/money-field/money-field';
+import {
+  NumberFieldGroup,
+  NumberFieldInput,
+} from '@/registry/bases/base/number-field/number-field';
 
 const schema = z.object({
   amount: z
@@ -47,23 +51,27 @@ export default function FormExample() {
               <Field data-invalid={isInvalid}>
                 <FieldLabel htmlFor="money-field-tanstack-form">Amount</FieldLabel>
                 <MoneyField
-                  id="money-field-tanstack-form"
                   name={field.name}
                   currency="USD"
                   valueUnit="minor"
                   clampOnBlur={false}
-                  locale="en-US"
                   value={field.state.value}
                   onValueChange={field.handleChange}
-                  inputProps={{
-                    ref: controlRef,
-                    onBlur: field.handleBlur,
-                    'aria-invalid': isInvalid,
-                    'aria-describedby': isInvalid
-                      ? 'money-field-tanstack-form-description money-field-tanstack-form-error'
-                      : 'money-field-tanstack-form-description',
-                  }}
-                />
+                >
+                  <NumberFieldGroup>
+                    <NumberFieldInput
+                      id="money-field-tanstack-form"
+                      ref={controlRef}
+                      onBlur={field.handleBlur}
+                      aria-invalid={isInvalid}
+                      aria-describedby={
+                        isInvalid
+                          ? 'money-field-tanstack-form-description money-field-tanstack-form-error'
+                          : 'money-field-tanstack-form-description'
+                      }
+                    />
+                  </NumberFieldGroup>
+                </MoneyField>
                 <FieldDescription id="money-field-tanstack-form-description">
                   Between $1.00 and $10,000.00.
                 </FieldDescription>

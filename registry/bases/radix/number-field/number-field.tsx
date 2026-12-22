@@ -20,6 +20,7 @@ import {
   NumberFieldContextProvider,
   NumberFieldLiveRegion,
   useAddonRegistration,
+  useInputIdRegistration,
   useFormReset,
   useNumberFieldContext,
   useNumberFieldCore,
@@ -34,10 +35,8 @@ export type { NumberFieldCoreProps } from '@/registry/shared/components/number-f
 type NumberFieldProps = NumberFieldCoreProps & {
   'data-slot'?: string;
   className?: string;
-  /** Parts of the field. Defaults to a group with an input. */
-  children?: ReactNode;
-  /** Attributes of the default input, such as `aria-label`, `aria-invalid` and `aria-describedby`. */
-  inputProps?: NumberFieldInputProps;
+  /** The parts of the field: a `NumberFieldGroup` holding a `NumberFieldInput`, plus any addons or steppers. */
+  children: ReactNode;
 };
 
 type Engine = ReturnType<typeof useNumberInputEngine>;
@@ -47,7 +46,6 @@ function NumberField({
   'data-slot': dataSlot = 'number-field',
   className,
   children,
-  inputProps,
   ...props
 }: NumberFieldProps) {
   const { context, announcement } = useNumberFieldCore(props);
@@ -57,11 +55,7 @@ function NumberField({
     <NumberFieldContextProvider value={context}>
       <NumberFieldEngineProvider>
         <div data-slot={dataSlot} className={cn('w-full', className)}>
-          {children ?? (
-            <NumberFieldGroup>
-              <NumberFieldInput {...inputProps} />
-            </NumberFieldGroup>
-          )}
+          {children}
           {context.name ? (
             <input
               type="hidden"
@@ -87,15 +81,20 @@ function NumberFieldGroup({ className, ...props }: ComponentProps<typeof InputGr
   return <InputGroup className={className} {...props} />;
 }
 
+/**
+ * Native input attributes (`id`, `aria-*`, `placeholder`, `className`, events, `ref`). The field owns
+ * the value, type, input mode and range, so those props are not accepted.
+ */
 type NumberFieldInputProps = Omit<
   ComponentProps<typeof InputGroupInput>,
-  'value' | 'defaultValue' | 'type' | 'name' | 'ref'
+  'ref' | 'type' | 'value' | 'defaultValue' | 'inputMode' | 'min' | 'max' | 'step' | 'name'
 > & {
   ref?: Ref<HTMLInputElement>;
 };
 
 function NumberFieldInput({
   ref,
+  id,
   onBlur,
   onFocus,
   onKeyDown,
@@ -105,6 +104,7 @@ function NumberFieldInput({
   ...props
 }: NumberFieldInputProps) {
   const context = useNumberFieldContext();
+  useInputIdRegistration(id);
   const engine = useContext(EngineContext);
   if (!engine) throw new Error('NumberFieldInput must be rendered inside <NumberField>.');
   const setRefs = (node: HTMLInputElement | null) => {
@@ -117,7 +117,7 @@ function NumberFieldInput({
     <InputGroupInput
       ref={setRefs}
       type="text"
-      id={context.id}
+      id={id ?? context.id}
       inputMode={engine.inputMode}
       autoComplete="off"
       autoCorrect="off"

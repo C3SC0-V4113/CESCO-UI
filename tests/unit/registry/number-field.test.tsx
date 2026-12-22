@@ -12,19 +12,19 @@ const bases: [string, Parts][] = [
   ['radix', RadixNumber as unknown as Parts],
   ['aria', AriaNumber as unknown as Parts],
 ];
-type RootProps = Parameters<Parts['NumberField']>[0];
+type RootProps = Omit<Parameters<Parts['NumberField']>[0], 'children'>;
 
 function Harness({
   parts,
   hasSteppers = false,
   units,
-  inputProps,
+  input: inputAttributes,
   ...props
 }: RootProps & {
   parts: Parts;
   hasSteppers?: boolean;
   units?: string;
-  inputProps?: Record<string, unknown>;
+  input?: Record<string, unknown>;
 }) {
   const {
     NumberField,
@@ -38,7 +38,7 @@ function Harness({
     <NumberField {...props}>
       <NumberFieldGroup>
         {hasSteppers && <NumberFieldDecrement />}
-        <NumberFieldInput aria-label="Amount" {...inputProps} />
+        <NumberFieldInput aria-label="Amount" {...inputAttributes} />
         {units && <NumberFieldAddon align="inline-end">{units}</NumberFieldAddon>}
         {hasSteppers && <NumberFieldIncrement />}
       </NumberFieldGroup>
@@ -144,10 +144,53 @@ describe.each(bases)('%s number field', (_base, parts) => {
     expect(input().value).toBe('12.345,50 €');
   });
 
-  it('renders a group with an input when there are no children', () => {
-    const { NumberField } = parts;
-    render(<NumberField defaultValue={3} inputProps={{ 'aria-label': 'Amount' }} />);
-    expect(input().value).toBe('3');
+  it('finds the input by its label through the id on NumberFieldInput', () => {
+    const { NumberField, NumberFieldGroup, NumberFieldInput, NumberFieldIncrement } = parts;
+    render(
+      <>
+        <label htmlFor="seats">Seats</label>
+        <NumberField defaultValue={3}>
+          <NumberFieldGroup>
+            <NumberFieldInput id="seats" />
+            <NumberFieldIncrement />
+          </NumberFieldGroup>
+        </NumberField>
+      </>
+    );
+    const seats = screen.getByLabelText('Seats') as HTMLInputElement;
+    expect(seats.tagName).toBe('INPUT');
+    expect(seats.id).toBe('seats');
+    expect(seats.value).toBe('3');
+    const controls = screen
+      .getByRole('button', { name: /^(Increase|Increment)/ })
+      .getAttribute('aria-controls');
+    // Base UI does not set aria-controls; the other bases must point at the input id.
+    expect(controls ?? 'seats').toBe('seats');
+  });
+
+  it('does not accept the props the field owns on the input', () => {
+    const { NumberField, NumberFieldGroup, NumberFieldInput } = parts;
+    render(
+      <NumberField defaultValue={3}>
+        <NumberFieldGroup>
+          {/* @ts-expect-error the field owns type, value, defaultValue, inputMode, min, max and step */}
+          <NumberFieldInput aria-label="Owned" type="number" value="1" inputMode="text" min={1} />
+        </NumberFieldGroup>
+      </NumberField>
+    );
+    expect(screen.getByLabelText('Owned')).toBeTruthy();
+  });
+
+  it('gives the input an id of its own and keeps the label association without one', () => {
+    const { NumberField, NumberFieldGroup, NumberFieldInput } = parts;
+    render(
+      <NumberField defaultValue={3}>
+        <NumberFieldGroup>
+          <NumberFieldInput aria-label="Plain" />
+        </NumberFieldGroup>
+      </NumberField>
+    );
+    expect(screen.getByLabelText('Plain').id).not.toBe('');
   });
 
   it('commits null when cleared and never emits NaN', () => {
@@ -280,7 +323,7 @@ describe.each(bases)('%s number field', (_base, parts) => {
     render(
       <>
         <p id="hint">Hint</p>
-        <Harness parts={parts} units="kg" inputProps={{ 'aria-describedby': 'hint' }} />
+        <Harness parts={parts} units="kg" input={{ 'aria-describedby': 'hint' }} />
       </>
     );
     const ids = (input().getAttribute('aria-describedby') ?? '').split(' ');
@@ -291,7 +334,7 @@ describe.each(bases)('%s number field', (_base, parts) => {
 
   it('passes aria-invalid, disabled, readOnly and a ref to the input', () => {
     const ref = createRef<HTMLInputElement>();
-    render(<Harness parts={parts} disabled inputProps={{ 'aria-invalid': true, ref }} />);
+    render(<Harness parts={parts} disabled input={{ 'aria-invalid': true, ref }} />);
     expect(input().getAttribute('aria-invalid')).toBe('true');
     expect(input().disabled).toBe(true);
     expect(ref.current).toBe(input());

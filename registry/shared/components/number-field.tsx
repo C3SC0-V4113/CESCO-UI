@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -53,7 +54,6 @@ export type NumberFieldCoreProps = {
   required?: boolean;
   name?: string;
   form?: string;
-  id?: string;
   /** Announced when pasted text cannot be read as a number in the field locale. */
   pasteErrorMessage?: string;
   /** Called with the pasted text when it cannot be read, so the app can show visible feedback. */
@@ -82,7 +82,10 @@ export type NumberFieldContextValue = {
   required: boolean;
   name?: string;
   form?: string;
-  id?: string;
+  /** The input's id: the one passed to `NumberFieldInput`, or a generated one. */
+  id: string;
+  /** Registers the id a consumer gave the input, so `aria-controls` and the primitive agree with it. */
+  registerInputId: (id: string) => () => void;
   pasteErrorMessage: string;
   /** Announces the paste error message and calls `onPasteReject` with the rejected text. */
   rejectPaste: (text: string) => void;
@@ -187,7 +190,6 @@ export function useNumberFieldCore(
     required = false,
     name,
     form,
-    id,
     pasteErrorMessage = "Couldn't read pasted number",
     onPasteReject,
     roleDescription = 'Number field',
@@ -246,6 +248,12 @@ export function useNumberFieldCore(
     setAddonIds((current) => (current.includes(addonId) ? current : [...current, addonId]));
     return () => setAddonIds((current) => current.filter((item) => item !== addonId));
   }, []);
+  const generatedId = useId();
+  const [customInputId, setCustomInputId] = useState<string | null>(null);
+  const registerInputId = useCallback((inputId: string) => {
+    setCustomInputId(inputId);
+    return () => setCustomInputId(null);
+  }, []);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const setInputNode = useCallback((node: HTMLInputElement | null) => {
     inputRef.current = node;
@@ -292,7 +300,8 @@ export function useNumberFieldCore(
     required,
     name,
     form,
-    id,
+    id: customInputId ?? generatedId,
+    registerInputId,
     pasteErrorMessage,
     rejectPaste,
     markCommitted,
@@ -315,6 +324,12 @@ export function useNumberFieldCore(
 export function useAddonRegistration(id: string) {
   const { registerAddon } = useNumberFieldContext();
   useEffect(() => registerAddon(id), [registerAddon, id]);
+}
+
+/** Registers a consumer supplied input id with the root. */
+export function useInputIdRegistration(id: string | undefined) {
+  const { registerInputId } = useNumberFieldContext();
+  useEffect(() => (id ? registerInputId(id) : undefined), [registerInputId, id]);
 }
 
 export type NumberInputEngineProps = {

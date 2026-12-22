@@ -19,6 +19,7 @@ import {
   NumberFieldContextProvider,
   NumberFieldLiveRegion,
   useAddonRegistration,
+  useInputIdRegistration,
   useNumberFieldContext,
   useNumberFieldCore,
   type NumberFieldCoreProps,
@@ -35,10 +36,8 @@ export type { NumberFieldCoreProps } from '@/registry/shared/components/number-f
 type NumberFieldProps = NumberFieldCoreProps & {
   'data-slot'?: string;
   className?: string;
-  /** Parts of the field. Defaults to a group with an input. */
-  children?: ReactNode;
-  /** Attributes of the default input, such as `aria-label`, `aria-invalid` and `aria-describedby`. */
-  inputProps?: NumberFieldInputProps;
+  /** The parts of the field: a `NumberFieldGroup` holding a `NumberFieldInput`, plus any addons or steppers. */
+  children: ReactNode;
 };
 
 function NumberField({ locale, ...props }: NumberFieldProps) {
@@ -56,7 +55,6 @@ function NumberFieldRoot({
   'data-slot': dataSlot = 'number-field',
   className,
   children,
-  inputProps,
   roleDescription,
   ...props
 }: NumberFieldProps) {
@@ -85,11 +83,7 @@ function NumberFieldRoot({
         id={context.id}
         className={cn('w-full', className)}
       >
-        {children ?? (
-          <NumberFieldGroup>
-            <NumberFieldInput {...inputProps} />
-          </NumberFieldGroup>
-        )}
+        {children}
         <NumberFieldLiveRegion announcement={announcement} />
       </NumberFieldPrimitive>
     </NumberFieldContextProvider>
@@ -100,18 +94,27 @@ function NumberFieldGroup({ className, ...props }: ComponentProps<typeof InputGr
   return <InputGroup className={className} {...props} />;
 }
 
-type NumberFieldInputProps = Omit<ComponentProps<typeof InputGroupInput>, 'ref'> & {
+/**
+ * Native input attributes (`id`, `aria-*`, `placeholder`, `className`, events, `ref`). The field owns
+ * the value, type, input mode and range, so those props are not accepted.
+ */
+type NumberFieldInputProps = Omit<
+  ComponentProps<typeof InputGroupInput>,
+  'ref' | 'type' | 'value' | 'defaultValue' | 'inputMode' | 'min' | 'max' | 'step' | 'name'
+> & {
   ref?: Ref<HTMLInputElement>;
 };
 
 function NumberFieldInput({
   ref,
+  id,
   onPasteCapture,
   onKeyDownCapture,
   'aria-describedby': ariaDescribedBy,
   ...props
 }: NumberFieldInputProps) {
   const context = useNumberFieldContext();
+  useInputIdRegistration(id);
   const state = useContext(NumberFieldStateContext);
   const setRefs = (node: HTMLInputElement | null) => {
     context.setInputNode(node);
@@ -122,6 +125,7 @@ function NumberFieldInput({
   return (
     <InputGroupInput
       ref={setRefs}
+      id={id ?? context.id}
       aria-roledescription={context.roleDescription || undefined}
       aria-describedby={mergeDescribedBy(ariaDescribedBy, context.describedBy)}
       onPasteCapture={(event) => {

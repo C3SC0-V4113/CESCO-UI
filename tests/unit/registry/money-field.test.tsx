@@ -3,24 +3,27 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as AriaMoney from '@/registry/bases/aria/money-field/money-field';
+import * as AriaNumber from '@/registry/bases/aria/number-field/number-field';
 import * as BaseMoney from '@/registry/bases/base/money-field/money-field';
+import * as BaseNumber from '@/registry/bases/base/number-field/number-field';
 import * as RadixMoney from '@/registry/bases/radix/money-field/money-field';
+import * as RadixNumber from '@/registry/bases/radix/number-field/number-field';
 
-type Money = typeof BaseMoney;
+type Money = typeof BaseMoney & typeof BaseNumber;
 type MoneyProps = Parameters<Money['MoneyField']>[0];
 const bases: [string, Money][] = [
-  ['base', BaseMoney],
-  ['radix', RadixMoney as unknown as Money],
-  ['aria', AriaMoney as unknown as Money],
+  ['base', { ...BaseMoney, ...BaseNumber }],
+  ['radix', { ...RadixMoney, ...RadixNumber } as unknown as Money],
+  ['aria', { ...AriaMoney, ...AriaNumber } as unknown as Money],
 ];
 
 function Controlled({
   parts,
   initial = null,
   ...props
-}: Omit<MoneyProps, 'value'> & { parts: Money; initial?: number | null }) {
+}: Omit<MoneyProps, 'value' | 'children'> & { parts: Money; initial?: number | null }) {
   const [value, setValue] = useState<number | null>(initial);
-  const { MoneyField } = parts;
+  const { MoneyField, NumberFieldGroup, NumberFieldInput } = parts;
   return (
     <>
       <MoneyField
@@ -30,8 +33,11 @@ function Controlled({
           setValue(next);
           props.onValueChange?.(next);
         }}
-        inputProps={{ 'aria-label': 'Amount' }}
-      />
+      >
+        <NumberFieldGroup>
+          <NumberFieldInput aria-label="Amount" />
+        </NumberFieldGroup>
+      </MoneyField>
       <p data-testid="model">{value === null ? 'null' : String(value)}</p>
     </>
   );
@@ -195,7 +201,7 @@ describe.each(bases)('%s money field', (_base, parts) => {
   });
 
   it('submits the decimal major amount natively', () => {
-    const { MoneyField } = parts;
+    const { MoneyField, NumberFieldGroup, NumberFieldInput } = parts;
     render(
       <form>
         <MoneyField
@@ -205,11 +211,87 @@ describe.each(bases)('%s money field', (_base, parts) => {
           min={0}
           defaultValue={1234}
           locale="en-US"
-          inputProps={{ 'aria-label': 'Amount' }}
-        />
+        >
+          <NumberFieldGroup>
+            <NumberFieldInput aria-label="Amount" />
+          </NumberFieldGroup>
+        </MoneyField>
       </form>
     );
     expect(new FormData(input().form!).get('amount')).toBe('12.34');
     expect(input().form!.checkValidity()).toBe(true);
+  });
+
+  it('finds the input by its label through the id on NumberFieldInput', () => {
+    const { MoneyField, NumberFieldGroup, NumberFieldInput } = parts;
+    render(
+      <>
+        <label htmlFor="budget">Budget</label>
+        <MoneyField currency="USD" defaultValue={12}>
+          <NumberFieldGroup>
+            <NumberFieldInput id="budget" />
+          </NumberFieldGroup>
+        </MoneyField>
+      </>
+    );
+    const budget = screen.getByLabelText('Budget') as HTMLInputElement;
+    expect(budget.id).toBe('budget');
+    expect(budget.tagName).toBe('INPUT');
+  });
+
+  it('shows whole amounts only when allowDecimals is false', () => {
+    render(
+      <Controlled
+        parts={parts}
+        currency="USD"
+        locale="en-US"
+        allowDecimals={false}
+        initial={1234.5}
+      />
+    );
+    expect(input().value).toBe('$1,235');
+  });
+
+  it('keeps cents with allowDecimals left at its default', () => {
+    render(<Controlled parts={parts} currency="USD" locale="en-US" initial={12} />);
+    expect(input().value).toBe('$12.00');
+  });
+
+  it('reports whole minor units for $12 when allowDecimals is false', () => {
+    const onValueChange = vi.fn();
+    render(
+      <Controlled
+        parts={parts}
+        currency="USD"
+        valueUnit="minor"
+        locale="en-US"
+        allowDecimals={false}
+        onValueChange={onValueChange}
+      />
+    );
+    commit('$12');
+    expect(onValueChange).toHaveBeenLastCalledWith(1200);
+    expect(model()).toBe('1200');
+    expect(input().value).toBe('$12');
+  });
+
+  it('rejects a typed decimal separator when allowDecimals is false', () => {
+    render(
+      <Controlled parts={parts} currency="USD" locale="en-US" allowDecimals={false} initial={12} />
+    );
+    fireEvent.focus(input());
+    fireEvent.change(input(), { target: { value: '$12.5' } });
+    fireEvent.blur(input());
+    expect(model()).toBe('12');
+    expect(input().value).toBe('$12');
+  });
+
+  it('rejects a pasted decimal amount when allowDecimals is false', () => {
+    render(
+      <Controlled parts={parts} currency="USD" locale="en-US" allowDecimals={false} initial={12} />
+    );
+    fireEvent.focus(input());
+    fireEvent.paste(input(), { clipboardData: { getData: () => '34.5' } });
+    expect(model()).toBe('12');
   });
 });

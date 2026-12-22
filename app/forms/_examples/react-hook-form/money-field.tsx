@@ -8,6 +8,10 @@ import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/s
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { MoneyField } from '@/registry/bases/base/money-field/money-field';
+import {
+  NumberFieldGroup,
+  NumberFieldInput,
+} from '@/registry/bases/base/number-field/number-field';
 
 const schema = z.object({
   amount: z
@@ -44,23 +48,27 @@ export default function FormExample() {
             <Field data-invalid={fieldState.invalid}>
               <FieldLabel htmlFor="money-field-react-hook-form">Amount</FieldLabel>
               <MoneyField
-                id="money-field-react-hook-form"
                 name={field.name}
                 currency="USD"
                 valueUnit="minor"
                 clampOnBlur={false}
-                locale="en-US"
                 value={field.value}
                 onValueChange={field.onChange}
-                inputProps={{
-                  ref: field.ref,
-                  onBlur: field.onBlur,
-                  'aria-invalid': fieldState.invalid,
-                  'aria-describedby': fieldState.invalid
-                    ? 'money-field-react-hook-form-description money-field-react-hook-form-error'
-                    : 'money-field-react-hook-form-description',
-                }}
-              />
+              >
+                <NumberFieldGroup>
+                  <NumberFieldInput
+                    id="money-field-react-hook-form"
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    aria-invalid={fieldState.invalid}
+                    aria-describedby={
+                      fieldState.invalid
+                        ? 'money-field-react-hook-form-description money-field-react-hook-form-error'
+                        : 'money-field-react-hook-form-description'
+                    }
+                  />
+                </NumberFieldGroup>
+              </MoneyField>
               <FieldDescription id="money-field-react-hook-form-description">
                 Between $1.00 and $10,000.00.
               </FieldDescription>

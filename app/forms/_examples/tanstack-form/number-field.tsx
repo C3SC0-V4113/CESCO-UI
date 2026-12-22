@@ -51,7 +51,6 @@ export default function FormExample() {
               <Field data-invalid={isInvalid}>
                 <FieldLabel htmlFor="number-field-tanstack-form">Quantity</FieldLabel>
                 <NumberField
-                  id="number-field-tanstack-form"
                   clampOnBlur={false}
                   name={field.name}
                   value={field.state.value}
@@ -59,6 +58,7 @@ export default function FormExample() {
                 >
                   <NumberFieldGroup>
                     <NumberFieldInput
+                      id="number-field-tanstack-form"
                       ref={controlRef}
                       onBlur={field.handleBlur}
                       aria-invalid={isInvalid}
