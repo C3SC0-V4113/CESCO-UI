@@ -123,6 +123,38 @@ const eslintConfig = defineConfig([
       'shadcn/no-unknown-classes': 'error',
     },
   },
+  {
+    files: ['**/*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'react',
+              importNames: ['default'],
+              message: "Import named members from 'react' instead of using the React namespace.",
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "ImportDeclaration[source.value='react'] > ImportNamespaceSpecifier",
+          message: "Import named members from 'react' instead of using the React namespace.",
+        },
+        {
+          selector: "MemberExpression[object.name='React']",
+          message: "Import named members from 'react' instead of using the React namespace.",
+        },
+        {
+          selector: "TSQualifiedName[left.name='React']",
+          message: "Import named members from 'react' instead of using the React namespace.",
+        },
+      ],
+    },
+  },
   eslintConfigPrettier,
   globalIgnores([
     '.next/**',
