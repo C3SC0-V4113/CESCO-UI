@@ -151,6 +151,26 @@
           "target": "components/number-field/index.tsx"
         }
       ]
+    },
+    {
+      "name": "money-field",
+      "type": "registry:component",
+      "title": "Money Field",
+      "description": "A currency amount field built on number-field, with explicit major or minor (cents) values.",
+      "dependencies": ["cn"],
+      "registryDependencies": ["@cesco/number-field"],
+      "files": [
+        {
+          "path": "registry/shared/components/money-field.tsx",
+          "type": "registry:component",
+          "target": "components/money-field/money-field-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/money-field/money-field.tsx",
+          "type": "registry:component",
+          "target": "components/money-field/index.tsx"
+        }
+      ]
     }
   ]
 }

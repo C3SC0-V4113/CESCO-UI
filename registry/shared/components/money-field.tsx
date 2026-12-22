@@ -1,0 +1,66 @@
+'use client';
+
+import { useMemo } from 'react';
+
+import { fromMinorUnits, getMinorUnitDigits, toMinorUnits } from '../lib/number-format';
+
+import type { NumberFieldCoreProps } from './number-field';
+
+export type MoneyFieldCoreProps = Omit<NumberFieldCoreProps, 'formatOptions'> & {
+  /** ISO 4217 currency code. */
+  currency: string;
+  /**
+   * What `value`, `defaultValue`, `onValueChange`, `min`, `max` and `step` hold. `"major"` is a
+   * decimal amount (12.34); `"minor"` is an integer count of the smallest unit (1234).
+   */
+  valueUnit?: 'major' | 'minor';
+  /** Digits of the minor unit. Defaults to the currency's digits (USD 2, JPY 0, KWD 3). */
+  minorUnitDigits?: number;
+  /** Extra `Intl.NumberFormat` options. `style` and `currency` are owned by the field. */
+  formatOptions?: Omit<Intl.NumberFormatOptions, 'style' | 'currency'>;
+};
+
+/** Props for the number field root that implement the money behavior. */
+export function useMoneyFieldProps({
+  currency,
+  valueUnit = 'major',
+  minorUnitDigits,
+  formatOptions,
+  value,
+  defaultValue,
+  onValueChange,
+  min,
+  max,
+  step,
+  ...rest
+}: MoneyFieldCoreProps): NumberFieldCoreProps {
+  const digits = getMinorUnitDigits(currency, minorUnitDigits);
+  const minor = valueUnit === 'minor';
+  const formatOptionsKey = JSON.stringify(formatOptions ?? {});
+  const resolvedFormatOptions = useMemo(() => {
+    const extra = JSON.parse(formatOptionsKey) as Intl.NumberFormatOptions;
+    const maximum = Math.min(extra.maximumFractionDigits ?? digits, minor ? digits : 20);
+    return {
+      minimumFractionDigits: Math.min(extra.minimumFractionDigits ?? digits, maximum),
+      ...extra,
+      maximumFractionDigits: maximum,
+      style: 'currency',
+      currency,
+    } satisfies Intl.NumberFormatOptions;
+  }, [formatOptionsKey, digits, minor, currency]);
+
+  const toField = (amount: number | null | undefined) =>
+    amount == null || !minor ? amount : fromMinorUnits(amount, digits);
+  return {
+    ...rest,
+    value: toField(value),
+    defaultValue: toField(defaultValue),
+    onValueChange: onValueChange
+      ? (next) => onValueChange(!minor || next == null ? next : toMinorUnits(next, digits))
+      : undefined,
+    min: toField(min) ?? undefined,
+    max: toField(max) ?? undefined,
+    step: toField(step) ?? undefined,
+    formatOptions: resolvedFormatOptions,
+  };
+}
