@@ -48,7 +48,7 @@ const teams = {
 const quantity = {
   component: 'number-field',
   label: 'Quantity',
-  output: '"quantity": 12',
+  output: 'quantity submitted (12)',
   invalid: async (control: Locator) => control.fill('150'),
   invalidMessage: 'Enter at most 99.',
   fill: async (control: Locator) => control.fill('12'),
@@ -56,7 +56,7 @@ const quantity = {
 const amount = {
   component: 'money-field',
   label: 'Amount',
-  output: '"amount": 1234',
+  output: 'amount submitted (1234 cents)',
   invalid: async (control: Locator) => control.fill('20000'),
   invalidMessage: 'Enter at most $10,000.00.',
   fill: async (control: Locator) => control.fill('12.34'),

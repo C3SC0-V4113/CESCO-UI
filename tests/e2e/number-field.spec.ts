@@ -8,7 +8,7 @@ const bases = [
 
 async function openExample(page: Page, base: string, component: string, example: string) {
   await page.goto(`/components/${base}/${component}`, { waitUntil: 'domcontentloaded' });
-  const section = page.locator(`#example-${example}, #preview`).first();
+  const section = page.locator(`#example-${example}`);
   await expect(section.locator('[data-preview-hydrated]').first()).toHaveAttribute(
     'data-preview-hydrated',
     'true'
@@ -22,9 +22,9 @@ async function paste(input: Locator, text: string) {
     (element as HTMLInputElement).select();
     const data = new DataTransfer();
     data.setData('text/plain', value);
-    element.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
-    );
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: data });
+    element.dispatchEvent(event);
   }, text);
 }
 
@@ -82,9 +82,9 @@ for (const base of bases) {
       const section = await openExample(page, base.id, 'number-field', 'with-field');
       const input = section.getByLabel('Seats', { exact: true });
       await expect(input).toHaveAttribute('aria-invalid', 'true');
-      await input.fill('-3');
+      await input.fill('0.5');
       await input.blur();
-      await expect(input).toHaveValue('-3');
+      await expect(input).toHaveValue('0.5');
     });
   });
 

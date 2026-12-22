@@ -13,7 +13,7 @@ const pages = [
     input: '#number-default',
     example: '#example-steppers',
     codeMarker: '@/components/number-field',
-    apiRow: 'NumberFieldInput',
+    apiRow: 'NumberFieldGroup',
     examples: [
       'Min, max and step',
       'Currency',

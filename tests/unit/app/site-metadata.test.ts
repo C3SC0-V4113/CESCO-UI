@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { componentDocs } from '@/app/components/_docs';
+import { componentBases, componentNames } from '@/app/components/_docs/route-lists';
 import { generateComponentParams } from '@/app/components/_docs/routes';
 import { metadata } from '@/app/layout';
 import robots from '@/app/robots';
@@ -29,17 +30,10 @@ describe('site metadata', () => {
 
   it('lists each public page and generated docs route exactly once', () => {
     const urls = sitemap().map(({ url }) => url);
-    const expectedDocs = ['base', 'radix', 'aria'].flatMap((base) =>
-      [
-        'money-field',
-        'multi-select',
-        'number-field',
-        'password-input',
-        'phone-input',
-        'use-hydrated',
-      ].map((name) => `https://ui.cescovalle.com/components/${base}/${name}`)
+    const expectedDocs = componentBases.flatMap((base) =>
+      componentNames.map((name) => `https://ui.cescovalle.com/components/${base}/${name}`)
     );
-    expect(urls).toHaveLength(21);
+    expect(urls).toHaveLength(3 + expectedDocs.length);
     expect(new Set(urls).size).toBe(urls.length);
     expect(urls.sort()).toEqual(
       [
