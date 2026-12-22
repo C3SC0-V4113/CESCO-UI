@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createRef, useState } from 'react';
+import { renderToString as toHtml } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as AriaNumber from '@/registry/bases/aria/number-field/number-field';
@@ -161,11 +162,101 @@ describe.each(bases)('%s number field', (_base, parts) => {
     expect(seats.tagName).toBe('INPUT');
     expect(seats.id).toBe('seats');
     expect(seats.value).toBe('3');
-    const controls = screen
-      .getByRole('button', { name: /^(Increase|Increment)/ })
-      .getAttribute('aria-controls');
-    // Base UI does not set aria-controls; the other bases must point at the input id.
-    expect(controls ?? 'seats').toBe('seats');
+    const increase = screen.getByRole('button', { name: /^(Increase|Increment)/ });
+    expect(increase.getAttribute('aria-controls')).toBe('seats');
+  });
+
+  it('never renders aria-controls that points at a missing id on the server', () => {
+    const { NumberField, NumberFieldGroup, NumberFieldInput, NumberFieldIncrement } = parts;
+    const markup = toHtml(
+      <NumberField defaultValue={3}>
+        <NumberFieldGroup>
+          <NumberFieldInput id="seats" aria-label="Seats" />
+          <NumberFieldIncrement />
+        </NumberFieldGroup>
+      </NumberField>
+    );
+    const ids = new Set([...markup.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
+    const controls = [...markup.matchAll(/aria-controls="([^"]+)"/g)].map((match) => match[1]);
+    expect(ids.has('seats')).toBe(true);
+    expect(controls.filter((id) => !ids.has(id))).toEqual([]);
+  });
+
+  it('points the steppers at the generated input id after mount', () => {
+    render(<Harness parts={parts} hasSteppers defaultValue={3} />);
+    for (const button of screen.getAllByRole('button')) {
+      expect(button.getAttribute('aria-controls')).toBe(input().id);
+    }
+  });
+
+  it('rejects a decimal separator inserted without a key press when no fraction digits show', () => {
+    render(
+      <Harness
+        parts={parts}
+        defaultValue={12}
+        locale="en-US"
+        formatOptions={{ maximumFractionDigits: 0 }}
+      />
+    );
+    fireEvent.focus(input());
+    const insert = (data: string, inputType: string, init: InputEventInit = {}) => {
+      const event = new InputEvent('beforeinput', { data, inputType, cancelable: true, ...init });
+      input().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const prevented = [
+      insert('.', 'insertText'),
+      insert('1.5', 'insertReplacementText'),
+      insert('5', 'insertText'),
+      insert('.', 'insertCompositionText'),
+      insert('.', 'insertText', { isComposing: true }),
+    ];
+    // Only Base UI needs the guard: Radix and Aria reject the typed text themselves.
+    expect(prevented).toEqual(
+      _base === 'base' ? [true, true, false, false, false] : [false, false, false, false, false]
+    );
+  });
+
+  it('rejects typed decimal text right away on Radix and Aria and on blur on Base UI', () => {
+    render(
+      <Harness
+        parts={parts}
+        defaultValue={12}
+        locale="en-US"
+        formatOptions={{ maximumFractionDigits: 0 }}
+      />
+    );
+    fireEvent.focus(input());
+    fireEvent.change(input(), { target: { value: '12.5' } });
+    expect(input().value).toBe(_base === 'base' ? '12.5' : '12');
+    fireEvent.blur(input());
+    expect(input().value).toBe('12');
+  });
+
+  it('keeps the es-ES group separator insertable when no fraction digits show', () => {
+    render(
+      <Harness
+        parts={parts}
+        defaultValue={12}
+        locale="es-ES"
+        formatOptions={{ maximumFractionDigits: 0 }}
+      />
+    );
+    fireEvent.focus(input());
+    const grouping = new InputEvent('beforeinput', {
+      data: '.',
+      inputType: 'insertText',
+      cancelable: true,
+    });
+    input().dispatchEvent(grouping);
+    expect(grouping.defaultPrevented).toBe(false);
+    const decimal = new InputEvent('beforeinput', {
+      data: ',',
+      inputType: 'insertText',
+      cancelable: true,
+    });
+    input().dispatchEvent(decimal);
+    expect(decimal.defaultPrevented).toBe(_base === 'base');
   });
 
   it('does not accept the props the field owns on the input', () => {

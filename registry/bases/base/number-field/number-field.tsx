@@ -2,7 +2,7 @@
 
 import { NumberField as NumberFieldPrimitive } from '@base-ui/react/number-field';
 import { cn } from 'cn';
-import { useId, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, type ComponentProps, type ReactNode, type Ref } from 'react';
 
 import {
   InputGroup,
@@ -38,6 +38,8 @@ type NumberFieldProps = NumberFieldCoreProps & {
   /** The parts of the field: a `NumberFieldGroup` holding a `NumberFieldInput`, plus any addons or steppers. */
   children: ReactNode;
 };
+
+const TEXT_INSERTIONS = new Set(['insertText', 'insertFromDrop', 'insertReplacementText']);
 
 const STEP_REASONS = new Set(['keyboard', 'increment-press', 'decrement-press', 'wheel', 'scrub']);
 
@@ -130,6 +132,24 @@ function NumberFieldInput({
     else if (ref) ref.current = node;
   };
 
+  const { inputRef, syncKey, readOnly, disabled, info } = context;
+  const rejectsDecimal = info.maxFractionDigits === 0 && !info.percent;
+  const decimal = info.decimal;
+  // The primitive lets the decimal separator through when no fraction digits are shown. Key presses
+  // are stopped on keydown below; typed, dropped and replacement text is stopped here, before the
+  // browser inserts it. Paste has its own path, and composition text is left alone.
+  useEffect(() => {
+    const node = inputRef.current;
+    if (!node || !rejectsDecimal || readOnly || disabled) return undefined;
+    const handleBeforeInput = (event: InputEvent) => {
+      if (event.isComposing || !TEXT_INSERTIONS.has(event.inputType)) return;
+      const text = event.data ?? event.dataTransfer?.getData('text/plain') ?? '';
+      if (text.includes(decimal)) event.preventDefault();
+    };
+    node.addEventListener('beforeinput', handleBeforeInput);
+    return () => node.removeEventListener('beforeinput', handleBeforeInput);
+  }, [inputRef, syncKey, rejectsDecimal, decimal, readOnly, disabled]);
+
   return (
     <NumberFieldPrimitive.Input
       ref={setRefs}
@@ -153,13 +173,7 @@ function NumberFieldInput({
       onKeyDown={(event) => {
         onKeyDown?.(event);
         if (event.defaultPrevented || context.readOnly || context.disabled) return;
-        if (
-          event.key === context.info.decimal &&
-          context.info.maxFractionDigits === 0 &&
-          !context.info.percent &&
-          !event.ctrlKey &&
-          !event.metaKey
-        ) {
+        if (event.key === decimal && rejectsDecimal && !event.ctrlKey && !event.metaKey) {
           // The primitive lets the decimal separator through even when no fraction digits are shown.
           event.preventBaseUIHandler();
           event.preventDefault();
@@ -208,11 +222,13 @@ function NumberFieldIncrement({
   children,
   ...props
 }: NumberFieldStepperProps) {
+  const { controlsId } = useNumberFieldContext();
   return (
     <NumberFieldPrimitive.Increment
       data-slot="number-field-increment"
       render={<InputGroupButton variant="ghost" size="icon-sm" />}
       aria-label={ariaLabel}
+      aria-controls={controlsId}
       {...(props as Record<string, unknown>)}
     >
       {children ?? (
@@ -233,11 +249,13 @@ function NumberFieldDecrement({
   children,
   ...props
 }: NumberFieldStepperProps) {
+  const { controlsId } = useNumberFieldContext();
   return (
     <NumberFieldPrimitive.Decrement
       data-slot="number-field-decrement"
       render={<InputGroupButton variant="ghost" size="icon-sm" />}
       aria-label={ariaLabel}
+      aria-controls={controlsId}
       {...(props as Record<string, unknown>)}
     >
       {children ?? (
