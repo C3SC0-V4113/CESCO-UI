@@ -292,7 +292,7 @@ export const numberFieldApi: ApiProp[] = [
     type: 'number',
     defaultValue: 'undefined',
     description:
-      'Granularity. Left unset it means "any": arrows move by 1 (0.01 for percent) and the value never snaps. Set it for step validation: Aria snaps to it on blur and Base validates it on submit when min is set. Page keys and Shift step ten times as far.',
+      'Granularity. Left unset it means "any": arrows move by 1 (0.01 for percent) and the value never snaps. Set it for step validation: Aria snaps to it on blur and Base validates it on submit when min is set. Page keys step ten times as far on every base, and so does Shift with the arrow keys on Base UI and Radix (React Aria ignores Shift).',
   },
   {
     name: 'locale',
@@ -326,7 +326,14 @@ export const numberFieldApi: ApiProp[] = [
     type: 'string',
     defaultValue: '"Couldn\'t read pasted number"',
     description:
-      'Announced when pasted text is not a number in the field locale. The previous value is kept.',
+      'Announced when pasted text cannot be read as a number. Text in the other separator convention is accepted when both separators appear (es-ES "1,234.50" is 1234.5) and rejected when it is ambiguous or misplaces the group separators. The previous value is kept.',
+  },
+  {
+    name: 'onPasteReject',
+    type: '(text: string) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the pasted text when it is rejected, so the app can show visible feedback next to the screen reader announcement.',
   },
   {
     name: 'roleDescription',
@@ -404,7 +411,7 @@ export const moneyFieldApi: ApiProp[] = [
     type: '"major" | "minor"',
     defaultValue: '"major"',
     description:
-      'What value, defaultValue, onValueChange, min, max and step hold. Major is a decimal amount (12.34). Minor is an integer count of the smallest unit (1234).',
+      'What value, defaultValue, onValueChange, min, max and step hold. Major is a decimal amount (12.34). Minor is an integer count of the smallest unit (1234). Native form submission with name still posts the major amount, so use a form library when you store minor units.',
   },
   {
     name: 'minorUnitDigits',

@@ -151,7 +151,10 @@ export function NumberFieldDocsPage({ base }: { base: ComponentBase }) {
           <code>aria-invalid</code> and <code>aria-describedby</code> to{' '}
           <code>NumberFieldInput</code>. Use <code>null</code> for empty and validate it in your
           schema. When <code>name</code> is set, native submission carries the raw number, such as{' '}
-          <code>1234.5</code>, and a form reset restores <code>defaultValue</code>.
+          <code>1234.5</code>, and a form reset restores <code>defaultValue</code>. With{' '}
+          <code>clampOnBlur</code> off and schema validation, add <code>noValidate</code> to the
+          form: Base UI and React Aria set native validity from <code>min</code> and{' '}
+          <code>max</code> and would block the native submit, which Radix does not.
         </p>
       </FormSection>
       <ApiReference props={[...numberFieldApi, ...numberFieldPartsApi]} />

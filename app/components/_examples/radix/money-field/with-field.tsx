@@ -25,7 +25,7 @@ export default function MoneyFieldWithFieldExample() {
           'aria-describedby': tooHigh ? 'money-limit-error' : undefined,
         }}
       />
-      {tooHigh && <FieldError id="money-limit-error">The maximum is 1000,00 EUR.</FieldError>}
+      {tooHigh && <FieldError id="money-limit-error">The maximum is 1000,00 €.</FieldError>}
     </Field>
   );
 }

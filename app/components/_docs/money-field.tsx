@@ -82,6 +82,17 @@ export function MoneyFieldDocsPage({ base }: { base: ComponentBase }) {
     >
       <ComponentPreview example={examples[0]} />
       <InstallationSection name="money-field" />
+      <p className="text-sm text-muted-foreground">
+        Money Field depends on <code>@cesco/number-field</code>, so the <code>@cesco</code> registry
+        must be configured in <code>components.json</code> even when you install by URL:
+      </p>
+      <pre className="overflow-x-auto rounded-lg border bg-muted p-3 text-xs">
+        <code>{`{
+  "registries": {
+    "@cesco": "https://ui.cescovalle.com/r/{style}/{name}.json"
+  }
+}`}</code>
+      </pre>
       <UsageSection
         usage={`import { MoneyField } from '@/components/money-field';
 

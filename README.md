@@ -104,6 +104,8 @@ npx shadcn@latest add @cesco/password-input
 
 Currency and numeric inputs: `@cesco/number-field` (locale-aware, `number | null` value) and `@cesco/money-field` (currency amounts, major units or integer minor units).
 
+Items that depend on other items, such as `@cesco/money-field` (which pulls in `@cesco/number-field`), need the `@cesco` registry configured in `components.json` even when installed from a URL.
+
 Until `@cesco` is listed in the shadcn registry directory, users add it to their `components.json`:
 
 ```json
