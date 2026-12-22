@@ -155,6 +155,17 @@ describe('per-base example imports', () => {
       'trigger.tsx',
       'with-icons.tsx',
     ],
+    'money-field': ['default.tsx', 'minor-units.tsx', 'with-field.tsx'],
+    'number-field': [
+      'currency-es.tsx',
+      'currency.tsx',
+      'default.tsx',
+      'min-max-step.tsx',
+      'percent.tsx',
+      'steppers.tsx',
+      'units.tsx',
+      'with-field.tsx',
+    ],
     'password-input': [
       'custom-labels.tsx',
       'default.tsx',
@@ -211,7 +222,7 @@ describe('per-base example imports', () => {
 
 describe('form guide examples', () => {
   const forms = (['react-hook-form', 'tanstack-form', 'formisch'] as const).flatMap((library) =>
-    (['phone-input', 'password-input', 'multi-select'] as const).map(
+    (['phone-input', 'password-input', 'multi-select', 'number-field', 'money-field'] as const).map(
       (name) => [library, name] as const
     )
   );

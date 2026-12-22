@@ -11,13 +11,19 @@ import {
 } from '@/app/components/_docs/code';
 import { defineExamples } from '@/app/components/_docs/types';
 
+import MoneyFieldFormisch from './_examples/formisch/money-field';
 import MultiSelectFormisch from './_examples/formisch/multi-select';
+import NumberFieldFormisch from './_examples/formisch/number-field';
 import PasswordInputFormisch from './_examples/formisch/password-input';
 import PhoneInputFormisch from './_examples/formisch/phone-input';
+import MoneyFieldReactHookForm from './_examples/react-hook-form/money-field';
 import MultiSelectReactHookForm from './_examples/react-hook-form/multi-select';
+import NumberFieldReactHookForm from './_examples/react-hook-form/number-field';
 import PasswordInputReactHookForm from './_examples/react-hook-form/password-input';
 import PhoneInputReactHookForm from './_examples/react-hook-form/phone-input';
+import MoneyFieldTanStackForm from './_examples/tanstack-form/money-field';
 import MultiSelectTanStackForm from './_examples/tanstack-form/multi-select';
+import NumberFieldTanStackForm from './_examples/tanstack-form/number-field';
 import PasswordInputTanStackForm from './_examples/tanstack-form/password-input';
 import PhoneInputTanStackForm from './_examples/tanstack-form/phone-input';
 
@@ -48,6 +54,18 @@ const reactHookForm = defineExamples({
     source: readFormExampleSource('react-hook-form', 'multi-select'),
     preview: <MultiSelectReactHookForm />,
   },
+  'number-field-react-hook-form': {
+    title: 'Number Field',
+    description: 'Require a number between 1 and 99. Empty is null, never NaN.',
+    source: readFormExampleSource('react-hook-form', 'number-field'),
+    preview: <NumberFieldReactHookForm />,
+  },
+  'money-field-react-hook-form': {
+    title: 'Money Field',
+    description: 'Store integer cents and validate the range. Empty is null.',
+    source: readFormExampleSource('react-hook-form', 'money-field'),
+    preview: <MoneyFieldReactHookForm />,
+  },
 });
 
 const tanstackForm = defineExamples({
@@ -69,6 +87,18 @@ const tanstackForm = defineExamples({
     source: readFormExampleSource('tanstack-form', 'multi-select'),
     preview: <MultiSelectTanStackForm />,
   },
+  'number-field-tanstack-form': {
+    title: 'Number Field',
+    description: 'Require a number between 1 and 99. Empty is null, never NaN.',
+    source: readFormExampleSource('tanstack-form', 'number-field'),
+    preview: <NumberFieldTanStackForm />,
+  },
+  'money-field-tanstack-form': {
+    title: 'Money Field',
+    description: 'Store integer cents and validate the range. Empty is null.',
+    source: readFormExampleSource('tanstack-form', 'money-field'),
+    preview: <MoneyFieldTanStackForm />,
+  },
 });
 
 const formisch = defineExamples({
@@ -89,6 +119,18 @@ const formisch = defineExamples({
     description: 'Require between one and three selected items.',
     source: readFormExampleSource('formisch', 'multi-select'),
     preview: <MultiSelectFormisch />,
+  },
+  'number-field-formisch': {
+    title: 'Number Field',
+    description: 'Require a number between 1 and 99. Empty is null, never NaN.',
+    source: readFormExampleSource('formisch', 'number-field'),
+    preview: <NumberFieldFormisch />,
+  },
+  'money-field-formisch': {
+    title: 'Money Field',
+    description: 'Store integer cents and validate the range. Empty is null.',
+    source: readFormExampleSource('formisch', 'money-field'),
+    preview: <MoneyFieldFormisch />,
   },
 });
 

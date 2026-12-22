@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 type FormCase = {
   library: 'react-hook-form' | 'tanstack-form' | 'formisch';
-  component: 'phone-input' | 'password-input' | 'multi-select';
+  component: 'phone-input' | 'password-input' | 'multi-select' | 'number-field' | 'money-field';
   label: string;
   output: string;
   invalid: (control: Locator, page: Page) => Promise<void>;
@@ -45,16 +45,39 @@ const teams = {
   },
 } as const;
 
+const quantity = {
+  component: 'number-field',
+  label: 'Quantity',
+  output: '"quantity": 12',
+  invalid: async (control: Locator) => control.fill('150'),
+  invalidMessage: 'Enter at most 99.',
+  fill: async (control: Locator) => control.fill('12'),
+} as const;
+const amount = {
+  component: 'money-field',
+  label: 'Amount',
+  output: '"amount": 1234',
+  invalid: async (control: Locator) => control.fill('20000'),
+  invalidMessage: 'Enter at most $10,000.00.',
+  fill: async (control: Locator) => control.fill('12.34'),
+} as const;
+
 const cases: FormCase[] = [
   { library: 'react-hook-form', ...phone },
   { library: 'react-hook-form', ...password },
   { library: 'react-hook-form', ...teams },
+  { library: 'react-hook-form', ...quantity },
+  { library: 'react-hook-form', ...amount },
   { library: 'tanstack-form', ...phone },
   { library: 'tanstack-form', ...password },
   { library: 'tanstack-form', ...teams },
+  { library: 'tanstack-form', ...quantity },
+  { library: 'tanstack-form', ...amount },
   { library: 'formisch', ...phone },
   { library: 'formisch', ...password },
   { library: 'formisch', ...teams },
+  { library: 'formisch', ...quantity },
+  { library: 'formisch', ...amount },
 ];
 
 function getControl(example: Locator, component: string, label: string) {
@@ -177,7 +200,13 @@ for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
   });
 }
 
-for (const component of ['phone-input', 'password-input', 'multi-select']) {
+for (const component of [
+  'phone-input',
+  'password-input',
+  'multi-select',
+  'number-field',
+  'money-field',
+]) {
   test(`${component} docs link to the forms guide`, async ({ page }) => {
     await page.goto(`/components/base/${component}`);
     await expect(page.locator('[id="form"]')).toHaveCount(1);

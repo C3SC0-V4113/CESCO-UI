@@ -25,6 +25,8 @@ test('main navigation and components overview', async ({ page }) => {
     ['Password Input', 'password-input'],
     ['Phone Input', 'phone-input'],
     ['Multi Select', 'multi-select'],
+    ['Number Field', 'number-field'],
+    ['Money Field', 'money-field'],
   ]) {
     await expect(main.getByRole('link', { name: new RegExp(title) })).toHaveAttribute(
       'href',
