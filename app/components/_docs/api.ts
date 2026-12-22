@@ -254,3 +254,183 @@ export const multiSelectApi: ApiProp[] = [
     description: 'Place removable selected badges or a clear action inside the root.',
   },
 ];
+
+export const numberFieldApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'number | null',
+    defaultValue: 'undefined',
+    description: 'Controlled value. null is the empty field. The value is never NaN.',
+  },
+  {
+    name: 'defaultValue',
+    type: 'number | null',
+    defaultValue: 'null',
+    description: 'Initial value of an uncontrolled field. A form reset restores it.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: number | null) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the new value. It is reliable after a commit (blur, Enter, step, paste, clear, reset). While typing, Base emits on every readable keystroke, Radix emits when the text parses, and Aria emits on commit only.',
+  },
+  {
+    name: 'min',
+    type: 'number',
+    defaultValue: 'undefined',
+    description: 'Lowest value. When it is 0 or more, the minus sign cannot be typed.',
+  },
+  {
+    name: 'max',
+    type: 'number',
+    defaultValue: 'undefined',
+    description: 'Highest value.',
+  },
+  {
+    name: 'step',
+    type: 'number',
+    defaultValue: 'undefined',
+    description:
+      'Granularity. Left unset it means "any": arrows move by 1 (0.01 for percent) and the value never snaps. Set it for step validation: Aria snaps to it on blur and Base validates it on submit when min is set. Page keys and Shift step ten times as far.',
+  },
+  {
+    name: 'locale',
+    type: 'string',
+    defaultValue: 'runtime locale',
+    description:
+      'BCP 47 locale for formatting and parsing. Server rendering uses en-US, so pass it explicitly when the initial value is rendered on the server.',
+  },
+  {
+    name: 'formatOptions',
+    type: 'Intl.NumberFormatOptions',
+    defaultValue: 'undefined',
+    description:
+      'Intl.NumberFormat options: currency, percent, units, fraction digits. The resolved fraction digits are applied to the committed value, so what is stored matches what is shown.',
+  },
+  {
+    name: 'clampOnBlur',
+    type: 'boolean',
+    defaultValue: 'true',
+    description:
+      'Clamp to min and max when the field commits, and announce the change. Turn it off to keep the typed value and report the error through your form.',
+  },
+  {
+    name: 'allowWheel',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Let the mouse wheel step the focused field.',
+  },
+  {
+    name: 'pasteErrorMessage',
+    type: 'string',
+    defaultValue: '"Couldn\'t read pasted number"',
+    description:
+      'Announced when pasted text is not a number in the field locale. The previous value is kept.',
+  },
+  {
+    name: 'roleDescription',
+    type: 'string',
+    defaultValue: '"Number field"',
+    description:
+      'Accessible role description of the input. Aria localizes its own text when this is not set.',
+  },
+  {
+    name: 'inputProps',
+    type: 'NumberFieldInput props',
+    defaultValue: 'undefined',
+    description:
+      'Attributes of the default input, such as aria-label, aria-invalid and aria-describedby. Ignored when you pass children.',
+  },
+  {
+    name: 'children',
+    type: 'ReactNode',
+    defaultValue: 'group with input',
+    description: 'Parts of the field. Omit them to render a group with an input.',
+  },
+  {
+    name: 'id, name, form, disabled, readOnly, required',
+    type: 'string | boolean',
+    defaultValue: 'undefined',
+    description:
+      'id lands on the input. When name is set, a hidden input submits the raw number (1234.5), or an empty string for null.',
+  },
+];
+
+export const numberFieldPartsApi: ApiProp[] = [
+  {
+    name: 'NumberField',
+    type: 'component',
+    defaultValue: '—',
+    description: 'Root. Owns the value, locale and live region.',
+  },
+  {
+    name: 'NumberFieldGroup',
+    type: 'InputGroup',
+    defaultValue: '—',
+    description: 'Border, focus ring and invalid styling around the input, addons and steppers.',
+  },
+  {
+    name: 'NumberFieldInput',
+    type: 'input props',
+    defaultValue: '—',
+    description:
+      'The text input. Pass aria-invalid, aria-describedby, aria-label, placeholder, onBlur and ref here. The input is a text input with aria-roledescription, not a spinbutton.',
+  },
+  {
+    name: 'NumberFieldIncrement, NumberFieldDecrement',
+    type: 'button props',
+    defaultValue: '"Increase", "Decrease"',
+    description:
+      'Optional stepper buttons. Override the accessible name with aria-label. They are skipped by Tab and disabled at the bounds. Aria keeps its localized names when aria-label is not set.',
+  },
+  {
+    name: 'NumberFieldAddon',
+    type: 'InputGroupAddon props',
+    defaultValue: '—',
+    description: 'Prefix or suffix, such as a unit. The input is described by it.',
+  },
+];
+
+export const moneyFieldApi: ApiProp[] = [
+  {
+    name: 'currency',
+    type: 'string',
+    defaultValue: 'required',
+    description: 'ISO 4217 currency code.',
+  },
+  {
+    name: 'valueUnit',
+    type: '"major" | "minor"',
+    defaultValue: '"major"',
+    description:
+      'What value, defaultValue, onValueChange, min, max and step hold. Major is a decimal amount (12.34). Minor is an integer count of the smallest unit (1234).',
+  },
+  {
+    name: 'minorUnitDigits',
+    type: 'number',
+    defaultValue: 'currency digits',
+    description:
+      'Digits of the minor unit. The default comes from Intl (CLDR): USD 2, JPY 0, KWD 3. Some currencies differ from ISO 4217 (HUF, IDR, COP), so set it when your backend or payment provider disagrees.',
+  },
+  {
+    name: 'formatOptions',
+    type: 'Intl.NumberFormatOptions',
+    defaultValue: 'undefined',
+    description:
+      'Extra format options. style and currency are owned by the field. In minor mode the fraction digits never exceed the minor unit digits.',
+  },
+  {
+    name: 'inputProps',
+    type: 'NumberFieldInput props',
+    defaultValue: 'undefined',
+    description: 'Attributes of the default input, such as aria-invalid and aria-describedby.',
+  },
+  {
+    name: 'NumberField props',
+    type: 'NumberField props (except formatOptions)',
+    defaultValue: '—',
+    description:
+      'Accepts locale, min, max, step, clampOnBlur, disabled, name and the rest of the number field root props.',
+  },
+];

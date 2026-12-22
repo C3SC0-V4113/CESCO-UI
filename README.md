@@ -102,6 +102,8 @@ Components are published as a shadcn registry at `https://ui.cescovalle.com/r/{s
 npx shadcn@latest add @cesco/password-input
 ```
 
+Currency and numeric inputs: `@cesco/number-field` (locale-aware, `number | null` value) and `@cesco/money-field` (currency amounts, major units or integer minor units).
+
 Until `@cesco` is listed in the shadcn registry directory, users add it to their `components.json`:
 
 ```json
