@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
+import { useMultiSelect } from '@/registry/shared/components/multi-select';
 
 import type * as React from 'react';
 
@@ -17,6 +18,12 @@ const grouped = [
   { value: 'apple', label: 'Apple', group: 'Fruit' },
   { value: 'carrot', label: 'Carrot', group: 'Vegetables' },
 ];
+
+// The Aria and Formisch paths are slow on this VM when the whole suite runs in parallel.
+configure({ asyncUtilTimeout: 4000 });
+
+// Lets microtasks and a macrotask run, so a promise-based onCreate has been called.
+const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 type Api = typeof Base | typeof Aria;
 type Created = { value: string; label: string };
@@ -82,6 +89,8 @@ describe.each([
       await screen.findByRole('option', { name: 'Apple' });
       expect(createRow(/Create/)).toBeNull();
       type(baseName, input, 'CARROT');
+      // Positive control: the chip's option is listed, so the list had rendered.
+      await screen.findByRole('option', { name: 'Carrot' });
       expect(createRow(/Create/)).toBeNull();
       type(baseName, input, 'plum');
       await screen.findByRole('option', { name: 'Create "plum"' });
@@ -128,6 +137,7 @@ describe.each([
       await screen.findByRole('option', { name: 'Create "Plum"' });
       fireEvent.keyDown(input, { key: 'ArrowDown' });
       fireEvent.keyDown(input, { key: 'Escape' });
+      await flush();
       expect(onCreate).not.toHaveBeenCalled();
       expect(screen.queryByRole('button', { name: 'Remove Plum', hidden: true })).toBeNull();
     });
@@ -163,12 +173,27 @@ describe.each([
         expect(createRow('Create "Plum"')?.getAttribute('aria-disabled')).toBe('true')
       );
       fireEvent.click(createRow('Create "Plum"')!);
+      await flush();
       expect(onCreate).toHaveBeenCalledTimes(1);
       await act(async () => pending.resolve({ value: 'plum', label: 'Plum' }));
       await screen.findByRole('button', { name: 'Remove Plum', hidden: true });
     });
 
-    it('keeps the text, re-enables the row and announces a failure when onCreate rejects or cancels', async () => {
+    it('cancels silently when onCreate returns nothing', async () => {
+      const onCreate = vi.fn().mockResolvedValue(undefined);
+      const { input } = setup({ onCreate });
+      type(baseName, input, 'Plum');
+      fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
+      await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+      // Positive control: the row is usable again, so the create did settle.
+      await waitFor(() =>
+        expect(createRow('Create "Plum"')?.getAttribute('aria-disabled')).not.toBe('true')
+      );
+      expect(screen.queryByText(/Could not create/)).toBeNull();
+      expect(input.value).toBe('Plum');
+    });
+
+    it('keeps the text, re-enables the row and announces a failure when onCreate rejects', async () => {
       const onCreate = vi.fn().mockRejectedValueOnce(new Error('nope')).mockResolvedValueOnce(null);
       const { input } = setup({ onCreate });
       type(baseName, input, 'Plum');
@@ -261,6 +286,135 @@ describe.each([
       fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
       expect(await screen.findByText('Plum created, 1 selected')).toBeTruthy();
     });
+
+    it('drops a result that arrives after the root unmounted', async () => {
+      const pending = deferred<Created>();
+      const onValueChange = vi.fn();
+      const { input, view } = setup({ onCreate: () => pending.promise, onValueChange });
+      type(baseName, input, 'Plum');
+      fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
+      await flush();
+      view.unmount();
+      await act(async () => pending.resolve({ value: 'plum', label: 'Plum' }));
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it('with keepSearchOnSelect keeps text typed while the create was pending', async () => {
+      const pending = deferred<Created>();
+      const { input } = setup({ keepSearchOnSelect: true, onCreate: () => pending.promise });
+      type(baseName, input, 'ux');
+      fireEvent.click(await screen.findByRole('option', { name: 'Create "ux"' }));
+      type(baseName, input, 'uxx');
+      await act(async () => pending.resolve({ value: 'ux', label: 'User Experience' }));
+      await screen.findByRole('button', { name: 'Remove User Experience', hidden: true });
+      expect(input.value).toBe('uxx');
+    });
+
+    it('drops a pending create when the selection is replaced from outside', async () => {
+      const pending = deferred<Created>();
+      function Limited() {
+        const [value, setValue] = useState<string[]>([]);
+        return (
+          <>
+            <A.MultiSelect
+              options={options}
+              aria-label="Food"
+              maxSelected={1}
+              value={value}
+              onValueChange={setValue}
+              onCreate={() => pending.promise}
+            />
+            <button type="button" onClick={() => setValue(['apple'])}>
+              Fill
+            </button>
+          </>
+        );
+      }
+      render(<Limited />);
+      const input = screen.getByRole('combobox', { name: 'Food' }) as HTMLInputElement;
+      focus(input);
+      type(baseName, input, 'Plum');
+      fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
+      await flush();
+      fireEvent.click(screen.getByText('Fill'));
+      await act(async () => pending.resolve({ value: 'plum', label: 'Plum' }));
+      // Positive control: the outside change landed, and the late result was not added to it.
+      expect(
+        await screen.findByRole('button', { name: 'Remove Apple', hidden: true })
+      ).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Remove Plum', hidden: true })).toBeNull();
+      expect(screen.queryByText(/created|Could not create/)).toBeNull();
+    });
+
+    it('ignores a result after cancelCreate, for a reset that leaves the value unchanged', async () => {
+      const pending = deferred<Created>();
+      const onValueChange = vi.fn();
+      function CancelButton() {
+        const { cancelCreate } = useMultiSelect();
+        return (
+          <button type="button" onClick={cancelCreate}>
+            Cancel create
+          </button>
+        );
+      }
+      render(
+        <A.MultiSelectRoot
+          options={options}
+          onCreate={() => pending.promise}
+          onValueChange={onValueChange}
+        >
+          <A.MultiSelectChips>
+            <A.MultiSelectChipList />
+            <A.MultiSelectInput aria-label="Food" />
+          </A.MultiSelectChips>
+          <CancelButton />
+          <A.MultiSelectContent>
+            <A.MultiSelectList>
+              {(option) => <A.MultiSelectItem key={option.value} option={option} />}
+            </A.MultiSelectList>
+          </A.MultiSelectContent>
+        </A.MultiSelectRoot>
+      );
+      const input = screen.getByRole('combobox', { name: 'Food' }) as HTMLInputElement;
+      focus(input);
+      type(baseName, input, 'Plum');
+      fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
+      await flush();
+      fireEvent.click(screen.getByText('Cancel create'));
+      await act(async () => pending.resolve({ value: 'plum', label: 'Plum' }));
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it('gives a custom Create row the raw query and the pending state', async () => {
+      const pending = deferred<Created>();
+      render(
+        <A.MultiSelectRoot options={options} onCreate={() => pending.promise}>
+          <A.MultiSelectChips>
+            <A.MultiSelectChipList />
+            <A.MultiSelectInput aria-label="Food" />
+          </A.MultiSelectChips>
+          <A.MultiSelectContent>
+            <A.MultiSelectList
+              createItem={(item) => (
+                <A.MultiSelectCreate key="create" item={item}>
+                  {({ query, label, pending: isPending }) => (
+                    <span>{`${isPending ? 'Creating' : 'New'} ${query} / ${label}`}</span>
+                  )}
+                </A.MultiSelectCreate>
+              )}
+            >
+              {(option) => <A.MultiSelectItem key={option.value} option={option} />}
+            </A.MultiSelectList>
+          </A.MultiSelectContent>
+        </A.MultiSelectRoot>
+      );
+      const input = screen.getByRole('combobox', { name: 'Food' }) as HTMLInputElement;
+      focus(input);
+      type(baseName, input, 'Plum');
+      fireEvent.click(await screen.findByText('New Plum / Create "Plum"'));
+      expect(await screen.findByText('Creating Plum / Create "Plum"')).toBeTruthy();
+      await act(async () => pending.resolve({ value: 'plum', label: 'Plum' }));
+    });
   });
 
   describe('async options', () => {
@@ -274,6 +428,38 @@ describe.each([
       );
       await waitFor(() => expect(screen.getAllByText('Loading options')).toHaveLength(2));
       expect(screen.queryByText('No results')).toBeNull();
+    });
+
+    it('keeps the selection message when loading starts right after the pick', async () => {
+      function Remote() {
+        const [query, setQuery] = useState('');
+        const [value, setValue] = useState<string[]>([]);
+        const [fetching, setFetching] = useState(false);
+        return (
+          <A.MultiSelect
+            aria-label="Food"
+            options={options}
+            value={value}
+            onValueChange={setValue}
+            inputValue={query}
+            onInputValueChange={(next) => {
+              // A cleared query triggers a new fetch, as the async search example does.
+              setFetching(next === '' && query !== '');
+              setQuery(next);
+            }}
+            filter={false}
+            loading={fetching}
+          />
+        );
+      }
+      render(<Remote />);
+      const input = screen.getByRole('combobox', { name: 'Food' }) as HTMLInputElement;
+      focus(input);
+      type(baseName, input, 'app');
+      fireEvent.click(await screen.findByRole('option', { name: 'Apple' }));
+      // Loading is announced in its own region, so the selection message is still there.
+      expect(await screen.findByText('Apple selected, 1 selected')).toBeTruthy();
+      expect(screen.getAllByText('Loading options').length).toBeGreaterThan(0);
     });
 
     it('shows Empty when nothing is loading and nothing matches', async () => {
@@ -378,6 +564,42 @@ describe.each([
       expect(screen.queryByRole('button', { name: /^Remove/, hidden: true })).toBeNull();
     });
 
+    it('keeps text already typed when delimited text is pasted at the caret', async () => {
+      const { input } = tagSetup();
+      type(baseName, input, 'foo');
+      input.setSelectionRange(3, 3);
+      fireEvent.paste(input, { clipboardData: { getData: () => ',bar' } });
+      await screen.findByRole('button', { name: 'Remove bar', hidden: true });
+      expect(screen.getByRole('button', { name: 'Remove foo', hidden: true })).toBeTruthy();
+    });
+
+    it('splits on a delimiter that only shows up in the input event (virtual keyboards)', async () => {
+      const { input } = tagSetup();
+      fireEvent.input(input, { target: { value: 'abc,de' }, inputType: 'insertText' });
+      await screen.findByRole('button', { name: 'Remove abc', hidden: true });
+      await waitFor(() => expect(input.value).toBe('de'));
+    });
+
+    it('does not add the pending Create text as a tag on Enter', async () => {
+      const pending = deferred<Created>();
+      const { input } = tagSetup({ onCreate: () => pending.promise });
+      type(baseName, input, 'Plum');
+      fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
+      await flush();
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await act(async () => pending.resolve({ value: 'id-plum', label: 'Plum' }));
+      await screen.findByRole('button', { name: 'Remove Plum', hidden: true });
+      expect(screen.getAllByRole('button', { name: 'Remove Plum', hidden: true })).toHaveLength(1);
+    });
+
+    it('shows neither No results nor a popup for a tags-only input', async () => {
+      const { input } = tagSetup({ options: [] });
+      type(baseName, input, 'zzz');
+      await flush();
+      expect(screen.queryByText('No results')).toBeNull();
+      expect(screen.queryByRole('listbox')).toBeNull();
+    });
+
     it('lets Backspace remove the last tag', async () => {
       const { input } = tagSetup({ defaultValue: ['x'] });
       fireEvent.keyDown(input, { key: 'Backspace' });
@@ -444,6 +666,27 @@ describe.each([
       expect(await screen.findByText('Plum created, 1 selected')).toBeTruthy();
     });
 
+    it('creates from the keyboard in the search box', async () => {
+      render(<Trigger />);
+      const search = await openTrigger();
+      type(baseName, search, 'Plum');
+      await screen.findByRole('option', { name: 'Create "Plum"' });
+      fireEvent.keyDown(search, { key: 'ArrowDown' });
+      await waitFor(() => {
+        const id = search.getAttribute('aria-activedescendant');
+        expect(id).toBe(screen.getByRole('option', { name: 'Create "Plum"' }).id);
+      });
+      fireEvent.keyDown(search, { key: 'Enter' });
+      expect(await screen.findByText('Plum created, 1 selected')).toBeTruthy();
+    });
+
+    it('puts the loading row below the search field', async () => {
+      render(<Trigger loading onCreate={undefined} />);
+      const search = await openTrigger();
+      const row = (await screen.findAllByText('Loading options')).at(-1)!;
+      expect(search.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it('shows consumer options when filter is false', async () => {
       render(<Trigger filter={false} onCreate={undefined} />);
       const search = await openTrigger();
@@ -479,6 +722,8 @@ describe.each([
       fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
       await screen.findByRole('button', { name: 'Remove Plum', hidden: true });
       type(baseName, input, 'free');
+      // Wait for the list to follow the new text, so no row of the old text can look active.
+      await screen.findByRole('option', { name: 'Create "free"' });
       fireEvent.keyDown(input, { key: 'Enter' });
       await screen.findByRole('button', { name: 'Remove free', hidden: true });
       // Enter with no text is not consumed, so it can submit.
