@@ -200,7 +200,7 @@
       "title": "Confirm Dialog",
       "description": "An accessible confirmation dialog with an async action that locks the dialog while pending, plus a promise-based useConfirm hook.",
       "dependencies": ["cn"],
-      "registryDependencies": ["alert", "alert-dialog", "button", "spinner"],
+      "registryDependencies": ["alert", "alert-dialog", "button"],
       "files": [
         {
           "path": "registry/shared/components/confirm-dialog.tsx",

@@ -15,7 +15,6 @@ import {
   AlertDialogTitle,
 } from '@/registry/bases/aria/ui/alert-dialog';
 import { Button } from '@/registry/bases/aria/ui/button';
-import { Spinner } from '@/registry/bases/aria/ui/spinner';
 import {
   ConfirmContext,
   ConfirmDialogContext,
@@ -186,7 +185,18 @@ function ConfirmDialogAction({
       className={cn('data-pending:pointer-events-none data-pending:opacity-50', className)}
       onPress={() => void run(onConfirm)}
     >
-      {pending ? <Spinner aria-hidden="true" /> : null}
+      {pending ? (
+        <IconPlaceholder
+          data-slot="confirm-dialog-spinner"
+          lucide="Loader2Icon"
+          tabler="IconLoader"
+          hugeicons="Loading03Icon"
+          phosphor="SpinnerIcon"
+          remixicon="RiLoaderLine"
+          aria-hidden="true"
+          className="motion-safe:animate-spin"
+        />
+      ) : null}
       {children}
     </Button>
   );
