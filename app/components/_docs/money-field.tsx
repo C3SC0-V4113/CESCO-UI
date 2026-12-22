@@ -108,11 +108,10 @@ export function MoneyFieldDocsPage({ base }: { base: ComponentBase }) {
 }`}</code>
       </pre>
       <UsageSection
-        usage={`import { Label } from '@/components/ui/label';
-import { MoneyField } from '@/components/money-field';
+        usage={`import { MoneyField } from '@/components/money-field';
 import { NumberFieldGroup, NumberFieldInput } from '@/components/number-field';
 
-<Label htmlFor="amount">Amount</Label>
+<label htmlFor="amount">Amount</label>
 <MoneyField currency="USD" valueUnit="minor" defaultValue={1999}>
   <NumberFieldGroup>
     <NumberFieldInput id="amount" />
