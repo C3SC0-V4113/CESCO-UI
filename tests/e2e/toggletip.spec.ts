@@ -179,6 +179,44 @@ for (const base of bases) {
       await expect(panel).toBeVisible();
     });
 
+    test('Escape closes only the top layer when a dialog is opened above a pinned panel', async ({
+      page,
+    }) => {
+      const region = await open(page, base.id, 'preview');
+      const trigger = region.getByRole('button', { name: 'More information' });
+      const panel = panelOf(page);
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      await expect(panel).toBeVisible();
+      await page.keyboard.press('Control+k');
+      const dialog = page.getByRole('dialog', { name: 'Search' });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator(':focus')).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(panel).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+    });
+
+    test('inside a dialog Escape closes the toggletip first and the dialog next', async ({
+      page,
+    }) => {
+      const region = await open(page, base.id, 'example-in-dialog');
+      await region.getByRole('button', { name: 'Billing details' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Billing details' });
+      await expect(dialog).toBeVisible();
+      const trigger = dialog.getByRole('button', { name: 'About the VAT number' });
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      await expect(panelOf(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(panelOf(page)).toHaveCount(0);
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    });
+
     test('keeps the panel inside a 320px viewport', async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
       const region = await open(page, base.id, 'example-with-field');

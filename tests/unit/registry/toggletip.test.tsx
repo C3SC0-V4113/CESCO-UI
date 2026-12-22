@@ -1,4 +1,4 @@
-import { act, configure, fireEvent, render, screen } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -318,11 +318,106 @@ describe.each(bases)('%s toggletip', (_base, { Toggletip, Trigger, Content }) =>
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('clears timers on unmount', async () => {
-    const view = setup();
+  it('clears pending timers on unmount', async () => {
+    const onOpenChange = vi.fn();
+    const view = setup({ onOpenChange });
     mouse(trigger(), 'pointerenter');
     view.unmount();
     await flush(1000);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('reports a forced close when it becomes disabled and stays closed on re-enable', async () => {
+    const onOpenChange = vi.fn();
+    function Harness({ isOff }: { isOff: boolean }) {
+      return (
+        <Toggletip open={!isOff} disabled={isOff} onOpenChange={onOpenChange}>
+          <Trigger />
+          <Content>Controlled</Content>
+        </Toggletip>
+      );
+    }
+    const view = render(<Harness isOff={false} />);
+    await flush(50);
+    expect(panel()).not.toBeNull();
+    view.rerender(<Harness isOff />);
+    await flush(300);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(panel()).toBeNull();
+  });
+
+  it('keeps the panel without focus targets: no tabindex on the panel', async () => {
+    setup();
+    fireEvent.click(trigger());
+    await flush(50);
+    expect(panel()?.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('lets Escape reach a layer opened above a pinned toggletip', async () => {
+    setup();
+    fireEvent.click(trigger());
+    await flush(50);
+    render(
+      <div role="dialog" aria-label="Above">
+        <button type="button">Inside</button>
+      </div>
+    );
+    screen.getByRole('button', { name: 'Inside' }).focus();
+    const seen = vi.fn();
+    document.addEventListener('keydown', seen, true);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Inside' }), { key: 'Escape' });
+    document.removeEventListener('keydown', seen, true);
+    await flush(300);
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(panel()).not.toBeNull();
+  });
+
+  it('closes first when the toggletip is inside the layer that has focus', async () => {
+    render(
+      <div role="dialog" aria-label="Host">
+        <Toggletip>
+          <Trigger />
+          <Content>Inside a dialog</Content>
+        </Toggletip>
+      </div>
+    );
+    fireEvent.click(trigger());
+    await flush(50);
+    trigger().focus();
+    const seen = vi.fn();
+    document.addEventListener('keydown', seen, true);
+    fireEvent.keyDown(trigger(), { key: 'Escape' });
+    document.removeEventListener('keydown', seen, true);
+    await flush(300);
+    expect(seen).not.toHaveBeenCalled();
+    expect(panel()).toBeNull();
+  });
+
+  it('does not swallow Escape while only a hover open is pending', async () => {
+    setup();
+    mouse(trigger(), 'pointerenter');
+    await flush(50);
+    const seen = vi.fn();
+    document.addEventListener('keydown', seen, true);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    document.removeEventListener('keydown', seen, true);
+    expect(seen).toHaveBeenCalledTimes(1);
+    await flush(500);
+    expect(panel()).toBeNull();
+  });
+});
+
+describe('react aria dismiss button', () => {
+  it('is rendered by the popover but hidden from the accessibility tree', async () => {
+    render(
+      <AriaToggletip defaultOpen>
+        <AriaTrigger />
+        <AriaContent>Text</AriaContent>
+      </AriaToggletip>
+    );
+    const panel = await screen.findByTestId('toggletip-content');
+    const dismiss = within(panel).getByRole('button', { hidden: true });
+    expect(dismiss.getAttribute('aria-hidden')).toBe('true');
+    expect(within(panel).queryByRole('button')).toBeNull();
   });
 });
