@@ -636,24 +636,17 @@ export const numberFieldApi: ApiProp[] = [
       'Accessible role description of the input. Aria localizes its own text when this is not set.',
   },
   {
-    name: 'inputProps',
-    type: 'NumberFieldInput props',
-    defaultValue: 'undefined',
-    description:
-      'Attributes of the default input, such as aria-label, aria-invalid and aria-describedby. Ignored when you pass children.',
-  },
-  {
     name: 'children',
     type: 'ReactNode',
-    defaultValue: 'group with input',
-    description: 'Parts of the field. Omit them to render a group with an input.',
+    defaultValue: 'required',
+    description: 'The parts of the field: a group holding the input, plus any addons or steppers.',
   },
   {
-    name: 'id, name, form, disabled, readOnly, required',
+    name: 'name, form, disabled, readOnly, required',
     type: 'string | boolean',
     defaultValue: 'undefined',
     description:
-      'id lands on the input. When name is set, a hidden input submits the raw number (1234.5), or an empty string for null.',
+      'When name is set, the field submits the raw number (1234.5), or an empty string for null. The id of the field lives on NumberFieldInput.',
   },
 ];
 
@@ -675,7 +668,7 @@ export const numberFieldPartsApi: ApiProp[] = [
     type: 'input props',
     defaultValue: '—',
     description:
-      'The text input. Pass aria-invalid, aria-describedby, aria-label, placeholder, onBlur and ref here. The input is a text input with aria-roledescription, not a spinbutton.',
+      'The text input. It accepts the native input attributes: id (match FieldLabel htmlFor), aria-*, placeholder, className, events and ref. The field owns type, value, defaultValue, inputMode, min, max, step and name, so those are not accepted. The input is a text input with aria-roledescription, not a spinbutton.',
   },
   {
     name: 'NumberFieldIncrement, NumberFieldDecrement',
@@ -721,10 +714,18 @@ export const moneyFieldApi: ApiProp[] = [
       'Extra format options. style and currency are owned by the field. In minor mode the fraction digits never exceed the minor unit digits.',
   },
   {
-    name: 'inputProps',
-    type: 'NumberFieldInput props',
-    defaultValue: 'undefined',
-    description: 'Attributes of the default input, such as aria-invalid and aria-describedby.',
+    name: 'allowDecimals',
+    type: 'boolean',
+    defaultValue: 'true',
+    description:
+      'Whether the field takes cents. With false it shows and accepts whole amounts only: the fraction digits are 0, a typed decimal separator is rejected like any invalid character, and a pasted decimal amount is rejected with the paste error. In minor mode $12 is 1200.',
+  },
+  {
+    name: 'children',
+    type: 'ReactNode',
+    defaultValue: 'required',
+    description:
+      'The parts of the field, the same as Number Field: a group holding the input, plus any addons or steppers. The input id lives on the input part.',
   },
   {
     name: 'NumberField props',
