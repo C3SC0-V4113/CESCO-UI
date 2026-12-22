@@ -380,6 +380,32 @@ describe.each(bases)('%s money field', (_base, parts) => {
       expect(onValueChange.mock.lastCall?.[0] ?? 13).toBe(13);
       error.mockRestore();
     });
+    it.each([
+      ['controlled value', { value: 12.2 }],
+      ['default value', { defaultValue: 12.2 }],
+    ])('moves a %s away from the midpoint to the collapsed amount', (_name, valueProps) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      renderForm({ ...valueProps, min: 12.2, max: 12.8 });
+      expect(input().value.replace(/\s/g, ' ')).toBe('13 €');
+      expect(submitted()).toBe('13');
+      error.mockRestore();
+    });
+
+    it('ignores signDisplay "never" so a negative amount stays negative', () => {
+      const onValueChange = vi.fn();
+      renderForm({
+        locale: 'en-US',
+        defaultValue: -12.6,
+        formatOptions: { signDisplay: 'never' } as unknown as MoneyProps['formatOptions'],
+        onValueChange,
+      });
+      expect(input().value).toBe('-€13');
+      expect(submitted()).toBe('-13');
+      fireEvent.focus(input());
+      fireEvent.blur(input());
+      expect(submitted()).toBe('-13');
+      expect(onValueChange.mock.lastCall?.[0] ?? -13).toBe(-13);
+    });
   });
 
   it('only keeps display options when decimals are allowed', () => {

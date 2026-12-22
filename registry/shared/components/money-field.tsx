@@ -26,7 +26,8 @@ export type MoneyFieldCoreProps = Omit<NumberFieldCoreProps, 'formatOptions'> & 
    *   `1300` on the next change). Rounding alone never calls `onValueChange`.
    * - `min` rounds up, `max` rounds down, and `step` is at least one major unit and a whole number.
    * - When no whole amount fits the bounds (`ceil(min) > floor(max)`, such as `[12.2, 12.8]`), both
-   *   bounds collapse to the whole amount nearest their midpoint, and development logs an error.
+   *   bounds collapse to the whole amount nearest their midpoint, a non-empty `value` or
+   *   `defaultValue` becomes that amount too, and development logs an error.
    * - It wins over `formatOptions`: fraction digits are forced to 0 (see `formatOptions`).
    * `valueUnit="minor"` stays correct: `$12` is `1200`.
    */
@@ -45,12 +46,14 @@ export type MoneyFormatOptions = Pick<
   Intl.NumberFormatOptions,
   | 'currencyDisplay'
   | 'currencySign'
-  | 'signDisplay'
   | 'useGrouping'
   | 'minimumIntegerDigits'
   | 'minimumFractionDigits'
   | 'maximumFractionDigits'
->;
+> & {
+  /** `"never"` is not accepted: hiding the sign would turn a negative amount positive on commit. */
+  signDisplay?: Exclude<Intl.NumberFormatOptions['signDisplay'], 'never'>;
+};
 
 const ALLOWED_FORMAT_OPTIONS = [
   'currencyDisplay',
@@ -87,6 +90,7 @@ export function useMoneyFieldProps({
     for (const key of ALLOWED_FORMAT_OPTIONS) {
       if (parsed[key] !== undefined) Object.assign(extra, { [key]: parsed[key] });
     }
+    if (extra.signDisplay === 'never') delete extra.signDisplay;
     if (allowDecimals) {
       extra.minimumFractionDigits = parsed.minimumFractionDigits;
       extra.maximumFractionDigits = parsed.maximumFractionDigits;
@@ -111,7 +115,6 @@ export function useMoneyFieldProps({
     const major = toMajor(amount);
     return major == null || allowDecimals ? major : round(major);
   };
-  const toField = (amount: number | null | undefined) => toBound(amount, roundHalfAwayFromZero);
   const wholeStep = toMajor(step);
   let minField = toBound(min, Math.ceil);
   let maxField = toBound(max, Math.floor);
@@ -125,6 +128,12 @@ export function useMoneyFieldProps({
     minField = roundHalfAwayFromZero((rawMin + rawMax) / 2);
     maxField = minField;
   }
+  // In the collapsed case the only whole amount allowed is the shared bound, so values use it too.
+  const collapsedValue = emptyIntervalMessage ? minField : null;
+  const toField = (amount: number | null | undefined) => {
+    const rounded = toBound(amount, roundHalfAwayFromZero);
+    return rounded != null && collapsedValue != null ? collapsedValue : rounded;
+  };
   // Logged once per distinct pair of bounds, and only in development.
   useEffect(() => {
     if (emptyIntervalMessage && process.env.NODE_ENV !== 'production') {

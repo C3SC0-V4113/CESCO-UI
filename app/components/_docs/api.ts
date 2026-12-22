@@ -711,14 +711,14 @@ export const moneyFieldApi: ApiProp[] = [
     type: 'MoneyFormatOptions',
     defaultValue: 'undefined',
     description:
-      'Display options only: currencyDisplay, currencySign, signDisplay, useGrouping and minimumIntegerDigits, plus minimumFractionDigits and maximumFractionDigits when allowDecimals is true (never above the minor unit digits in minor mode). Options that change the number or its precision, such as notation, roundingIncrement and significant digits, are not accepted and are ignored.',
+      'Display options only: currencyDisplay, currencySign, signDisplay (except "never", which would drop the sign of a negative amount), useGrouping and minimumIntegerDigits, plus minimumFractionDigits and maximumFractionDigits when allowDecimals is true (never above the minor unit digits in minor mode). Options that change the number or its precision, such as notation, roundingIncrement and significant digits, are not accepted and are ignored.',
   },
   {
     name: 'allowDecimals',
     type: 'boolean',
     defaultValue: 'true',
     description:
-      'Whether the field takes cents. With false it shows and accepts whole amounts only: the fraction digits are 0, a typed decimal separator is rejected like any invalid character, and a pasted decimal amount is rejected with the paste error. Incoming values round to whole major units (half away from zero), min rounds up, max rounds down and step is a whole number of at least 1, so the text, onValueChange and the form value agree. It wins over formatOptions fraction digits. If no whole amount fits min and max, both collapse to the whole amount nearest their midpoint and development logs an error. In minor mode $12 is 1200.',
+      'Whether the field takes cents. With false it shows and accepts whole amounts only: the fraction digits are 0, a typed decimal separator is rejected like any invalid character, and a pasted decimal amount is rejected with the paste error. Incoming values round to whole major units (half away from zero), min rounds up, max rounds down and step is a whole number of at least 1, so the text, onValueChange and the form value agree. It wins over formatOptions fraction digits. If no whole amount fits min and max, both collapse to the whole amount nearest their midpoint, a value takes that amount too, and development logs an error. In minor mode $12 is 1200.',
   },
   {
     name: 'children',
