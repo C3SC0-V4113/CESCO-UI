@@ -66,7 +66,7 @@ for (const base of bases) {
       await example.getByRole('button', { name: 'Copy with toast' }).click();
 
       await expect(page.getByText('Copy button pressed', { exact: true })).toBeVisible();
-      await expect(page.getByText('Install command copied', { exact: true })).toBeVisible();
+      await expect(example.getByRole('status').first()).toHaveText('Copied');
       expect(
         await page.evaluate(() => (window as never as { __copied: string[] }).__copied)
       ).toEqual(['npx shadcn@latest add @cesco/copy-button']);
@@ -76,7 +76,7 @@ for (const base of bases) {
       await expect(disabled).toHaveAttribute('aria-describedby', 'native-props-hint');
     });
 
-    test('shows a failure toast and no success toast when the copy is rejected', async ({
+    test('announces a rejected copy once, in the button status, not in a toast', async ({
       page,
     }) => {
       await stubClipboard(page, 'fail');
@@ -85,9 +85,9 @@ for (const base of bases) {
 
       await example.getByRole('button', { name: 'Copy with toast' }).click();
 
-      await expect(page.getByText('Could not copy the command', { exact: true })).toBeVisible();
       await expect(page.getByText('Copy button pressed', { exact: true })).toBeVisible();
-      await expect(page.getByText('Install command copied', { exact: true })).toHaveCount(0);
+      await expect(example.getByRole('status').first()).toHaveText('Copy failed');
+      await expect(page.getByText('Copied', { exact: true })).toHaveCount(0);
     });
 
     test('announces failure and shows custom Spanish labels', async ({ page }) => {

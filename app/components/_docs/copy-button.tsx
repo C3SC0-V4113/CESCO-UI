@@ -85,7 +85,7 @@ export function CopyButtonDocsPage({ base }: { base: ComponentBase }) {
     'native-props': {
       title: 'Native button props',
       description:
-        'CopyButton is a button: pass variant, size, type, disabled and aria-* props, or a press handler. Your handler runs first and the copy still happens; use onCopy and onError for the result, so a success toast never shows after a failed copy. The toasts come from the shadcn Base UI toast, which only this site uses, not the registry item.',
+        'CopyButton is a button: pass variant, size, type, disabled and aria-* props, or a press handler. Your handler runs first and the copy still happens. The button already announces the result in its own live region, so this example only toasts the press; if you show the result yourself, use onCopy and onError so a success message never follows a failed copy, and override labels instead of announcing it twice. The toast comes from the shadcn Base UI toast, which only this site uses, not the registry item.',
       source: readExampleSource(base, 'copy-button', 'native-props.tsx'),
       preview: renderPreview(previews['native-props']),
     },
