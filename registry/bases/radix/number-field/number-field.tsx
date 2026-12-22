@@ -192,7 +192,7 @@ function NumberFieldIncrement({
       tabIndex={-1}
       aria-label={ariaLabel}
       disabled={disabled}
-      aria-controls={context.id}
+      aria-controls={context.controlsId}
       {...props}
       onClick={(event) => {
         props.onClick?.(event);
@@ -226,7 +226,7 @@ function NumberFieldDecrement({
       tabIndex={-1}
       aria-label={ariaLabel}
       disabled={disabled}
-      aria-controls={context.id}
+      aria-controls={context.controlsId}
       {...props}
       onClick={(event) => {
         props.onClick?.(event);

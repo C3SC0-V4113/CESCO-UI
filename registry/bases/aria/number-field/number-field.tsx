@@ -170,8 +170,17 @@ type NumberFieldStepperProps = Omit<
 };
 
 function NumberFieldIncrement({ children, ...props }: NumberFieldStepperProps) {
+  // The primitive points the stepper at its own id, which differs from a custom input id until the
+  // input registers. `null` replaces it (`undefined` would not) and renders no attribute.
+  const controlsId = useNumberFieldContext().controlsId ?? (null as unknown as undefined);
   return (
-    <InputGroupButton data-slot="number-field-increment" slot="increment" size="icon-sm" {...props}>
+    <InputGroupButton
+      data-slot="number-field-increment"
+      slot="increment"
+      size="icon-sm"
+      aria-controls={controlsId}
+      {...props}
+    >
       {children ?? (
         <IconPlaceholder
           lucide="PlusIcon"
@@ -186,8 +195,17 @@ function NumberFieldIncrement({ children, ...props }: NumberFieldStepperProps) {
 }
 
 function NumberFieldDecrement({ children, ...props }: NumberFieldStepperProps) {
+  // The primitive points the stepper at its own id, which differs from a custom input id until the
+  // input registers. `null` replaces it (`undefined` would not) and renders no attribute.
+  const controlsId = useNumberFieldContext().controlsId ?? (null as unknown as undefined);
   return (
-    <InputGroupButton data-slot="number-field-decrement" slot="decrement" size="icon-sm" {...props}>
+    <InputGroupButton
+      data-slot="number-field-decrement"
+      slot="decrement"
+      size="icon-sm"
+      aria-controls={controlsId}
+      {...props}
+    >
       {children ?? (
         <IconPlaceholder
           lucide="MinusIcon"

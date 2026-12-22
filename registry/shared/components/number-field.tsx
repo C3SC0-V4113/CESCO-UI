@@ -84,8 +84,13 @@ export type NumberFieldContextValue = {
   form?: string;
   /** The input's id: the one passed to `NumberFieldInput`, or a generated one. */
   id: string;
-  /** Registers the id a consumer gave the input, so `aria-controls` and the primitive agree with it. */
-  registerInputId: (id: string) => () => void;
+  /**
+   * The input id the steppers may point `aria-controls` at. It is `undefined` while server rendering
+   * and until the input has registered, so the markup never references an id that does not exist.
+   */
+  controlsId: string | undefined;
+  /** Registers the id a consumer gave the input (or `null` for none), so the steppers and primitive agree with it. */
+  registerInputId: (id: string | null) => () => void;
   pasteErrorMessage: string;
   /** Announces the paste error message and calls `onPasteReject` with the rejected text. */
   rejectPaste: (text: string) => void;
@@ -249,10 +254,11 @@ export function useNumberFieldCore(
     return () => setAddonIds((current) => current.filter((item) => item !== addonId));
   }, []);
   const generatedId = useId();
-  const [customInputId, setCustomInputId] = useState<string | null>(null);
-  const registerInputId = useCallback((inputId: string) => {
+  // `undefined` until the input registers on the client, `null` once it did without an id of its own.
+  const [customInputId, setCustomInputId] = useState<string | null | undefined>(undefined);
+  const registerInputId = useCallback((inputId: string | null) => {
     setCustomInputId(inputId);
-    return () => setCustomInputId(null);
+    return () => setCustomInputId(undefined);
   }, []);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const setInputNode = useCallback((node: HTMLInputElement | null) => {
@@ -301,6 +307,7 @@ export function useNumberFieldCore(
     name,
     form,
     id: customInputId ?? generatedId,
+    controlsId: customInputId === undefined ? undefined : (customInputId ?? generatedId),
     registerInputId,
     pasteErrorMessage,
     rejectPaste,
@@ -326,10 +333,10 @@ export function useAddonRegistration(id: string) {
   useEffect(() => registerAddon(id), [registerAddon, id]);
 }
 
-/** Registers a consumer supplied input id with the root. */
+/** Registers the input's own id (or its absence) with the root once the input is on the client. */
 export function useInputIdRegistration(id: string | undefined) {
   const { registerInputId } = useNumberFieldContext();
-  useEffect(() => (id ? registerInputId(id) : undefined), [registerInputId, id]);
+  useEffect(() => registerInputId(id || null), [registerInputId, id]);
 }
 
 export type NumberInputEngineProps = {
