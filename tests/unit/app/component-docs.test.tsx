@@ -142,9 +142,11 @@ describe('per-base example imports', () => {
   const expectedExamples = {
     'multi-select': [
       'async-search.tsx',
+      'creatable.tsx',
       'custom-items.tsx',
       'default.tsx',
       'disabled.tsx',
+      'free-tags.tsx',
       'grouped.tsx',
       'invalid-trigger.tsx',
       'invalid.tsx',
@@ -152,6 +154,7 @@ describe('per-base example imports', () => {
       'max-selected.tsx',
       'overflow.tsx',
       'selected-list.tsx',
+      'spanish-labels.tsx',
       'trigger.tsx',
       'with-icons.tsx',
     ],

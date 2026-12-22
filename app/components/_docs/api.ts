@@ -198,14 +198,36 @@ export const multiSelectApi: ApiProp[] = [
     name: 'loading',
     type: 'boolean',
     defaultValue: 'false',
-    description: 'Show the loading label in the empty state while results are loading.',
+    description:
+      'Show a visible loading row (decorative spinner plus labels.loading) and announce it once when loading starts. Create is unavailable while loading, so a stale result is never taken as proof that nothing matches.',
+  },
+  {
+    name: 'filter',
+    type: 'boolean',
+    defaultValue: 'true',
+    description:
+      'Filter options by the search text inside the component. Set false when you own the options (server search); the list then shows exactly what you pass. Debounce in your own code, as in the async search example.',
+  },
+  {
+    name: 'onCreate',
+    type: '(query: string) => MultiSelectOption<T> | null | undefined | Promise<...>',
+    defaultValue: 'undefined',
+    description:
+      'Enables the Create option. It is offered when the trimmed search text matches no option or chip label (ignoring case), the list is not loading and maxSelected is not reached. Return the created option (a stable value and its label) to select it, or null/undefined to cancel; a rejection counts as a failure. The result is applied against the state at that time: a reset, unmount or removed chip during the wait is respected, a controlled parent that rejects the value gets no success announcement, the search is cleared only if it was not edited meanwhile, and a second create is ignored while one is pending. With keepSearchOnSelect the same text does not offer Create again until it changes.',
+  },
+  {
+    name: 'freeTags / tagDelimiters / validateTag',
+    type: 'boolean / readonly string[] / (tag: string) => boolean',
+    defaultValue: 'false / [] / undefined',
+    description:
+      'Chips presentation only, and only when T accepts any string (the types reject it otherwise; the trigger ignores it). Enter, or a delimiter key, adds the typed text as a value. Enter first activates an enabled active option; with none, it selects an exact enabled option match or adds a tag, and with no text it does nothing special (a form can still submit). A disabled exact match is never turned into a tag. Pasted text split by delimiters or line breaks adds several tags; rejected ones are dropped and counted in one message. IME composition and modifier keys are ignored.',
   },
   {
     name: 'labels',
     type: 'Partial<MultiSelectLabels>',
     defaultValue: 'English labels',
     description:
-      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected and optionRemoved. The last two are functions that build the polite status message announced after a selection change, for example "Design selected, 2 selected".',
+      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, actions, tagDuplicate, tagInvalid and tagsAdded. The function labels build the Create row text and the polite status messages, for example "Design selected, 2 selected". The optionSelected and optionRemoved pair are functions that build the polite status message announced after a selection change, for example "Design selected, 2 selected".',
   },
   {
     name: 'presentation',

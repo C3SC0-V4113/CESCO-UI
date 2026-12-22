@@ -53,6 +53,21 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/multi-select/with-icons')),
     aria: lazy(() => import('../_examples/aria/multi-select/with-icons')),
   },
+  creatable: {
+    base: lazy(() => import('../_examples/base/multi-select/creatable')),
+    radix: lazy(() => import('../_examples/radix/multi-select/creatable')),
+    aria: lazy(() => import('../_examples/aria/multi-select/creatable')),
+  },
+  'free-tags': {
+    base: lazy(() => import('../_examples/base/multi-select/free-tags')),
+    radix: lazy(() => import('../_examples/radix/multi-select/free-tags')),
+    aria: lazy(() => import('../_examples/aria/multi-select/free-tags')),
+  },
+  'spanish-labels': {
+    base: lazy(() => import('../_examples/base/multi-select/spanish-labels')),
+    radix: lazy(() => import('../_examples/radix/multi-select/spanish-labels')),
+    aria: lazy(() => import('../_examples/aria/multi-select/spanish-labels')),
+  },
   'async-search': {
     base: lazy(() => import('../_examples/base/multi-select/async-search')),
     radix: lazy(() => import('../_examples/radix/multi-select/async-search')),
@@ -135,9 +150,30 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
     },
     'async-search': {
       title: 'Async search',
-      description: 'Control the search text and show a loading state while results update.',
+      description:
+        'You own the options: set filter={false}, control the search text and pass loading while results update. Debouncing is not built in; the example composes a small debounced value and ignores stale responses. While loading, a visible row and a polite announcement say so and Create is unavailable.',
       source: readExampleSource(base, 'multi-select', 'async-search.tsx'),
       preview: renderPreview(previews['async-search']),
+    },
+    creatable: {
+      title: 'Creatable',
+      description:
+        'Pass onCreate to offer a Create option when the search text matches no label. Return the created option, or a Promise of it; its value is selected and its label is shown. The option is a real item of the list, so arrow keys and a pointer reach it. Create is chosen explicitly: it is never highlighted by itself, and it is hidden while loading, at the selection limit, and when an existing label matches. If onCreate rejects or returns nothing, the text is kept and labels.createFailed is announced.',
+      source: readExampleSource(base, 'multi-select', 'creatable.tsx'),
+      preview: renderPreview(previews['creatable']),
+    },
+    'free-tags': {
+      title: 'Free tags',
+      description:
+        'With freeTags on the chips presentation, Enter (and each tagDelimiters key) turns the typed text into a value. Pasting delimited text adds several tags. Tags are deduplicated ignoring case, a typed label that names an option selects that option, and validateTag can reject a tag. Rejections are announced. Enter with no text, or with an active option, keeps its usual behavior, including submitting a form. freeTags needs a value type that accepts any string and is ignored by the trigger presentation.',
+      source: readExampleSource(base, 'multi-select', 'free-tags.tsx'),
+      preview: renderPreview(previews['free-tags']),
+    },
+    'spanish-labels': {
+      title: 'Spanish labels',
+      description: 'Every user-facing and screen reader string can be overridden through labels.',
+      source: readExampleSource(base, 'multi-select', 'spanish-labels.tsx'),
+      preview: renderPreview(previews['spanish-labels']),
     },
     'max-selected': {
       title: 'Maximum selections',

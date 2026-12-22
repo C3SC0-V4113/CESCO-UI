@@ -1,80 +1,75 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import {
-  MultiSelectRoot,
-  MultiSelectChips,
-  MultiSelectChipList,
-  MultiSelectInput,
-  MultiSelectContent,
-  MultiSelectList,
-  MultiSelectItem,
-  MultiSelectEmpty,
-} from '@/registry/bases/radix/multi-select/multi-select';
+import { MultiSelect } from '@/registry/bases/radix/multi-select/multi-select';
 
-const options = [
+interface Team {
+  value: string;
+  label: string;
+}
+
+const teams: Team[] = [
   { value: 'design', label: 'Design' },
   { value: 'engineering', label: 'Engineering' },
   { value: 'support', label: 'Support' },
   { value: 'research', label: 'Research' },
+  { value: 'finance', label: 'Finance' },
+  { value: 'security', label: 'Security' },
 ];
 
-function Options() {
-  return (
-    <MultiSelectContent>
-      <MultiSelectEmpty />
-      <MultiSelectList>
-        {(option) => <MultiSelectItem key={option.value} option={option} />}
-      </MultiSelectList>
-    </MultiSelectContent>
-  );
+// Stands in for a server request.
+function searchTeams(query: string): Promise<Team[]> {
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve(teams.filter((team) => team.label.toLowerCase().includes(query.toLowerCase())));
+    }, 500);
+  });
 }
-function Control() {
-  return (
-    <MultiSelectChips>
-      <MultiSelectChipList />
-      <MultiSelectInput aria-label="Teams" />
-    </MultiSelectChips>
-  );
+
+// A small debounced value. Debouncing is not built into the component: compose it where you search.
+function useDebouncedValue<T>(value: T, delay: number) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
 }
+
 export default function AsyncSearchExample() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [results, setResults] = useState(options);
-  const [loading, setLoading] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    []
-  );
-  function search(next: string) {
-    setQuery(next);
-    setLoading(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setResults(
-        options.filter((option) => option.label.toLowerCase().includes(next.toLowerCase()))
-      );
-      setLoading(false);
-    }, 400);
-  }
+  const [result, setResult] = useState<{ query: string; options: Team[] }>({
+    query: '',
+    options: teams,
+  });
+  const debouncedQuery = useDebouncedValue(query, 300);
+
+  useEffect(() => {
+    let stale = false;
+    void searchTeams(debouncedQuery).then((options) => {
+      // Ignore a response that a newer search replaced.
+      if (!stale) setResult({ query: debouncedQuery, options });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [debouncedQuery]);
+
+  // Loading until the results answer the text that is typed now.
+  const loading = result.query !== query;
+
   return (
-    <MultiSelectRoot
-      options={results}
+    <MultiSelect
+      aria-label="Teams"
+      options={result.options}
       value={selected}
       onValueChange={setSelected}
       inputValue={query}
-      onInputValueChange={search}
+      onInputValueChange={setQuery}
+      filter={false}
       loading={loading}
-    >
-      <Control />
-      <Options />
-      <span aria-live="polite" className="text-sm text-muted-foreground">
-        {loading ? 'Loading options…' : ''}
-      </span>
-    </MultiSelectRoot>
+    />
   );
 }
