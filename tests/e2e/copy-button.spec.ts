@@ -65,7 +65,7 @@ for (const base of bases) {
 
       await example.getByRole('button', { name: 'Copy with toast' }).click();
 
-      await expect(page.getByText('Install command copied')).toBeVisible();
+      await expect(page.getByText('Install command copied', { exact: true })).toBeVisible();
       expect(
         await page.evaluate(() => (window as never as { __copied: string[] }).__copied)
       ).toEqual(['npx shadcn@latest add @cesco/copy-button']);
