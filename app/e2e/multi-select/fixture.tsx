@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
@@ -22,6 +22,79 @@ const bases = [
   { id: 'radix', label: 'Radix', api: Radix },
   { id: 'aria', label: 'React Aria', api: Aria },
 ] as const;
+
+const remoteTeams = [
+  { value: 'design', label: 'Design' },
+  { value: 'engineering', label: 'Engineering' },
+  { value: 'support', label: 'Support' },
+];
+
+function ModesCase({
+  id,
+  label,
+  api,
+}: {
+  id: string;
+  label: string;
+  api: (typeof bases)[number]['api'];
+}) {
+  const { MultiSelect } = api;
+  const [items, setItems] = useState(remoteTeams);
+  const [submitted, setSubmitted] = useState('');
+  const [query, setQuery] = useState('');
+  const [result, setResult] = useState({ query: '', options: remoteTeams });
+  useEffect(() => {
+    let stale = false;
+    const timer = setTimeout(() => {
+      if (stale) return;
+      setResult({
+        query,
+        options: remoteTeams.filter((team) =>
+          team.label.toLowerCase().includes(query.toLowerCase())
+        ),
+      });
+    }, 400);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
+  return (
+    <section aria-label={`${label} modes fixture`} data-testid={`${id}-modes`}>
+      <form
+        aria-label={`${label} tags form`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSubmitted(JSON.stringify(new FormData(event.currentTarget).getAll('tags')));
+        }}
+      >
+        <MultiSelect
+          name="tags"
+          aria-label={`${label} tags`}
+          options={items}
+          freeTags
+          tagDelimiters={[',']}
+          onCreate={async (name) => {
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            const created = { value: `id-${name.toLowerCase()}`, label: name };
+            setItems((current) => [...current, created]);
+            return created;
+          }}
+        />
+        <button type="submit">{`Submit ${label} tags`}</button>
+      </form>
+      <output aria-label={`${label} submitted tags`}>{submitted}</output>
+      <MultiSelect
+        aria-label={`${label} remote`}
+        options={result.options}
+        filter={false}
+        inputValue={query}
+        onInputValueChange={setQuery}
+        loading={result.query !== query}
+      />
+    </section>
+  );
+}
 
 function MultiSelectCase({
   id,
@@ -131,6 +204,9 @@ export function MultiSelectE2EFixture() {
       <h1>Multi Select E2E</h1>
       {bases.map((base) => (
         <MultiSelectCase key={base.id} {...base} />
+      ))}
+      {bases.map((base) => (
+        <ModesCase key={base.id} {...base} />
       ))}
     </main>
   );
