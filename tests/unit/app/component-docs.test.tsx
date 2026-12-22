@@ -5,7 +5,7 @@ import { configure, fireEvent, render, screen } from '@testing-library/react';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
-import { passwordInputApi, phoneInputApi } from '@/app/components/_docs/api';
+import { passwordInputApi, phoneInputApi, toggletipApi } from '@/app/components/_docs/api';
 import { readExampleSource, readFormExampleSource } from '@/app/components/_docs/code';
 import {
   componentBaseFromPathname,
@@ -162,6 +162,13 @@ describe('per-base example imports', () => {
       'invalid.tsx',
       'with-field.tsx',
     ],
+    toggletip: [
+      'controlled.tsx',
+      'custom-label.tsx',
+      'default.tsx',
+      'rich-content.tsx',
+      'with-field.tsx',
+    ],
     'phone-input': [
       'composition.tsx',
       'default-country.tsx',
@@ -261,6 +268,31 @@ describe('documented component APIs', () => {
     );
     expect(defaults.get('countries'), 'countries source default').toBe('undefined');
     expect(documented).toEqual(source);
+  });
+
+  it('matches toggletip docs to its declared root props and defaults', () => {
+    const path = 'registry/shared/components/toggletip.tsx';
+    const rootRows = toggletipApi.filter(
+      ({ name }) => !name.includes(' ') && name !== 'useToggletip'
+    );
+    expect(declaredProps(path, 'ToggletipRootProps').filter((name) => name !== 'children')).toEqual(
+      documentedProps(rootRows, '')
+    );
+    const defaults = sourceParameterDefaults(path, 'ToggletipRoot');
+    for (const { name, defaultValue } of rootRows) {
+      expect([name, defaults.get(name === 'open' ? 'openProp' : name)]).toEqual([
+        name,
+        defaultValue,
+      ]);
+    }
+  });
+
+  it.each(bases)('documents the %s toggletip trigger label default', (base) => {
+    const relativePath = `registry/bases/${base}/toggletip/toggletip.tsx`;
+    const row = toggletipApi.find(({ name }) => name === 'ToggletipTrigger label');
+    expect(sourceParameterDefaults(relativePath, 'ToggletipTrigger').get('label')).toBe(
+      row?.defaultValue
+    );
   });
 
   it.each(bases)('matches %s password docs to its declared custom props', (base) => {
