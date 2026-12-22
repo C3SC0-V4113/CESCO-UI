@@ -540,6 +540,12 @@ describe.each(bases)('%s StrictMode', (_base, api) => {
 
     press(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(results).toEqual([true]));
+
+    // StrictMode runs the child's mount effect twice, so a second request was queued. It is
+    // shown next, in order, and still pending until answered.
+    expect(await screen.findByText('Restore draft?')).toBeTruthy();
+    press(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(results).toEqual([true, false]));
   });
 
   it('keeps plain useConfirm working', async () => {
