@@ -547,3 +547,191 @@ export const toggletipApi: ApiProp[] = [
       'Reads the state inside a Toggletip. setOpen(true) pins the panel and setOpen(false) closes it.',
   },
 ];
+
+export const numberFieldApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'number | null',
+    defaultValue: 'undefined',
+    description: 'Controlled value. null is the empty field. The value is never NaN.',
+  },
+  {
+    name: 'defaultValue',
+    type: 'number | null',
+    defaultValue: 'null',
+    description: 'Initial value of an uncontrolled field. A form reset restores it.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: number | null) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the new value. It is reliable after a commit (blur, Enter, step, paste, clear, reset). While typing, Base emits on every readable keystroke, Radix emits when the text parses, and Aria emits on commit only.',
+  },
+  {
+    name: 'min',
+    type: 'number',
+    defaultValue: 'undefined',
+    description: 'Lowest value. When it is 0 or more, the minus sign cannot be typed.',
+  },
+  {
+    name: 'max',
+    type: 'number',
+    defaultValue: 'undefined',
+    description: 'Highest value.',
+  },
+  {
+    name: 'step',
+    type: 'number',
+    defaultValue: 'undefined',
+    description:
+      'Granularity. Left unset it means "any": arrows move by 1 (0.01 for percent) and the value never snaps. Set it for step validation: Aria snaps to it on blur and Base validates it on submit when min is set. Page keys step ten times as far on every base, and so does Shift with the arrow keys on Base UI and Radix (React Aria ignores Shift).',
+  },
+  {
+    name: 'locale',
+    type: 'string',
+    defaultValue: 'runtime locale',
+    description:
+      'BCP 47 locale for formatting and parsing. Server rendering uses en-US, so pass it explicitly when the initial value is rendered on the server.',
+  },
+  {
+    name: 'formatOptions',
+    type: 'Intl.NumberFormatOptions',
+    defaultValue: 'undefined',
+    description:
+      'Intl.NumberFormat options: currency, percent, units, fraction digits. The resolved fraction digits are applied to the committed value, so what is stored matches what is shown.',
+  },
+  {
+    name: 'clampOnBlur',
+    type: 'boolean',
+    defaultValue: 'true',
+    description:
+      'Clamp to min and max when the field commits, and announce the change. Turn it off to keep the typed value and report the error through your form.',
+  },
+  {
+    name: 'allowWheel',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Let the mouse wheel step the focused field.',
+  },
+  {
+    name: 'pasteErrorMessage',
+    type: 'string',
+    defaultValue: '"Couldn\'t read pasted number"',
+    description:
+      'Announced when pasted text cannot be read as a number. Typed input follows the locale separators; only paste reads the swapped convention. Pasted text in the other convention is accepted when both separators appear (es-ES "1,234.50" is 1234.5) and rejected when it is ambiguous or misplaces the group separators. The previous value is kept.',
+  },
+  {
+    name: 'onPasteReject',
+    type: '(text: string) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the pasted text when it is rejected, so the app can show visible feedback next to the screen reader announcement.',
+  },
+  {
+    name: 'roleDescription',
+    type: 'string',
+    defaultValue: '"Number field"',
+    description:
+      'Accessible role description of the input. Aria localizes its own text when this is not set.',
+  },
+  {
+    name: 'children',
+    type: 'ReactNode',
+    defaultValue: 'required',
+    description: 'The parts of the field: a group holding the input, plus any addons or steppers.',
+  },
+  {
+    name: 'name, form, disabled, readOnly, required',
+    type: 'string | boolean',
+    defaultValue: 'undefined',
+    description:
+      'When name is set, the field submits the raw number (1234.5), or an empty string for null. The id of the field lives on NumberFieldInput.',
+  },
+];
+
+export const numberFieldPartsApi: ApiProp[] = [
+  {
+    name: 'NumberField',
+    type: 'component',
+    defaultValue: '—',
+    description: 'Root. Owns the value, locale and live region.',
+  },
+  {
+    name: 'NumberFieldGroup',
+    type: 'InputGroup',
+    defaultValue: '—',
+    description: 'Border, focus ring and invalid styling around the input, addons and steppers.',
+  },
+  {
+    name: 'NumberFieldInput',
+    type: 'input props',
+    defaultValue: '—',
+    description:
+      'The text input. It accepts the native input attributes: id (match FieldLabel htmlFor), aria-*, placeholder, className, events and ref. The field owns type, value, defaultValue, inputMode, min, max, step and name, so those are not accepted. The input is a text input with aria-roledescription, not a spinbutton.',
+  },
+  {
+    name: 'NumberFieldIncrement, NumberFieldDecrement',
+    type: 'button props',
+    defaultValue: '"Increase", "Decrease"',
+    description:
+      'Optional stepper buttons. Override the accessible name with aria-label. They are skipped by Tab and disabled at the bounds. Aria keeps its localized names when aria-label is not set.',
+  },
+  {
+    name: 'NumberFieldAddon',
+    type: 'InputGroupAddon props',
+    defaultValue: '—',
+    description: 'Prefix or suffix, such as a unit. The input is described by it.',
+  },
+];
+
+export const moneyFieldApi: ApiProp[] = [
+  {
+    name: 'currency',
+    type: 'string',
+    defaultValue: 'required',
+    description: 'ISO 4217 currency code.',
+  },
+  {
+    name: 'valueUnit',
+    type: '"major" | "minor"',
+    defaultValue: '"major"',
+    description:
+      'What value, defaultValue, onValueChange, min, max and step hold. Major is a decimal amount (12.34). Minor is an integer count of the smallest unit (1234). Native form submission with name still posts the major amount, so use a form library when you store minor units.',
+  },
+  {
+    name: 'minorUnitDigits',
+    type: 'number',
+    defaultValue: 'currency digits',
+    description:
+      'Digits of the minor unit. The default comes from Intl (CLDR): USD 2, JPY 0, KWD 3. Some currencies differ from ISO 4217 (HUF, IDR, COP), so set it when your backend or payment provider disagrees.',
+  },
+  {
+    name: 'formatOptions',
+    type: 'MoneyFormatOptions',
+    defaultValue: 'undefined',
+    description:
+      'Display options only: currencyDisplay, currencySign, signDisplay (except "never", which would drop the sign of a negative amount), useGrouping and minimumIntegerDigits, plus minimumFractionDigits and maximumFractionDigits when allowDecimals is true (never above the minor unit digits in minor mode). Options that change the number or its precision, such as notation, roundingIncrement and significant digits, are not accepted and are ignored.',
+  },
+  {
+    name: 'allowDecimals',
+    type: 'boolean',
+    defaultValue: 'true',
+    description:
+      'Whether the field takes cents. With false it shows and accepts whole amounts only: the fraction digits are 0, a typed decimal separator is rejected like any invalid character, and a pasted decimal amount is rejected with the paste error. Incoming values round to whole major units (half away from zero), min rounds up, max rounds down and step is a whole number of at least 1, so the text, onValueChange and the form value agree. It wins over formatOptions fraction digits. If no whole amount fits min and max, both collapse to the whole amount nearest their midpoint, a value takes that amount too, and development logs an error. In minor mode $12 is 1200.',
+  },
+  {
+    name: 'children',
+    type: 'ReactNode',
+    defaultValue: 'required',
+    description:
+      'The parts of the field, the same as Number Field: a group holding the input, plus any addons or steppers. The input id lives on the input part.',
+  },
+  {
+    name: 'NumberField props',
+    type: 'NumberField props (except formatOptions)',
+    defaultValue: '—',
+    description:
+      'Accepts locale, min, max, step, clampOnBlur, disabled, name and the rest of the number field root props.',
+  },
+];

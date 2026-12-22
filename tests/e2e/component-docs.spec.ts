@@ -8,6 +8,32 @@ const bases = [
 
 const pages = [
   {
+    name: 'number-field',
+    title: 'Number Field',
+    input: '#number-default',
+    example: '#example-steppers',
+    codeMarker: '@/components/number-field',
+    apiRow: 'NumberFieldGroup',
+    examples: [
+      'Min, max and step',
+      'Currency',
+      'Currency in es-ES',
+      'Percent',
+      'Units',
+      'Steppers',
+      'With Field',
+    ],
+  },
+  {
+    name: 'money-field',
+    title: 'Money Field',
+    input: '#money-default',
+    example: '#example-minor-units',
+    codeMarker: '@/components/money-field',
+    apiRow: 'valueUnit',
+    examples: ['Minor units', 'Whole amounts', 'With Field'],
+  },
+  {
     name: 'copy-button',
     title: 'Copy Button',
     input: '#preview [data-slot="copy-button"]',

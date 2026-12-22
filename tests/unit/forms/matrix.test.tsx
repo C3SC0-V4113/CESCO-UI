@@ -1,13 +1,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import * as AriaMoney from '@/registry/bases/aria/money-field/money-field';
 import * as AriaMulti from '@/registry/bases/aria/multi-select/multi-select';
+import * as AriaNumber from '@/registry/bases/aria/number-field/number-field';
 import * as AriaPassword from '@/registry/bases/aria/password-input/password-input';
 import * as AriaPhone from '@/registry/bases/aria/phone-input/phone-input';
+import * as BaseMoney from '@/registry/bases/base/money-field/money-field';
 import * as BaseMulti from '@/registry/bases/base/multi-select/multi-select';
+import * as BaseNumber from '@/registry/bases/base/number-field/number-field';
 import * as BasePassword from '@/registry/bases/base/password-input/password-input';
 import * as BasePhone from '@/registry/bases/base/phone-input/phone-input';
+import * as RadixMoney from '@/registry/bases/radix/money-field/money-field';
 import * as RadixMulti from '@/registry/bases/radix/multi-select/multi-select';
+import * as RadixNumber from '@/registry/bases/radix/number-field/number-field';
 import * as RadixPassword from '@/registry/bases/radix/password-input/password-input';
 import * as RadixPhone from '@/registry/bases/radix/phone-input/phone-input';
 
@@ -16,16 +22,22 @@ const libraries = {
     phone: () => import('@/app/forms/_examples/react-hook-form/phone-input'),
     password: () => import('@/app/forms/_examples/react-hook-form/password-input'),
     teams: () => import('@/app/forms/_examples/react-hook-form/multi-select'),
+    number: () => import('@/app/forms/_examples/react-hook-form/number-field'),
+    money: () => import('@/app/forms/_examples/react-hook-form/money-field'),
   },
   'tanstack-form': {
     phone: () => import('@/app/forms/_examples/tanstack-form/phone-input'),
     password: () => import('@/app/forms/_examples/tanstack-form/password-input'),
     teams: () => import('@/app/forms/_examples/tanstack-form/multi-select'),
+    number: () => import('@/app/forms/_examples/tanstack-form/number-field'),
+    money: () => import('@/app/forms/_examples/tanstack-form/money-field'),
   },
   formisch: {
     phone: () => import('@/app/forms/_examples/formisch/phone-input'),
     password: () => import('@/app/forms/_examples/formisch/password-input'),
     teams: () => import('@/app/forms/_examples/formisch/multi-select'),
+    number: () => import('@/app/forms/_examples/formisch/number-field'),
+    money: () => import('@/app/forms/_examples/formisch/money-field'),
   },
 };
 
@@ -40,21 +52,46 @@ async function verifyReset(nativeForm: HTMLFormElement, onReset: ReturnType<type
   await waitFor(() => expect(new FormData(nativeForm).getAll('teams')).toEqual([]));
 }
 
+const labels = {
+  phone: 'Phone number',
+  password: 'Password',
+  teams: 'Teams',
+  number: 'Quantity',
+  money: 'Amount',
+} as const;
+const requiredMessages = {
+  phone: 'Phone number is required.',
+  password: 'Use at least 12 characters.',
+  teams: 'Select at least one team.',
+  number: 'Quantity is required.',
+  money: 'Amount is required.',
+} as const;
+const validInputs = {
+  phone: '2025550123',
+  password: 'password12345',
+  number: '12',
+  money: '12.34',
+};
+const invalidInputs = { phone: '1', password: '1', number: '150', money: '20000' };
+type TextComponent = keyof typeof validInputs;
+type Component = keyof typeof labels;
+
 describe.each([
-  ['base', BasePhone, BasePassword, BaseMulti],
-  ['radix', RadixPhone, RadixPassword, RadixMulti],
-  ['aria', AriaPhone, AriaPassword, AriaMulti],
-] as const)('%s base', (base, phone, password, multi) => {
+  ['base', BasePhone, BasePassword, BaseMulti, BaseNumber, BaseMoney],
+  ['radix', RadixPhone, RadixPassword, RadixMulti, RadixNumber, RadixMoney],
+  ['aria', AriaPhone, AriaPassword, AriaMulti, AriaNumber, AriaMoney],
+] as const)('%s base', (base, phone, password, multi, number, money) => {
   describe.each(cases)('$library $component', ({ library, component, load }) => {
     it('validates and submits the controlled value', async () => {
       vi.resetModules();
       vi.doMock('@/registry/bases/base/phone-input/phone-input', () => phone);
       vi.doMock('@/registry/bases/base/password-input/password-input', () => password);
       vi.doMock('@/registry/bases/base/multi-select/multi-select', () => multi);
+      vi.doMock('@/registry/bases/base/number-field/number-field', () => number);
+      vi.doMock('@/registry/bases/base/money-field/money-field', () => money);
       const Example = (await load()).default;
       render(<Example />);
-      const label =
-        component === 'phone' ? 'Phone number' : component === 'password' ? 'Password' : 'Teams';
+      const label = labels[component as Component];
       const control =
         component === 'teams'
           ? screen.getByRole('combobox', { name: 'Teams' })
@@ -70,13 +107,7 @@ describe.each([
       expect(status.textContent).toBe('');
       const error = screen.getByRole('alert', { hidden: true });
       expect(control.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
-      expect(error.textContent).toContain(
-        component === 'phone'
-          ? 'Phone number is required.'
-          : component === 'password'
-            ? 'Use at least 12 characters.'
-            : 'Select at least one team.'
-      );
+      expect(error.textContent).toContain(requiredMessages[component as Component]);
       expect(screen.queryByLabelText('Submitted values')).toBeNull();
       expect(onReset).not.toHaveBeenCalled();
       if (component === 'teams') {
@@ -89,20 +120,25 @@ describe.each([
         fireEvent.click(await screen.findByRole('option', { name: 'Design' }));
         fireEvent.keyDown(control, { key: 'Escape' });
       } else {
-        fireEvent.change(control, {
-          target: { value: component === 'phone' ? '2025550123' : 'password12345' },
-        });
+        fireEvent.change(control, { target: { value: validInputs[component as TextComponent] } });
+        // Aria commits on blur.
+        fireEvent.blur(control);
       }
       fireEvent.click(submit);
+      const plainText = {
+        password: 'Password submitted (13 characters)',
+        number: 'Quantity submitted (12)',
+        money: 'Amount submitted (1234 cents)',
+      };
       await waitFor(() => {
         const result = screen.getByLabelText('Submitted values').textContent!;
-        const actual = component === 'password' ? result : JSON.parse(result);
+        const actual = component in plainText ? result : JSON.parse(result);
         const expected =
           component === 'phone'
             ? { phone: '+12025550123' }
             : component === 'teams'
               ? { teams: ['design'] }
-              : 'Password submitted (13 characters)';
+              : plainText[component as keyof typeof plainText];
         expect(actual).toEqual(expected);
       });
       expect(status.isConnected).toBe(true);
@@ -128,9 +164,7 @@ describe.each(cases.filter(({ library }) => library === 'tanstack-form'))(
       const control =
         component === 'teams'
           ? screen.getByRole('combobox', { name: 'Teams' })
-          : screen.getByLabelText(component === 'phone' ? 'Phone number' : 'Password', {
-              exact: true,
-            });
+          : screen.getByLabelText(labels[component as TextComponent], { exact: true });
       fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
       await waitFor(() => expect(control).toHaveFocus());
     });
@@ -144,17 +178,15 @@ describe.each(cases.filter(({ component }) => component !== 'teams'))(
       vi.resetModules();
       const Example = (await load()).default;
       render(<Example />);
-      const control = screen.getByLabelText(component === 'phone' ? 'Phone number' : 'Password', {
-        exact: true,
-      });
+      const control = screen.getByLabelText(labels[component as TextComponent], { exact: true });
       const status = screen.getByRole('status', { name: 'Form status' });
       const submit = screen.getByRole('button', { name: 'Submit' });
-      fireEvent.change(control, {
-        target: { value: component === 'phone' ? '2025550123' : 'password12345' },
-      });
+      fireEvent.change(control, { target: { value: validInputs[component as TextComponent] } });
+      fireEvent.blur(control);
       fireEvent.click(submit);
       await waitFor(() => expect(status.textContent).toContain('submission 1'));
-      fireEvent.change(control, { target: { value: '1' } });
+      fireEvent.change(control, { target: { value: invalidInputs[component as TextComponent] } });
+      fireEvent.blur(control);
       fireEvent.click(submit);
       await waitFor(() => expect(status.textContent).toBe(''));
       expect(screen.queryByLabelText('Submitted values')).toBeNull();

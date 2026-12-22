@@ -48,11 +48,21 @@ const out = path.join(root, 'public/r');
 const tmp = path.join(root, '.registry-build');
 const source = readFileSync(path.join(root, 'registry.json'), 'utf8');
 
-function rewriteBaseUiImports(directory, base) {
+// Install target of every registry file of a base, so an item can import a file that another
+// item ships.
+function getRegistryTargets(base) {
+  return new Map(
+    JSON.parse(source.replaceAll('{base}', base)).items.flatMap((item) =>
+      (item.files ?? []).map((file) => [file.path, file.target ?? file.path])
+    )
+  );
+}
+
+function rewriteBaseUiImports(directory, base, registryTargets = getRegistryTargets(base)) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      rewriteBaseUiImports(entryPath, base);
+      rewriteBaseUiImports(entryPath, base, registryTargets);
       continue;
     }
     if (!entry.name.endsWith('.json')) continue;
@@ -65,6 +75,10 @@ function rewriteBaseUiImports(directory, base) {
     function findTarget(sourcePath) {
       for (const candidate of [sourcePath, `${sourcePath}.tsx`, `${sourcePath}.ts`]) {
         if (targets.has(candidate)) return targets.get(candidate);
+      }
+      // A file shipped by another item (for example money-field importing number-field).
+      for (const candidate of [sourcePath, `${sourcePath}.tsx`, `${sourcePath}.ts`]) {
+        if (registryTargets.has(candidate)) return registryTargets.get(candidate);
       }
       return undefined;
     }

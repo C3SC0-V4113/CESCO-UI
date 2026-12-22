@@ -33,7 +33,7 @@ describe('site metadata', () => {
     const expectedDocs = componentBases.flatMap((base) =>
       componentNames.map((name) => `https://ui.cescovalle.com/components/${base}/${name}`)
     );
-    expect(urls).toHaveLength(3 + componentBases.length * componentNames.length);
+    expect(urls).toHaveLength(3 + expectedDocs.length);
     expect(new Set(urls).size).toBe(urls.length);
     expect(urls.sort()).toEqual(
       [

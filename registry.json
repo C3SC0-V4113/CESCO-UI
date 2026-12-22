@@ -140,6 +140,61 @@
       ]
     },
     {
+      "name": "number-field",
+      "type": "registry:component",
+      "title": "Number Field",
+      "description": "A locale-aware number input with an empty-safe number | null value, steppers, currency, percent and unit support.",
+      "dependencies": ["cn"],
+      "dependenciesByBase": {
+        "base": ["@base-ui/react"],
+        "radix": [],
+        "aria": ["react-aria-components"]
+      },
+      "registryDependencies": ["input-group", "button"],
+      "files": [
+        {
+          "path": "registry/shared/lib/number-format.ts",
+          "type": "registry:lib",
+          "target": "lib/number-format.ts"
+        },
+        {
+          "path": "registry/shared/lib/number-field-utils.ts",
+          "type": "registry:lib",
+          "target": "lib/number-field-utils.ts"
+        },
+        {
+          "path": "registry/shared/components/number-field.tsx",
+          "type": "registry:component",
+          "target": "components/number-field/number-field-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/number-field/number-field.tsx",
+          "type": "registry:component",
+          "target": "components/number-field/index.tsx"
+        }
+      ]
+    },
+    {
+      "name": "money-field",
+      "type": "registry:component",
+      "title": "Money Field",
+      "description": "A currency amount field built on number-field, with explicit major or minor (cents) values.",
+      "dependencies": ["cn"],
+      "registryDependencies": ["@cesco/number-field"],
+      "files": [
+        {
+          "path": "registry/shared/components/money-field.tsx",
+          "type": "registry:component",
+          "target": "components/money-field/money-field-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/money-field/money-field.tsx",
+          "type": "registry:component",
+          "target": "components/money-field/index.tsx"
+        }
+      ]
+    },
+    {
       "name": "confirm-dialog",
       "type": "registry:component",
       "title": "Confirm Dialog",
