@@ -157,6 +157,35 @@
           "type": "registry:component"
         }
       ]
+    },
+    {
+      "name": "toggletip",
+      "type": "registry:component",
+      "title": "Toggletip",
+      "description": "A labelled info button that opens a short text panel on click, tap, Enter, Space or mouse hover, and announces it to screen readers.",
+      "dependencies": ["cn"],
+      "dependenciesByBase": {
+        "base": ["@base-ui/react"],
+        "radix": ["radix-ui"],
+        "aria": ["react-aria-components"]
+      },
+      "files": [
+        {
+          "path": "registry/shared/components/toggletip.tsx",
+          "type": "registry:component",
+          "target": "components/toggletip/toggletip-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/toggletip/toggletip.tsx",
+          "type": "registry:component",
+          "target": "components/toggletip/index.tsx"
+        }
+      ],
+      "registryDependenciesByBase": {
+        "base": ["button"],
+        "radix": ["button", "popover"],
+        "aria": ["button", "popover"]
+      }
     }
   ]
 }

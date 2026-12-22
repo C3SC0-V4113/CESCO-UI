@@ -370,3 +370,80 @@ export const copyButtonApi: ApiProp[] = [
       'Accepts the underlying Button props, including variant (default "outline"), size (default "icon", or "default" with children), disabled, className, and ARIA attributes.',
   },
 ];
+
+export const toggletipApi: ApiProp[] = [
+  {
+    name: 'open',
+    type: 'boolean',
+    defaultValue: 'undefined',
+    description: 'Controlled open state. While true the panel stays open like a pinned one.',
+  },
+  {
+    name: 'defaultOpen',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Initial open state when uncontrolled. The panel starts pinned.',
+  },
+  {
+    name: 'onOpenChange',
+    type: '(open: boolean) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called when the panel should open or close. A controlled consumer may reject the change.',
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Disables hover and activation and closes an open panel without calling onOpenChange. Controlled users should also set open to false.',
+  },
+  {
+    name: 'delay',
+    type: 'number',
+    defaultValue: '200',
+    description: 'Milliseconds the mouse rests on the button before the panel opens.',
+  },
+  {
+    name: 'closeDelay',
+    type: 'number',
+    defaultValue: '150',
+    description:
+      'Milliseconds before a hover-opened panel closes after the pointer leaves the button, the panel and the area between them.',
+  },
+  {
+    name: 'ToggletipTrigger label',
+    type: 'string',
+    defaultValue: '"More information"',
+    description:
+      'Accessible name of the button. Custom children, such as another icon, replace the default info icon.',
+  },
+  {
+    name: 'ToggletipTrigger attributes',
+    type: 'Button props',
+    defaultValue: '—',
+    description:
+      'Accepts the Button props, including variant, size, className and ARIA attributes.',
+  },
+  {
+    name: 'ToggletipContent announcement',
+    type: 'string',
+    defaultValue: 'text content of the panel',
+    description:
+      'Plain-text sentence sent to the live region. Set it when the content is rich or visually structured.',
+  },
+  {
+    name: 'ToggletipContent attributes',
+    type: 'Popover content props',
+    defaultValue: '—',
+    description:
+      'Accepts the Popover content props: side, align, sideOffset, alignOffset and className. Defaults to side "top" with an 8px offset.',
+  },
+  {
+    name: 'useToggletip',
+    type: '() => { open: boolean; setOpen: (open: boolean) => void }',
+    defaultValue: '—',
+    description:
+      'Reads the state inside a Toggletip. setOpen(true) pins the panel and setOpen(false) closes it.',
+  },
+];
