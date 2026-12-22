@@ -15,7 +15,6 @@ import {
   AlertDialogTrigger,
 } from '@/registry/bases/base/ui/alert-dialog';
 import { Button } from '@/registry/bases/base/ui/button';
-import { Spinner } from '@/registry/bases/base/ui/spinner';
 import {
   ConfirmContext,
   ConfirmDialogContext,
@@ -204,7 +203,18 @@ function ConfirmDialogAction({
       aria-busy={pending || undefined}
       onClick={() => void run(onConfirm)}
     >
-      {pending ? <Spinner aria-hidden="true" /> : null}
+      {pending ? (
+        <IconPlaceholder
+          data-slot="confirm-dialog-spinner"
+          lucide="Loader2Icon"
+          tabler="IconLoader"
+          hugeicons="Loading03Icon"
+          phosphor="SpinnerIcon"
+          remixicon="RiLoaderLine"
+          aria-hidden="true"
+          className="motion-safe:animate-spin"
+        />
+      ) : null}
       {children}
     </Button>
   );

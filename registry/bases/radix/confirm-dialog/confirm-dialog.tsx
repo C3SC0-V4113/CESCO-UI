@@ -15,7 +15,6 @@ import {
   AlertDialogTrigger,
 } from '@/registry/bases/radix/ui/alert-dialog';
 import { Button } from '@/registry/bases/radix/ui/button';
-import { Spinner } from '@/registry/bases/radix/ui/spinner';
 import {
   ConfirmContext,
   ConfirmDialogContext,
@@ -208,7 +207,18 @@ function ConfirmDialogAction({
       className={cn('aria-disabled:pointer-events-none aria-disabled:opacity-50', className)}
       onClick={() => void run(onConfirm)}
     >
-      {pending ? <Spinner aria-hidden="true" /> : null}
+      {pending ? (
+        <IconPlaceholder
+          data-slot="confirm-dialog-spinner"
+          lucide="Loader2Icon"
+          tabler="IconLoader"
+          hugeicons="Loading03Icon"
+          phosphor="SpinnerIcon"
+          remixicon="RiLoaderLine"
+          aria-hidden="true"
+          className="motion-safe:animate-spin"
+        />
+      ) : null}
       {children}
     </Button>
   );
