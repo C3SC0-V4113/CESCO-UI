@@ -1,7 +1,6 @@
 'use client';
 
-import { toast } from 'sonner';
-
+import { toast } from '@/components/ui/toast';
 import { CopyButton } from '@/registry/bases/aria/copy-button/copy-button';
 
 export default function NativePropsExample() {
@@ -10,9 +9,9 @@ export default function NativePropsExample() {
       <CopyButton
         variant="secondary"
         value="npx shadcn@latest add @cesco/copy-button"
-        onPress={() => toast('Copy button pressed')}
-        onCopy={() => toast.success('Install command copied')}
-        onError={() => toast.error('Could not copy the command')}
+        onPress={() => toast.add({ title: 'Copy button pressed' })}
+        onCopy={() => toast.add({ title: 'Install command copied', type: 'success' })}
+        onError={() => toast.add({ title: 'Could not copy the command', type: 'error' })}
       >
         Copy with toast
       </CopyButton>

@@ -7,7 +7,7 @@ import { SiteHeader } from '@/app/_components/site-header';
 import { ThemeProvider } from '@/app/_components/theme-provider';
 import { SITE_URL } from '@/app/_lib/site';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
-import { Toaster } from '@/components/ui/sonner';
+import { Toaster } from '@/components/ui/toast';
 
 import type { Metadata } from 'next';
 
