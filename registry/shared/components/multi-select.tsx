@@ -83,8 +83,9 @@ const hasSameMembers = (
   current: readonly MultiSelectValue[],
   next: readonly MultiSelectValue[]
 ) => {
+  const currentSet = new Set(current);
   const nextSet = new Set(next);
-  return current.length === next.length && current.every((item) => nextSet.has(item));
+  return currentSet.size === nextSet.size && [...currentSet].every((item) => nextSet.has(item));
 };
 
 function selectionMessage<T extends MultiSelectValue>(
@@ -770,7 +771,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   const announceCommitted = React.useEffectEvent(announceChange);
   React.useEffect(() => {
     const pending = pendingAnnouncement.current;
-    if (!pending || hasSameSelection(selected, pending.previous)) return;
+    if (!pending || hasSameMembers(selected, pending.previous)) return;
     pendingAnnouncement.current = null;
     if (!hasSameMembers(selected, pending.expected)) return;
     queueMicrotask(() => {

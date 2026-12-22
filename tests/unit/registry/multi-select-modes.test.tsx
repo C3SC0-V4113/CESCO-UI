@@ -150,10 +150,9 @@ describe.each([
           { value: 'carrot', label: 'Carrot', group: 'Vegetables' },
         ],
       });
-      type(baseName, input, 'zzz');
-      expect(await screen.findByRole('option', { name: 'Create "zzz"' })).toBeTruthy();
-      type(baseName, input, 'Apple');
+      type(baseName, input, 'App');
       expect(await screen.findByRole('option', { name: 'Apple' })).toBeTruthy();
+      expect(screen.getByRole('option', { name: 'Create "App"' })).toBeTruthy();
       expect(spy.mock.calls.filter((call) => String(call[0]).includes('key'))).toHaveLength(0);
       spy.mockRestore();
     });
@@ -428,6 +427,67 @@ describe.each([
         expect(input.getAttribute('aria-expanded')).toBe(baseName === 'aria' ? 'true' : 'false')
       );
     });
+
+    it('still confirms when the parent reorders the previous value before accepting', async () => {
+      const pending = deferred<Created>();
+      function Reordering() {
+        const [value, setValue] = useState<string[]>(['carrot', 'apple']);
+        return (
+          <>
+            <A.MultiSelect
+              options={options}
+              aria-label="Food"
+              value={value}
+              onValueChange={(next) => setTimeout(() => setValue(next), 60)}
+              onCreate={() => pending.promise}
+            />
+            <button type="button" onClick={() => setValue(['apple', 'carrot'])}>
+              Reorder
+            </button>
+          </>
+        );
+      }
+      render(<Reordering />);
+      const input = screen.getByRole('combobox', { name: 'Food' }) as HTMLInputElement;
+      focus(input);
+      type(baseName, input, 'Plum');
+      fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
+      await flush();
+      await act(async () => pending.resolve({ value: 'plum', label: 'Plum' }));
+      fireEvent.click(screen.getByText('Reorder'));
+      await screen.findByRole('button', { name: 'Remove Plum', hidden: true });
+      expect(await screen.findByText('Plum created, 3 selected')).toBeTruthy();
+    });
+
+    // React Aria rejects duplicate keys in a controlled value before this guard is reachable.
+    it.skipIf(baseName === 'aria')(
+      'does not confirm a value that merely repeats an old member',
+      async () => {
+        const pending = deferred<Created>();
+        function Duplicating() {
+          const [value, setValue] = useState<string[]>(['apple']);
+          return (
+            <A.MultiSelect
+              options={options}
+              aria-label="Food"
+              value={value}
+              onValueChange={() => setValue(['apple', 'apple'])}
+              onCreate={() => pending.promise}
+            />
+          );
+        }
+        render(<Duplicating />);
+        const input = screen.getByRole('combobox', { name: 'Food' }) as HTMLInputElement;
+        focus(input);
+        type(baseName, input, 'Plum');
+        fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
+        await flush();
+        await act(async () => pending.resolve({ value: 'plum', label: 'Plum' }));
+        await flush();
+        expect(screen.queryByText(/Plum created/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Remove Plum', hidden: true })).toBeNull();
+      }
+    );
 
     it('ignores a result after cancelCreate, for a reset that leaves the value unchanged', async () => {
       const pending = deferred<Created>();
