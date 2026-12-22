@@ -14,6 +14,13 @@ export const passwordInputApi: ApiProp[] = [
     description: 'Accessible name of the visibility control while the value is visible.',
   },
   {
+    name: 'animation',
+    type: "'auto' | 'always' | 'none'",
+    defaultValue: '"auto"',
+    description:
+      'Icon swap animation. auto respects reduced motion, always ignores it, none disables it.',
+  },
+  {
     name: 'InputGroupInput attributes',
     type: 'InputGroupInput props (except type)',
     defaultValue: '—',
