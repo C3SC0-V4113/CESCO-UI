@@ -155,6 +155,7 @@ describe('per-base example imports', () => {
     ],
     'multi-select': [
       'async-search.tsx',
+      'composed-async.tsx',
       'creatable.tsx',
       'custom-create.tsx',
       'custom-items.tsx',

@@ -805,3 +805,20 @@ for (const base of bases) {
     });
   });
 }
+
+for (const base of bases) {
+  test(`composed async example loads results through MultiSelectRoot on ${base.label}`, async ({
+    page,
+  }) => {
+    await page.goto(`/components/${base.id}/multi-select`, { waitUntil: 'domcontentloaded' });
+    const example = await waitForExample(page, 'example-composed-async');
+    const input = example.getByRole('combobox', { name: 'Teams', exact: true });
+
+    await input.click();
+    await input.pressSequentially('sup');
+
+    await expect(page.locator('[data-slot="multi-select-loading"]')).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Support' })).toBeVisible();
+    await expect(page.locator('[data-slot="multi-select-loading"]')).toHaveCount(0);
+  });
+}

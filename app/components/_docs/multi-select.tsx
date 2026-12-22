@@ -78,6 +78,11 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/multi-select/async-search')),
     aria: lazy(() => import('../_examples/aria/multi-select/async-search')),
   },
+  'composed-async': {
+    base: lazy(() => import('../_examples/base/multi-select/composed-async')),
+    radix: lazy(() => import('../_examples/radix/multi-select/composed-async')),
+    aria: lazy(() => import('../_examples/aria/multi-select/composed-async')),
+  },
   'max-selected': {
     base: lazy(() => import('../_examples/base/multi-select/max-selected')),
     radix: lazy(() => import('../_examples/radix/multi-select/max-selected')),
@@ -160,6 +165,13 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       source: readExampleSource(base, 'multi-select', 'async-search.tsx'),
       preview: renderPreview(previews['async-search']),
     },
+    'composed-async': {
+      title: 'Composed async search',
+      description:
+        'MultiSelectRoot takes the same props as MultiSelect, so async search works the same way when you compose the parts yourself: filter, inputValue, onInputValueChange and loading go on the Root, and MultiSelectEmpty renders the loading row.',
+      source: readExampleSource(base, 'multi-select', 'composed-async.tsx'),
+      preview: renderPreview(previews['composed-async']),
+    },
     creatable: {
       title: 'Creatable',
       description:
@@ -241,6 +253,11 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       <UsageSection
         usage={`import { MultiSelect } from '@/components/multi-select';\n\nconst options = [\n  { value: 'design', label: 'Design' },\n  { value: 'engineering', label: 'Engineering' },\n];\n\n<MultiSelect options={options} aria-label="Teams" />`}
       />
+      <p className="text-sm text-muted-foreground">
+        <code>MultiSelect</code> is <code>MultiSelectRoot</code> with the default composition (chips
+        with an input, and a list popup), so it accepts the same props as the Root. Compose the
+        parts yourself for a custom layout.
+      </p>
       <ExamplesSection examples={examples.slice(1)} />
       <FormSection title="Multi Select">
         <p className="text-sm text-muted-foreground">
