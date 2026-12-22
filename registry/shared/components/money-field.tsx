@@ -16,6 +16,13 @@ export type MoneyFieldCoreProps = Omit<NumberFieldCoreProps, 'formatOptions'> & 
   valueUnit?: 'major' | 'minor';
   /** Digits of the minor unit. Defaults to the currency's digits (USD 2, JPY 0, KWD 3). */
   minorUnitDigits?: number;
+  /**
+   * Whether the field takes cents. Defaults to `true`. With `false` the field shows and accepts
+   * whole amounts only (`maximumFractionDigits` and `minimumFractionDigits` are 0): typing the
+   * decimal separator is rejected like any other invalid character, and pasting a decimal amount
+   * is rejected with the paste error. `valueUnit="minor"` stays correct: `$12` is `1200`.
+   */
+  allowDecimals?: boolean;
   /** Extra `Intl.NumberFormat` options. `style` and `currency` are owned by the field. */
   formatOptions?: Omit<Intl.NumberFormatOptions, 'style' | 'currency'>;
 };
@@ -25,6 +32,7 @@ export function useMoneyFieldProps({
   currency,
   valueUnit = 'major',
   minorUnitDigits,
+  allowDecimals = true,
   formatOptions,
   value,
   defaultValue,
@@ -39,15 +47,19 @@ export function useMoneyFieldProps({
   const formatOptionsKey = JSON.stringify(formatOptions ?? {});
   const resolvedFormatOptions = useMemo(() => {
     const extra = JSON.parse(formatOptionsKey) as Intl.NumberFormatOptions;
-    const maximum = Math.min(extra.maximumFractionDigits ?? digits, minor ? digits : 20);
+    const maximum = allowDecimals
+      ? Math.min(extra.maximumFractionDigits ?? digits, minor ? digits : 20)
+      : 0;
     return {
       ...extra,
-      minimumFractionDigits: Math.min(extra.minimumFractionDigits ?? digits, maximum),
+      minimumFractionDigits: allowDecimals
+        ? Math.min(extra.minimumFractionDigits ?? digits, maximum)
+        : 0,
       maximumFractionDigits: maximum,
       style: 'currency',
       currency,
     } satisfies Intl.NumberFormatOptions;
-  }, [formatOptionsKey, digits, minor, currency]);
+  }, [formatOptionsKey, digits, minor, currency, allowDecimals]);
 
   const toField = (amount: number | null | undefined) =>
     amount == null || !minor ? amount : fromMinorUnits(amount, digits);
