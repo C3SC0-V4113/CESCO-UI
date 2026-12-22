@@ -153,7 +153,7 @@ The `Registry Install` workflow runs `test:registry-install` for every base on e
 
 ### React imports
 
-Code we own imports named members from `react` (`import { useState, type ReactNode } from 'react'`); ESLint rejects the `React` namespace, default imports and `React.` member access. Vendored shadcn files under `components/ui/` and `registry/bases/*/ui/` keep `import * as React from 'react'` so they stay identical to upstream and easy to re-sync. Bundle size is the same either way (React is CommonJS and is not tree-shaken by import style), so the rule is for consistency and readability.
+Code we own imports named members from `react` (`import { useState, type ReactNode } from 'react'`); ESLint rejects the `React` namespace, default imports and `React.` member access. Vendored shadcn files under `components/ui/` and `registry/bases/*/ui/` keep `import * as React from 'react'` so they stay identical to upstream and easy to re-sync. The rule is for consistency and readability; switching import syntax alone is not a bundle-size optimization.
 
 ### Component checklist
 
