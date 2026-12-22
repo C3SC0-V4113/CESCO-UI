@@ -96,7 +96,40 @@ function isInSafeArea(point: Point, trigger: Element | null, panel: Element | nu
   });
 }
 
-const LAYER_SELECTOR = '[role="dialog"],[role="alertdialog"],[role="listbox"],[role="menu"]';
+const DIALOG_SELECTOR = 'dialog[open],[role="dialog"],[role="alertdialog"]';
+const POPUP_SELECTOR = '[role="listbox"],[role="menu"]';
+
+/**
+ * A listbox or menu counts as an overlay only when it is an open popup: owned by an expanded
+ * control, or rendered in a positioned layer. An inline list in normal flow is page content.
+ */
+function isOpenPopup(element: Element) {
+  if (!element.matches(POPUP_SELECTOR)) return false;
+  if (element.id) {
+    for (const owner of document.querySelectorAll('[aria-expanded="true"]')) {
+      const owned = `${owner.getAttribute('aria-controls') ?? ''} ${owner.getAttribute('aria-owns') ?? ''}`;
+      if (owned.split(/\s+/).includes(element.id)) return true;
+    }
+  }
+  for (
+    let node: Element | null = element;
+    node && node !== document.body;
+    node = node.parentElement
+  ) {
+    if (node.matches(DIALOG_SELECTOR)) return false;
+    const { position } = getComputedStyle(node);
+    if (position === 'fixed' || position === 'absolute') return true;
+  }
+  return false;
+}
+
+/** The nearest overlay (dialog or open popup) that contains the element, if any. */
+function overlayOf(element: Element | null) {
+  for (let node = element; node; node = node.parentElement) {
+    if (node.matches(DIALOG_SELECTOR) || isOpenPopup(node)) return node;
+  }
+  return null;
+}
 
 /**
  * True when focus is inside, or on a control that opened, another overlay that does not
@@ -109,11 +142,12 @@ const LAYER_SELECTOR = '[role="dialog"],[role="alertdialog"],[role="listbox"],[r
 function isCoveredByAnotherLayer(trigger: Element | null) {
   const active = document.activeElement;
   if (!active || active === document.body || !trigger) return false;
-  const activeLayer = active.closest(LAYER_SELECTOR);
-  if (activeLayer && activeLayer !== trigger.closest(LAYER_SELECTOR)) return true;
+  const activeLayer = overlayOf(active);
+  if (activeLayer && activeLayer !== overlayOf(trigger)) return true;
   return (
-    active !== trigger &&
-    active.matches('[aria-haspopup][aria-expanded="true"],[role="combobox"][aria-expanded="true"]')
+    active.matches(
+      '[aria-haspopup][aria-expanded="true"],[role="combobox"][aria-expanded="true"]'
+    ) && active !== trigger
   );
 }
 
@@ -148,20 +182,16 @@ export function ToggletipRoot({
   const [triggerElement, setTriggerElementState] = React.useState<HTMLElement | null>(null);
 
   const [wasDisabled, setWasDisabled] = React.useState(disabled);
-  const [forcedCloses, setForcedCloses] = React.useState(0);
-  const [lastOpen, setLastOpen] = React.useState(openProp ?? defaultOpen);
   if (disabled !== wasDisabled) {
     // Disabling closes the panel; adjusting state during render avoids a flash of the old state.
     setWasDisabled(disabled);
     if (disabled) {
       setModeState('closed');
       setStatusText('');
-      if (lastOpen) setForcedCloses(forcedCloses + 1);
     }
   }
 
   const open = !disabled && (openProp ?? mode !== 'closed');
-  if (open !== lastOpen) setLastOpen(open);
 
   const triggerRef = React.useRef<HTMLElement | null>(null);
   const panelRef = React.useRef<HTMLElement | null>(null);
@@ -180,14 +210,6 @@ export function ToggletipRoot({
     openRef.current = open;
     optionsRef.current = { onOpenChange, delay, closeDelay, disabled };
   });
-
-  // Disabling hid a visible panel (counted in `forcedCloses`), so tell the owner it closed.
-  const notifyClosed = React.useEffectEvent(() => {
-    if (forcedCloses > 0) optionsRef.current.onOpenChange?.(false);
-  });
-  React.useEffect(() => {
-    notifyClosed();
-  }, [forcedCloses]);
 
   const clearOpenTimer = React.useCallback(() => {
     window.clearTimeout(openTimer.current);
