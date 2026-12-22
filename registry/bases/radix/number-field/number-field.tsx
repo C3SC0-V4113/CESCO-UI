@@ -175,7 +175,7 @@ function useStepper(direction: 1 | -1) {
     context.announceValue(next);
     context.inputRef.current?.focus();
   };
-  return { disabled, press };
+  return { disabled, press, context };
 }
 
 function NumberFieldIncrement({
@@ -183,7 +183,7 @@ function NumberFieldIncrement({
   children,
   ...props
 }: NumberFieldStepperProps) {
-  const { disabled, press } = useStepper(1);
+  const { disabled, press, context } = useStepper(1);
   return (
     <InputGroupButton
       data-slot="number-field-increment"
@@ -192,8 +192,12 @@ function NumberFieldIncrement({
       tabIndex={-1}
       aria-label={ariaLabel}
       disabled={disabled}
-      onClick={press}
+      aria-controls={context.id}
       {...props}
+      onClick={(event) => {
+        props.onClick?.(event);
+        if (!event.defaultPrevented) press();
+      }}
     >
       {children ?? (
         <IconPlaceholder
@@ -213,7 +217,7 @@ function NumberFieldDecrement({
   children,
   ...props
 }: NumberFieldStepperProps) {
-  const { disabled, press } = useStepper(-1);
+  const { disabled, press, context } = useStepper(-1);
   return (
     <InputGroupButton
       data-slot="number-field-decrement"
@@ -222,8 +226,12 @@ function NumberFieldDecrement({
       tabIndex={-1}
       aria-label={ariaLabel}
       disabled={disabled}
-      onClick={press}
+      aria-controls={context.id}
       {...props}
+      onClick={(event) => {
+        props.onClick?.(event);
+        if (!event.defaultPrevented) press();
+      }}
     >
       {children ?? (
         <IconPlaceholder

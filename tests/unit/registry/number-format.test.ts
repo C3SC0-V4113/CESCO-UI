@@ -73,13 +73,20 @@ describe('parseNumberText', () => {
 });
 
 describe('parsePastedNumber', () => {
-  it('accepts the locale reading and rejects the swapped one', () => {
+  it('reads the locale convention and the swapped one when both separators appear', () => {
     const es = info('es-ES');
     const en = info('en-US');
     expect(parsePastedNumber('1.234,50', es)).toEqual({ ok: true, value: 1234.5 });
-    expect(parsePastedNumber('1,234.50', es)).toEqual({ ok: false });
+    expect(parsePastedNumber('1,234.50', es)).toEqual({ ok: true, value: 1234.5 });
     expect(parsePastedNumber('1,234.50', en)).toEqual({ ok: true, value: 1234.5 });
-    expect(parsePastedNumber('1.234,50', en)).toEqual({ ok: false });
+    expect(parsePastedNumber('1.234,50', en)).toEqual({ ok: true, value: 1234.5 });
+  });
+
+  it('rejects swapped readings with invalid grouping or too many fraction digits', () => {
+    const es = info('es-ES', { style: 'currency', currency: 'EUR' });
+    expect(parsePastedNumber('1,23,4.50', es)).toEqual({ ok: false });
+    expect(parsePastedNumber('1,234.567', es)).toEqual({ ok: false });
+    expect(parsePastedNumber('1.2.3,4.5', es)).toEqual({ ok: false });
   });
 
   it('reads a single separator with the locale meaning', () => {

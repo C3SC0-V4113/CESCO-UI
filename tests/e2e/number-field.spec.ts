@@ -39,19 +39,22 @@ for (const base of bases) {
       await expect(input).toHaveValue('$99.50');
     });
 
-    test('reads Spanish paste and rejects the English reading', async ({ page }) => {
+    test('reads Spanish and English paste and rejects unreadable text', async ({ page }) => {
       const section = await openExample(page, base.id, 'number-field', 'currency-es');
       const input = section.getByLabel('Precio', { exact: true });
       await expect(input).toHaveValue(/^12\.345,50\s€$/);
       await paste(input, '1.234,50');
       await input.blur();
       await expect(input).toHaveValue(/^1234,50\s€$/);
-      await paste(input, '1,234.50');
+      await paste(input, '1,235.50');
+      await input.blur();
+      await expect(input).toHaveValue(/^1235,50\s€$/);
+      await paste(input, '1,23,4.50');
       await expect(section.locator('[data-slot="number-field-live-region"]')).toContainText(
         "Couldn't read pasted number"
       );
       await input.blur();
-      await expect(input).toHaveValue(/^1234,50\s€$/);
+      await expect(input).toHaveValue(/^1235,50\s€$/);
     });
 
     test('steps with the keyboard and the buttons', async ({ page }) => {

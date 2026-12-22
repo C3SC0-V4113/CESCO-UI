@@ -293,6 +293,31 @@ export function parsePastedNumber(
   info: NumberFormatInfo,
   options: Pick<ParseOptions, 'allowNegative'> = {}
 ): PasteResult {
+  const direct = readPaste(text, info, options);
+  if (direct.ok || !hasBothSeparators(text, info)) return direct;
+  // Both separators appear, so the last one is the decimal: read the text in the swapped
+  // convention (es-ES "1,234.50" is 1234.5). The swapped reading is still strict.
+  const swapped: NumberFormatInfo = {
+    ...info,
+    decimal: info.group,
+    group: info.decimal,
+    formatGroupedInteger: (integer) =>
+      info.formatGroupedInteger(integer).split(info.group).join(info.decimal),
+  };
+  return readPaste(text, swapped, options);
+}
+
+function hasBothSeparators(text: string, info: NumberFormatInfo) {
+  const isMark = (value: string) => value === '.' || value === ',';
+  if (!isMark(info.group) || !isMark(info.decimal)) return false;
+  return text.includes(info.group) && text.includes(info.decimal);
+}
+
+function readPaste(
+  text: string,
+  info: NumberFormatInfo,
+  options: Pick<ParseOptions, 'allowNegative'>
+): PasteResult {
   const parsed = parseNumberText(text, info, {
     strict: true,
     allowNegative: options.allowNegative,

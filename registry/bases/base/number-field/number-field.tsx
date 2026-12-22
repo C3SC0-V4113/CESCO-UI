@@ -65,7 +65,10 @@ function NumberField({
         value={value}
         onValueChange={(next, details) => {
           setValue(next);
-          if (STEP_REASONS.has(details.reason)) context.announceValue(next);
+          if (STEP_REASONS.has(details.reason)) {
+            context.markCommitted(next);
+            context.announceValue(next);
+          }
         }}
         min={context.min}
         max={context.max}
@@ -113,6 +116,7 @@ function NumberFieldInput({
   onPaste,
   onKeyDown,
   onBlur,
+  onFocus,
   'aria-describedby': ariaDescribedBy,
   ...props
 }: NumberFieldInputProps) {
@@ -137,7 +141,7 @@ function NumberFieldInput({
         event.preventDefault();
         const result = interpretPaste(event, context);
         if (!result.ok) {
-          context.announce(context.pasteErrorMessage);
+          context.rejectPaste(event.clipboardData.getData('text/plain'));
           return;
         }
         writeInputText(event.currentTarget, result.text);
@@ -155,14 +159,23 @@ function NumberFieldInput({
         writeInputText(event.currentTarget, context.format(next));
         context.announceValue(next);
       }}
+      onFocus={(event) => {
+        onFocus?.(event);
+        context.markCommitted(context.value);
+      }}
       onBlur={(event) => {
         onBlur?.(event);
         if (event.defaultPrevented || context.readOnly || context.disabled) return;
         const resolution = resolveCommit(event.currentTarget.value, context);
-        if (resolution.action === 'value' && resolution.adjusted) {
-          context.announceValue(resolution.value);
-        } else if (resolution.action === 'revert') {
-          context.resync();
+        if (resolution.action === 'value') {
+          context.markCommitted(resolution.value);
+          if (resolution.adjusted) context.announceValue(resolution.value);
+        } else if (resolution.action === 'clear') {
+          context.markCommitted(null);
+        } else {
+          // The primitive already emitted a lenient reading of the text on each keystroke, so the
+          // last committed value is restored before the text is re-read.
+          context.revertToCommitted();
         }
       }}
       {...props}

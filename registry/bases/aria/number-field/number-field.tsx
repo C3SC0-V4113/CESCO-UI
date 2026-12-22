@@ -133,7 +133,7 @@ function NumberFieldInput({
         event.stopPropagation();
         const result = interpretPaste(event, context);
         if (!result.ok) {
-          context.announce(context.pasteErrorMessage);
+          context.rejectPaste(event.clipboardData.getData('text/plain'));
           return;
         }
         state?.commit(result.text);
@@ -152,6 +152,7 @@ function NumberFieldInput({
           context
         );
         context.setValue(next);
+        context.announceValue(next);
       }}
       {...props}
     />

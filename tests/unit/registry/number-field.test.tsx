@@ -327,13 +327,51 @@ describe.each(bases)('%s number field', (_base, parts) => {
     expect(input().value).toBe('1234,50 €');
   });
 
-  it('rejects es-ES paste of 1,234.50, keeps the value and announces it', async () => {
+  it('reads an es-ES paste in the swapped convention when both separators appear', () => {
     render(<ControlledHarness parts={parts} locale="es-ES" value={5} />);
+    input().select();
     paste('1,234.50');
+    blur();
+    expect(model()).toBe('1234.5');
+  });
+
+  it('rejects ambiguous paste, keeps the value, announces it and calls onPasteReject', async () => {
+    const onPasteReject = vi.fn();
+    render(
+      <ControlledHarness parts={parts} locale="es-ES" value={5} onPasteReject={onPasteReject} />
+    );
+    paste('1,23,4.50');
     blur();
     expect(model()).toBe('5');
     expect(input().value).toBe('5');
+    expect(onPasteReject).toHaveBeenCalledWith('1,23,4.50');
     await waitFor(() => expect(liveRegion().textContent).toContain("Couldn't read pasted number"));
+  });
+
+  it('restores the last committed value when blurring on unreadable text', () => {
+    render(<ControlledHarness parts={parts} locale="es-ES" value={5} />);
+    fireEvent.focus(input());
+    type('abc');
+    blur();
+    expect(model()).toBe('5');
+    expect(input().value).toBe('5');
+  });
+
+  it('does not commit a lenient reading of typed English format in es-ES', () => {
+    render(<ControlledHarness parts={parts} locale="es-ES" value={5} />);
+    type('1,234.50');
+    blur();
+    expect(model()).not.toBe('1.2345');
+    expect(model()).not.toBe('1.23');
+  });
+
+  it('restores the last committed value after typing a misplaced grouping', () => {
+    render(<ControlledHarness parts={parts} locale="es-ES" value={5} />);
+    fireEvent.focus(input());
+    type('1,2,3');
+    blur();
+    expect(model()).toBe('5');
+    expect(input().value).toBe('5');
   });
 
   it('parses a pasted $1,234.50 in en-US and lets the message be overridden', async () => {

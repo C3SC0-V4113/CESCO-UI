@@ -56,6 +56,8 @@ export type NumberFieldCoreProps = {
   id?: string;
   /** Announced when pasted text cannot be read as a number in the field locale. */
   pasteErrorMessage?: string;
+  /** Called with the pasted text when it cannot be read, so the app can show visible feedback. */
+  onPasteReject?: (text: string) => void;
   /** Accessible role description of the input. */
   roleDescription?: string;
 };
@@ -82,6 +84,12 @@ export type NumberFieldContextValue = {
   form?: string;
   id?: string;
   pasteErrorMessage: string;
+  /** Announces the paste error message and calls `onPasteReject` with the rejected text. */
+  rejectPaste: (text: string) => void;
+  /** Remembers the value the field last committed, which a blur on unreadable text restores. */
+  markCommitted: (value: number | null) => void;
+  /** Restores the last committed value and re-reads the displayed text. */
+  revertToCommitted: () => void;
   roleDescription: string;
   describedBy: string[];
   registerAddon: (id: string) => () => void;
@@ -181,6 +189,7 @@ export function useNumberFieldCore(
     form,
     id,
     pasteErrorMessage = "Couldn't read pasted number",
+    onPasteReject,
     roleDescription = 'Number field',
   } = props;
   const runtimeLocale = useDefaultLocale();
@@ -243,6 +252,25 @@ export function useNumberFieldCore(
   }, []);
   const [syncKey, setSyncKey] = useState(0);
   const resync = useCallback(() => setSyncKey((key) => key + 1), []);
+  const committedRef = useRef<number | null>(value);
+  const markCommitted = useCallback((next: number | null) => {
+    committedRef.current = next;
+  }, []);
+  const revertToCommitted = useCallback(() => {
+    setValue(committedRef.current);
+    resync();
+  }, [setValue, resync]);
+  const onPasteRejectRef = useRef(onPasteReject);
+  useIsomorphicLayoutEffect(() => {
+    onPasteRejectRef.current = onPasteReject;
+  });
+  const rejectPaste = useCallback(
+    (text: string) => {
+      announce(pasteErrorMessage);
+      onPasteRejectRef.current?.(text);
+    },
+    [announce, pasteErrorMessage]
+  );
 
   const stepAmount = step ?? (info.percent ? 0.01 : 1);
   const context: NumberFieldContextValue = {
@@ -266,6 +294,9 @@ export function useNumberFieldCore(
     form,
     id,
     pasteErrorMessage,
+    rejectPaste,
+    markCommitted,
+    revertToCommitted,
     roleDescription,
     describedBy: addonIds,
     registerAddon,
@@ -472,7 +503,7 @@ export function useNumberInputEngine(
       event.preventDefault();
       const result = interpretPaste(event, context);
       if (!result.ok) {
-        context.announce(context.pasteErrorMessage);
+        context.rejectPaste(event.clipboardData.getData('text/plain'));
         return;
       }
       updateText(result.text);
