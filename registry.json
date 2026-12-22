@@ -116,6 +116,41 @@
           "type": "registry:component"
         }
       ]
+    },
+    {
+      "name": "number-field",
+      "type": "registry:component",
+      "title": "Number Field",
+      "description": "A locale-aware number input with an empty-safe number | null value, steppers, currency, percent and unit support.",
+      "dependencies": ["cn"],
+      "dependenciesByBase": {
+        "base": ["@base-ui/react"],
+        "radix": [],
+        "aria": ["react-aria-components"]
+      },
+      "registryDependencies": ["input-group", "button"],
+      "files": [
+        {
+          "path": "registry/shared/lib/number-format.ts",
+          "type": "registry:lib",
+          "target": "lib/number-format.ts"
+        },
+        {
+          "path": "registry/shared/lib/number-field-utils.ts",
+          "type": "registry:lib",
+          "target": "lib/number-field-utils.ts"
+        },
+        {
+          "path": "registry/shared/components/number-field.tsx",
+          "type": "registry:component",
+          "target": "components/number-field/number-field-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/number-field/number-field.tsx",
+          "type": "registry:component",
+          "target": "components/number-field/index.tsx"
+        }
+      ]
     }
   ]
 }
