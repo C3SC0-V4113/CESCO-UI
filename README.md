@@ -45,6 +45,8 @@ npm run check
 
 `npm run test:e2e` builds and serves production on `E2E_PORT` (default `3100`). If the port is busy, Playwright fails immediately and never reuses another server; use a different `E2E_PORT` per parallel worktree.
 
+React Doctor's `react-doctor/duplicate-jsx-subtree` rule is disabled only for `app/components/_examples/**` (see `doctor.config.json`). Examples are intentional per-base copies (Base UI, Radix, React Aria) so each reader sees the exact code for their base, and splitting them into artificial sub-components only hurt readability. Real component code (`registry/**` and `app/**` outside `_examples`) still enforces the rule.
+
 ## Tooling
 
 - Next.js App Router with TypeScript and Tailwind.
@@ -126,12 +128,13 @@ Until `@cesco` is listed in the shadcn registry directory, users add it to their
 
 Use shadcn's official per-base implementation as the source of truth when adding a vendored primitive. Put only primitives imported by the component under `registry/bases/<base>/ui/`; registry items normally resolve those paths to the user's `components/ui/` directory on install.
 
-| Primitive  | Base UI (`base`)                                        | Radix (`radix`)                                                                | React Aria (`aria`)                                            |
-| ---------- | ------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| `button`   | `@base-ui/react/button`                                 | `radix-ui` Slot with a native button                                           | `react-aria-components` Button (and Link for link buttons)     |
-| `input`    | `@base-ui/react/input`                                  | Native HTML `<input>`                                                          | `react-aria-components` Input                                  |
-| `badge`    | Native `<span>`; no behavior primitive                  | Native `<span>`; no behavior primitive                                         | Native `<span>`; no behavior primitive                         |
-| `combobox` | Official `base-nova` combobox built on `@base-ui/react` | Official `radix-nova` combobox built on `@base-ui/react` (same API as Base UI) | Official `aria-nova` combobox built on `react-aria-components` |
+| Primitive  | Base UI (`base`)                                                                                                       | Radix (`radix`)                                                                | React Aria (`aria`)                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `button`   | `@base-ui/react/button`                                                                                                | `radix-ui` Slot with a native button                                           | `react-aria-components` Button (and Link for link buttons)                   |
+| `input`    | `@base-ui/react/input`                                                                                                 | Native HTML `<input>`                                                          | `react-aria-components` Input                                                |
+| `badge`    | Native `<span>`; no behavior primitive                                                                                 | Native `<span>`; no behavior primitive                                         | Native `<span>`; no behavior primitive                                       |
+| `combobox` | Official `base-nova` combobox built on `@base-ui/react`                                                                | Official `radix-nova` combobox built on `@base-ui/react` (same API as Base UI) | Official `aria-nova` combobox built on `react-aria-components`               |
+| `popover`  | Official `base-nova` popover on `@base-ui/react` (the toggletip uses the Tooltip popup directly instead, see its docs) | `radix-ui` Popover                                                             | `react-aria-components` Popover (standalone, with `triggerRef` and `isOpen`) |
 
 The shadcn implementations use the same component names and `data-slot` markers across bases where practical, but component props and state selectors can differ. Keep those variants under each base's `registry/bases/<base>/` directory. Source references: [button](https://github.com/shadcn-ui/ui/tree/main/apps/v4/registry/bases), [input](https://github.com/shadcn-ui/ui/tree/main/apps/v4/registry/bases), [base combobox](https://ui.shadcn.com/r/styles/base-nova/combobox.json), [Radix combobox](https://ui.shadcn.com/r/styles/radix-nova/combobox.json), and [React Aria combobox](https://ui.shadcn.com/r/styles/aria-nova/combobox.json).
 

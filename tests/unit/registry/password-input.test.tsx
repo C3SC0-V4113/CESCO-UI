@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { configure, fireEvent, render, screen, within } from '@testing-library/react';
 import { createElement, createRef, type ComponentType } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PasswordInput as AriaPasswordInput } from '@/registry/bases/aria/password-input/password-input';
 import { PasswordInput as BasePasswordInput } from '@/registry/bases/base/password-input/password-input';
 import { PasswordInput as RadixPasswordInput } from '@/registry/bases/radix/password-input/password-input';
+
+configure({ testIdAttribute: 'data-slot' });
 
 const bases = [
   ['base', BasePasswordInput],
@@ -109,5 +111,37 @@ describe.each(bases)('%s password input', (_base, PasswordInput) => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reveal secret' }));
     expect(screen.getByRole('button', { name: 'Conceal secret' })).toBeTruthy();
+  });
+
+  it('swaps the icons with the auto animation by default', () => {
+    render(<PasswordInput aria-label="Password" />);
+    const [eye, eyeOff] = screen.getAllByTestId('password-input-icon');
+
+    expect(eye.getAttribute('class')).toContain('motion-reduce:transition-none');
+    expect(eye.getAttribute('class')).toContain('opacity-100');
+    expect(eyeOff.getAttribute('class')).toContain('opacity-0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+
+    expect(eye.getAttribute('class')).toContain('opacity-0');
+    expect(eyeOff.getAttribute('class')).toContain('opacity-100');
+  });
+
+  it('keeps the transition under reduced motion with always', () => {
+    render(<PasswordInput aria-label="Password" animation="always" />);
+
+    for (const icon of screen.getAllByTestId('password-input-icon')) {
+      expect(icon.getAttribute('class')).toContain('duration-300');
+      expect(icon.getAttribute('class')).not.toContain('motion-reduce');
+    }
+  });
+
+  it('never transitions with none', () => {
+    render(<PasswordInput aria-label="Password" animation="none" />);
+
+    for (const icon of screen.getAllByTestId('password-input-icon')) {
+      expect(icon.getAttribute('class')).toContain('transition-none');
+      expect(icon.getAttribute('class')).not.toContain('duration-300');
+    }
   });
 });

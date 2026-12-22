@@ -19,37 +19,22 @@ const options = [
   { value: 'research', label: 'Research' },
 ];
 
-function Options() {
-  return (
-    <MultiSelectContent>
-      <MultiSelectEmpty />
-      <MultiSelectList>
-        {(option) => <MultiSelectItem key={option.value} option={option} />}
-      </MultiSelectList>
-    </MultiSelectContent>
-  );
-}
-function Control() {
-  return (
-    <MultiSelectChips>
-      <MultiSelectChipList />
-      <MultiSelectInput id="teams-invalid" aria-label="Teams" aria-describedby="teams-error" />
-    </MultiSelectChips>
-  );
-}
-function InvalidControl() {
-  return (
-    <MultiSelectRoot options={options} invalid>
-      <Control />
-      <Options />
-    </MultiSelectRoot>
-  );
-}
 export default function InvalidExample() {
   return (
     <Field data-invalid="true" className="max-w-sm">
       <FieldLabel htmlFor="teams-invalid">Teams</FieldLabel>
-      <InvalidControl />
+      <MultiSelectRoot options={options} invalid>
+        <MultiSelectChips>
+          <MultiSelectChipList />
+          <MultiSelectInput id="teams-invalid" aria-label="Teams" aria-describedby="teams-error" />
+        </MultiSelectChips>
+        <MultiSelectContent>
+          <MultiSelectEmpty />
+          <MultiSelectList>
+            {(option) => <MultiSelectItem key={option.value} option={option} />}
+          </MultiSelectList>
+        </MultiSelectContent>
+      </MultiSelectRoot>
       <FieldError id="teams-error">Select at least one team.</FieldError>
     </Field>
   );

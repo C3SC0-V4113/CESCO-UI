@@ -5,7 +5,12 @@ import { configure, fireEvent, render, screen } from '@testing-library/react';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
-import { passwordInputApi, phoneInputApi } from '@/app/components/_docs/api';
+import {
+  copyButtonApi,
+  passwordInputApi,
+  phoneInputApi,
+  toggletipApi,
+} from '@/app/components/_docs/api';
 import { readExampleSource, readFormExampleSource } from '@/app/components/_docs/code';
 import {
   componentBaseFromPathname,
@@ -140,11 +145,21 @@ describe('component documentation routes', () => {
 
 describe('per-base example imports', () => {
   const expectedExamples = {
+    'copy-button': [
+      'animation.tsx',
+      'custom-labels.tsx',
+      'default.tsx',
+      'icon-only.tsx',
+      'with-text.tsx',
+    ],
     'multi-select': [
       'async-search.tsx',
+      'creatable.tsx',
+      'custom-create.tsx',
       'custom-items.tsx',
       'default.tsx',
       'disabled.tsx',
+      'free-tags.tsx',
       'grouped.tsx',
       'invalid-trigger.tsx',
       'invalid.tsx',
@@ -152,6 +167,7 @@ describe('per-base example imports', () => {
       'max-selected.tsx',
       'overflow.tsx',
       'selected-list.tsx',
+      'spanish-labels.tsx',
       'trigger.tsx',
       'with-icons.tsx',
     ],
@@ -169,6 +185,14 @@ describe('per-base example imports', () => {
       'default.tsx',
       'disabled.tsx',
       'invalid.tsx',
+      'with-field.tsx',
+    ],
+    toggletip: [
+      'controlled.tsx',
+      'custom-label.tsx',
+      'default.tsx',
+      'in-dialog.tsx',
+      'rich-content.tsx',
       'with-field.tsx',
     ],
     'phone-input': [
@@ -205,10 +229,14 @@ describe('per-base example imports', () => {
           expect(source).toContain(`from '${baseImport}'`);
           expect(source).not.toMatch(/from ['"]@\/app\//);
 
-          const normalized = source.replaceAll(baseImport, installableImport);
-          const expectedNormalized = normalizedSourceByFile.get(file) ?? normalized;
+          const normalized = source
+            .replaceAll(baseImport, installableImport)
+            .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/');
+          // Examples that compose another primitive (a Dialog) legitimately differ per base.
+          const key = file === 'in-dialog.tsx' ? `${base}:${file}` : file;
+          const expectedNormalized = normalizedSourceByFile.get(key) ?? normalized;
           expect(normalized).toBe(expectedNormalized);
-          normalizedSourceByFile.set(file, expectedNormalized);
+          normalizedSourceByFile.set(key, expectedNormalized);
 
           expect(readExampleSource(base, name, file)).toBe(normalized);
           expect(readExampleSource(base, name, file)).not.toContain('@/registry/bases/');
@@ -270,6 +298,63 @@ describe('documented component APIs', () => {
     );
     expect(defaults.get('countries'), 'countries source default').toBe('undefined');
     expect(documented).toEqual(source);
+  });
+
+  it.each(bases)('matches %s copy button docs to its declared custom props', (base) => {
+    const relativePath = `registry/bases/${base}/copy-button/copy-button.tsx`;
+    expect(declaredProps(relativePath, 'CopyButtonProps')).toEqual(
+      documentedProps(copyButtonApi, 'Button attributes')
+    );
+    const types = sourcePropTypes(relativePath, 'CopyButtonProps');
+    const defaults = sourceParameterDefaults(relativePath, 'CopyButton');
+    const props = copyButtonApi.filter((item) => item.name !== 'Button attributes');
+    const documented = Object.fromEntries(
+      props.map(({ name, type, defaultValue }) => [
+        name,
+        { type, defaultValue: name === 'value' ? 'undefined' : defaultValue },
+      ])
+    );
+    const source = Object.fromEntries(
+      props.map(({ name }) => {
+        const sourceDefault = defaults.get(name);
+        return [
+          name,
+          {
+            type: types.get(name),
+            defaultValue:
+              name === 'labels'
+                ? '{ copy: "Copy", copied: "Copied", failed: "Copy failed" }'
+                : sourceDefault,
+          },
+        ];
+      })
+    );
+    expect(documented).toEqual(source);
+  });
+
+  it('matches toggletip docs to its declared root props and defaults', () => {
+    const path = 'registry/shared/components/toggletip.tsx';
+    const rootRows = toggletipApi.filter(
+      ({ name }) => !name.includes(' ') && name !== 'useToggletip'
+    );
+    expect(declaredProps(path, 'ToggletipRootProps').filter((name) => name !== 'children')).toEqual(
+      documentedProps(rootRows, '')
+    );
+    const defaults = sourceParameterDefaults(path, 'ToggletipRoot');
+    for (const { name, defaultValue } of rootRows) {
+      expect([name, defaults.get(name === 'open' ? 'openProp' : name)]).toEqual([
+        name,
+        defaultValue,
+      ]);
+    }
+  });
+
+  it.each(bases)('documents the %s toggletip trigger label default', (base) => {
+    const relativePath = `registry/bases/${base}/toggletip/toggletip.tsx`;
+    const row = toggletipApi.find(({ name }) => name === 'ToggletipTrigger label');
+    expect(sourceParameterDefaults(relativePath, 'ToggletipTrigger').get('label')).toBe(
+      row?.defaultValue
+    );
   });
 
   it.each(bases)('matches %s password docs to its declared custom props', (base) => {

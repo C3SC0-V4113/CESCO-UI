@@ -19,29 +19,19 @@ const options = [
   { value: 'research', label: 'Research' },
 ];
 
-function Options() {
-  return (
-    <MultiSelectContent>
-      <MultiSelectEmpty />
-      <MultiSelectList>
-        {(option) => <MultiSelectItem key={option.value} option={option} />}
-      </MultiSelectList>
-    </MultiSelectContent>
-  );
-}
-function Control() {
-  return (
-    <MultiSelectChips>
-      <MultiSelectChipList />
-      <MultiSelectInput aria-label="Teams" />
-    </MultiSelectChips>
-  );
-}
 export default function SelectedListExample() {
   return (
     <MultiSelectRoot options={options} defaultValue={['design']}>
-      <Control />
-      <Options />
+      <MultiSelectChips>
+        <MultiSelectChipList />
+        <MultiSelectInput aria-label="Teams" />
+      </MultiSelectChips>
+      <MultiSelectContent>
+        <MultiSelectEmpty />
+        <MultiSelectList>
+          {(option) => <MultiSelectItem key={option.value} option={option} />}
+        </MultiSelectList>
+      </MultiSelectContent>
       <MultiSelectSelectedList />
     </MultiSelectRoot>
   );
