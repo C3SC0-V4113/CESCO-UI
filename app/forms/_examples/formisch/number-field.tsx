@@ -38,7 +38,6 @@ export default function FormExample() {
             <Field data-invalid={field.errors !== null}>
               <FieldLabel htmlFor="number-field-formisch">Quantity</FieldLabel>
               <NumberField
-                id="number-field-formisch"
                 clampOnBlur={false}
                 name={field.props.name}
                 value={field.input}
@@ -46,6 +45,7 @@ export default function FormExample() {
               >
                 <NumberFieldGroup>
                   <NumberFieldInput
+                    id="number-field-formisch"
                     ref={field.props.ref}
                     onBlur={field.props.onBlur}
                     aria-invalid={field.errors !== null}

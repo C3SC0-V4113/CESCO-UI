@@ -7,6 +7,10 @@ import { SubmissionStatus, useSubmissionResult } from '@/app/forms/_components/s
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { MoneyField } from '@/registry/bases/base/money-field/money-field';
+import {
+  NumberFieldGroup,
+  NumberFieldInput,
+} from '@/registry/bases/base/number-field/number-field';
 
 const schema = v.object({
   amount: v.pipe(
@@ -34,24 +38,27 @@ export default function FormExample() {
             <Field data-invalid={field.errors !== null}>
               <FieldLabel htmlFor="money-field-formisch">Amount</FieldLabel>
               <MoneyField
-                id="money-field-formisch"
                 name={field.props.name}
                 currency="USD"
                 valueUnit="minor"
                 clampOnBlur={false}
-                locale="en-US"
                 value={field.input}
                 onValueChange={field.onChange}
-                inputProps={{
-                  ref: field.props.ref,
-                  onBlur: field.props.onBlur,
-                  'aria-invalid': field.errors !== null,
-                  'aria-describedby':
-                    field.errors !== null
-                      ? 'money-field-formisch-description money-field-formisch-error'
-                      : 'money-field-formisch-description',
-                }}
-              />
+              >
+                <NumberFieldGroup>
+                  <NumberFieldInput
+                    id="money-field-formisch"
+                    ref={field.props.ref}
+                    onBlur={field.props.onBlur}
+                    aria-invalid={field.errors !== null}
+                    aria-describedby={
+                      field.errors !== null
+                        ? 'money-field-formisch-description money-field-formisch-error'
+                        : 'money-field-formisch-description'
+                    }
+                  />
+                </NumberFieldGroup>
+              </MoneyField>
               <FieldDescription id="money-field-formisch-description">
                 Between $1.00 and $10,000.00.
               </FieldDescription>

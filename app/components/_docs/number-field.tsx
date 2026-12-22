@@ -123,6 +123,8 @@ export function NumberFieldDocsPage({ base }: { base: ComponentBase }) {
     { id: 'preview', title: 'Preview' },
     { id: 'installation', title: 'Installation' },
     { id: 'usage', title: 'Usage' },
+    { id: 'composition', title: 'Composition' },
+    { id: 'locale-and-currency', title: 'Locale and currency' },
     { id: 'examples', title: 'Examples' },
     ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
     { id: 'form', title: 'Form' },
@@ -140,10 +142,43 @@ export function NumberFieldDocsPage({ base }: { base: ComponentBase }) {
       <ComponentPreview example={examples[0]} />
       <InstallationSection name="number-field" />
       <UsageSection
-        usage={`import { NumberField } from '@/components/number-field';
+        usage={`import { NumberField, NumberFieldGroup, NumberFieldInput } from '@/components/number-field';
 
-<NumberField id="quantity" defaultValue={1} min={0} />`}
+<label htmlFor="quantity">Quantity</label>
+<NumberField defaultValue={1} min={0}>
+  <NumberFieldGroup>
+    <NumberFieldInput id="quantity" />
+  </NumberFieldGroup>
+</NumberField>`}
       />
+      <section id="composition" aria-labelledby="composition-heading" className="min-w-0 space-y-3">
+        <h2 id="composition-heading" className="text-xl font-semibold tracking-tight">
+          Composition
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          <code>NumberField</code> is the root and only holds number behavior: the value, range,
+          step, locale, format and paste handling. <code>NumberFieldInput</code> takes the native
+          input attributes, such as <code>id</code>, <code>aria-*</code>, <code>placeholder</code>,{' '}
+          <code>className</code>, events and <code>ref</code>. Point <code>FieldLabel htmlFor</code>{' '}
+          at the input <code>id</code>. The group, addon and steppers are shadcn InputGroup parts,
+          so they combine with any other InputGroup content.
+        </p>
+      </section>
+      <section
+        id="locale-and-currency"
+        aria-labelledby="locale-and-currency-heading"
+        className="min-w-0 space-y-3"
+      >
+        <h2 id="locale-and-currency-heading" className="text-xl font-semibold tracking-tight">
+          Locale and currency
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          <code>locale</code> sets the separators, the symbol placement and how pasted text is read.
+          It defaults to <code>en-US</code> on the server and to the browser language after
+          hydration. A currency comes from <code>formatOptions</code> and is independent of the
+          locale. Use Money Field when you want the currency digits and minor units handled for you.
+        </p>
+      </section>
       <ExamplesSection examples={examples.slice(1)} />
       <FormSection title="Number Field">
         <p className="text-sm text-muted-foreground">

@@ -250,6 +250,9 @@ export function parseNumberText(
 
   const decimalIndex = working.indexOf(info.decimal);
   if (decimalIndex !== working.lastIndexOf(info.decimal)) return { kind: 'invalid' };
+  // A field that shows no fraction digits has no decimal separator to accept.
+  if (decimalIndex >= 0 && info.maxFractionDigits === 0 && !info.percent)
+    return { kind: 'invalid' };
   const integerText = decimalIndex < 0 ? working : working.slice(0, decimalIndex);
   const fraction = decimalIndex < 0 ? '' : working.slice(decimalIndex + info.decimal.length);
   if (!isDigitsOnly(fraction)) return { kind: 'invalid' };

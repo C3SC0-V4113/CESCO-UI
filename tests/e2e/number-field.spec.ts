@@ -104,4 +104,15 @@ for (const base of bases) {
     await input.blur();
     await expect(section).toContainText('Stored value: empty');
   });
+
+  test(`money field takes whole amounts on ${base.label}`, async ({ page }) => {
+    const section = await openExample(page, base.id, 'money-field', 'whole-amounts');
+    const input = section.getByLabel('Budget', { exact: true });
+    await expect(input).toHaveValue('$1,500');
+    await input.fill('');
+    await input.pressSequentially('42.5');
+    await expect(input).toHaveValue('425');
+    await input.blur();
+    await expect(input).toHaveValue('$425');
+  });
 }

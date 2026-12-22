@@ -1,19 +1,25 @@
 'use client';
 
 import { Field, FieldLabel } from '@/components/ui/field';
-import { NumberField } from '@/registry/bases/base/number-field/number-field';
+import {
+  NumberField,
+  NumberFieldGroup,
+  NumberFieldInput,
+} from '@/registry/bases/base/number-field/number-field';
 
 export default function NumberFieldCurrencyExample() {
   return (
     <Field className="max-w-xs">
       <FieldLabel htmlFor="number-usd">Price</FieldLabel>
       <NumberField
-        id="number-usd"
         defaultValue={1234.5}
         min={0}
-        locale="en-US"
         formatOptions={{ style: 'currency', currency: 'USD' }}
-      />
+      >
+        <NumberFieldGroup>
+          <NumberFieldInput id="number-usd" />
+        </NumberFieldGroup>
+      </NumberField>
     </Field>
   );
 }

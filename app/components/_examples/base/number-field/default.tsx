@@ -1,13 +1,21 @@
 'use client';
 
 import { Field, FieldLabel } from '@/components/ui/field';
-import { NumberField } from '@/registry/bases/base/number-field/number-field';
+import {
+  NumberField,
+  NumberFieldGroup,
+  NumberFieldInput,
+} from '@/registry/bases/base/number-field/number-field';
 
 export default function NumberFieldDefaultExample() {
   return (
     <Field className="max-w-xs">
       <FieldLabel htmlFor="number-default">Quantity</FieldLabel>
-      <NumberField id="number-default" defaultValue={1} />
+      <NumberField defaultValue={1}>
+        <NumberFieldGroup>
+          <NumberFieldInput id="number-default" />
+        </NumberFieldGroup>
+      </NumberField>
     </Field>
   );
 }
