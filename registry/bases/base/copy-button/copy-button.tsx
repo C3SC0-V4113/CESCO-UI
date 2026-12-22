@@ -105,6 +105,7 @@ function CopyButton({
   }, []);
 
   function settle(next: CopyStatus, message: string) {
+    clearTimeout(timer.current);
     setStatus(next);
     setAnnouncement(message);
     timer.current = setTimeout(() => {
@@ -124,12 +125,14 @@ function CopyButton({
     const succeed = (copied: string) => {
       if (!isCurrent()) return;
       settle('copied', text.copied);
-      onCopy?.(copied);
+      // Callbacks run outside the clipboard promise chain, so a throwing consumer
+      // callback surfaces as its own error and never turns into a failed copy.
+      if (onCopy) queueMicrotask(() => onCopy(copied));
     };
     const fail = (error: unknown) => {
       if (!isCurrent()) return;
       settle('failed', text.failed);
-      onError?.(error);
+      if (onError) queueMicrotask(() => onError(error));
     };
 
     try {

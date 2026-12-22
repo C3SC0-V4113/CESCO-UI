@@ -8,9 +8,10 @@ import { cva, type VariantProps } from 'class-variance-authority';
  *
  * Motion rationale: the hidden icon is `scale-25` (0.25), transparent and blurred 4px; the
  * blur hides the overlap while both icons are partly visible, so the swap reads as one
- * shape morphing into another. Only `opacity`, `scale` and `filter` actually change, so
- * only they animate (the `transition` token lists more properties but nothing else
- * changes). Opacity and scale are compositor-friendly; the blur is not guaranteed to stay
+ * shape morphing into another. The swap itself only changes `opacity`, `scale` and
+ * `filter`. The `transition` token also covers `color`, `fill` and `stroke`, so an icon
+ * that inherits `currentColor` follows the 300ms duration when its button changes text
+ * color on hover, a little slower than the button's own 150ms. Opacity and scale are compositor-friendly; the blur is not guaranteed to stay
  * off the main thread and may paint on some browsers, which is acceptable because it
  * touches one 16px icon for 300ms. The easing is `ease-out`: it starts fast so the icon
  * responds to the press at once, then settles. The reference recipe uses

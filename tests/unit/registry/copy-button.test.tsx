@@ -43,6 +43,12 @@ async function press(name: string) {
 const status = () => screen.getByTestId('copy-button-status');
 const icons = () => screen.getAllByTestId('copy-button-icon');
 
+const throwingPaths: [string, () => string | Promise<string>, boolean][] = [
+  ['sync writeText', () => 'text', false],
+  ['fallback after await', () => Promise.resolve('text'), false],
+  ['ClipboardItem', () => Promise.resolve('text'), true],
+];
+
 describe.each(bases)('%s copy button', (_base, CopyButton) => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -263,18 +269,23 @@ describe.each(bases)('%s copy button', (_base, CopyButton) => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
-  it('ignores a stale failure and a stale ClipboardItem after a newer press', async () => {
-    const write = vi.fn().mockResolvedValue(undefined);
+  it('rejects the superseded ClipboardItem write and ignores it', async () => {
+    type Item = { data: Record<string, Promise<Blob>> };
+    const items: Item[] = [];
+    const write = vi.fn(async ([item]: Item[]) => {
+      await item.data['text/plain'];
+    });
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined), write },
     });
-    const items: Record<string, Promise<Blob>>[] = [];
     vi.stubGlobal(
       'ClipboardItem',
       class {
+        data: Record<string, Promise<Blob>>;
         constructor(data: Record<string, Promise<Blob>>) {
-          items.push(data);
+          this.data = data;
+          items.push(this as Item);
         }
       }
     );
@@ -282,7 +293,8 @@ describe.each(bases)('%s copy button', (_base, CopyButton) => {
     const second = deferred<string>();
     const queue = [first, second];
     const onError = vi.fn();
-    render(<CopyButton value={() => queue.shift()!.promise} onError={onError} />);
+    const onCopy = vi.fn();
+    render(<CopyButton value={() => queue.shift()!.promise} onError={onError} onCopy={onCopy} />);
 
     await press('Copy');
     await press('Copy');
@@ -290,11 +302,65 @@ describe.each(bases)('%s copy button', (_base, CopyButton) => {
     first.resolve('first');
     await flush();
 
-    await expect(items[0]['text/plain']).rejects.toThrow('superseded');
-    expect(await (await items[1]['text/plain']).text()).toBe('second');
+    await expect(items[0].data['text/plain']).rejects.toThrow('superseded');
+    expect(await (await items[1].data['text/plain']).text()).toBe('second');
     expect(onError).not.toHaveBeenCalled();
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    expect(onCopy).toHaveBeenCalledWith('second');
     expect(status().textContent).toBe('Copied');
     vi.unstubAllGlobals();
+  });
+
+  describe.each(throwingPaths)('a throwing onCopy on the %s path', (_path, value, useItem) => {
+    it('does not turn the copy into a failure', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      const clipboard: Record<string, unknown> = { writeText };
+      if (useItem) {
+        clipboard.write = vi.fn(async ([item]: { data: Record<string, Promise<Blob>> }[]) => {
+          await item.data['text/plain'];
+        });
+        vi.stubGlobal(
+          'ClipboardItem',
+          class {
+            data: Record<string, Promise<Blob>>;
+            constructor(data: Record<string, Promise<Blob>>) {
+              this.data = data;
+            }
+          }
+        );
+      }
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+      const surfaced: unknown[] = [];
+      vi.stubGlobal('queueMicrotask', (callback: () => void) => {
+        void Promise.resolve().then(() => {
+          try {
+            callback();
+          } catch (error) {
+            surfaced.push(error);
+          }
+        });
+      });
+      const boom = new Error('consumer bug');
+      const onError = vi.fn();
+      render(
+        <CopyButton
+          value={value}
+          onCopy={() => {
+            throw boom;
+          }}
+          onError={onError}
+        />
+      );
+
+      await press('Copy');
+      await flush();
+
+      expect(status().textContent).toBe('Copied');
+      expect(onError).not.toHaveBeenCalled();
+      expect(surfaced).toEqual([boom]);
+      expect(vi.getTimerCount()).toBe(1);
+      vi.unstubAllGlobals();
+    });
   });
 
   it('ignores a stale rejection after a newer press', async () => {
