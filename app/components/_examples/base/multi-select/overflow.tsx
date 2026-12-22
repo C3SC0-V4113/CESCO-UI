@@ -18,16 +18,6 @@ const options = [
   { value: 'research', label: 'Research' },
 ];
 
-function Options() {
-  return (
-    <MultiSelectContent>
-      <MultiSelectEmpty />
-      <MultiSelectList>
-        {(option) => <MultiSelectItem key={option.value} option={option} />}
-      </MultiSelectList>
-    </MultiSelectContent>
-  );
-}
 export default function OverflowExample() {
   return (
     <MultiSelectRoot options={options} defaultValue={['design', 'engineering', 'support']}>
@@ -35,7 +25,12 @@ export default function OverflowExample() {
         <MultiSelectChipList max={2} />
         <MultiSelectInput aria-label="Teams" />
       </MultiSelectChips>
-      <Options />
+      <MultiSelectContent>
+        <MultiSelectEmpty />
+        <MultiSelectList>
+          {(option) => <MultiSelectItem key={option.value} option={option} />}
+        </MultiSelectList>
+      </MultiSelectContent>
     </MultiSelectRoot>
   );
 }

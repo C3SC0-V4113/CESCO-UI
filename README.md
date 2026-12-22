@@ -45,6 +45,8 @@ npm run check
 
 `npm run test:e2e` builds and serves production on `E2E_PORT` (default `3100`). If the port is busy, Playwright fails immediately and never reuses another server; use a different `E2E_PORT` per parallel worktree.
 
+React Doctor's `react-doctor/duplicate-jsx-subtree` rule is disabled only for `app/components/_examples/**` (see `doctor.config.json`). Examples are intentional per-base copies (Base UI, Radix, React Aria) so each reader sees the exact code for their base, and splitting them into artificial sub-components only hurt readability. Real component code (`registry/**` and `app/**` outside `_examples`) still enforces the rule.
+
 ## Tooling
 
 - Next.js App Router with TypeScript and Tailwind.
