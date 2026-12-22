@@ -13,7 +13,7 @@ import {
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 import { iconSwapVariants } from '@/registry/shared/lib/icon-swap';
 
-type CopyButtonProps = Omit<ComponentProps<typeof Button>, 'onPress' | 'children' | 'value'> & {
+type CopyButtonProps = Omit<ComponentProps<typeof Button>, 'children' | 'value'> & {
   /** Text to copy, or a function that returns it (optionally asynchronously) when pressed. */
   value: CopyValue;
   /** Visible content next to the icon. Without it the button is icon-only. */
@@ -72,6 +72,7 @@ function CopyButton({
   variant = 'outline',
   size,
   'aria-label': ariaLabel,
+  onPress,
   ...props
 }: CopyButtonProps) {
   const { status, announcement, text, copy } = useCopyButton({
@@ -130,8 +131,12 @@ function CopyButton({
         variant={variant}
         size={size ?? (children ? 'default' : 'icon')}
         aria-label={children ? ariaLabel : (ariaLabel ?? text.copy)}
-        onPress={copy}
         {...props}
+        onPress={(event) => {
+          // The consumer handler runs first and cannot cancel the copy.
+          onPress?.(event);
+          copy();
+        }}
       >
         <span data-slot="copy-button-icons" aria-hidden="true" className="grid place-items-center">
           {icons.map(([key, node]) => (
