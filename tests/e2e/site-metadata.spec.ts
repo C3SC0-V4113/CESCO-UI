@@ -23,7 +23,7 @@ test('sitemap.xml lists only pages that respond successfully', async ({ request 
   expect(response.headers()['content-type']).toContain('xml');
   const body = await response.text();
   const locations = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-  expect(locations).toHaveLength(15);
+  expect(locations).toHaveLength(18);
   expect(locations).toContain('https://ui.cescovalle.com/components/base/use-hydrated');
   for (const location of locations) {
     const url = new URL(location);
