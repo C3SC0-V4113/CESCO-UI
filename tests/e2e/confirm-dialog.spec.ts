@@ -25,12 +25,15 @@ for (const base of bases) {
       page,
       browserName,
     }) => {
-      // Diagnosed: onOpenChange(false) fires and focus is inside the dialog, but in WebKit React
-      // Aria's enter animation sometimes never reports completion (data-entering stays set), so
-      // the exit that Escape starts never unmounts the overlay. Base UI and Radix are unaffected.
+      // Upstream issue pending. The vendored aria-nova `duration-100` (transition-property: all)
+      // makes WebKit start and cancel CSS transitions with an AbortError when React Aria removes
+      // its pre-enter inline styles. React Aria 1.22.1 `useAnimation` awaits
+      // `Promise.all(getAnimations().map((a) => a.finished)).catch(() => {})`, so `onEnd` never
+      // runs and an Escape within ~100ms of opening leaves the overlay mounted. A `data-entering`
+      // that never clears is cosmetic on its own. Escape after the enter animation works.
       test.fixme(
         base.id === 'aria' && browserName === 'webkit',
-        'React Aria overlay stays mounted when Escape is pressed during its enter animation in WebKit'
+        'WebKit cancels React Aria enter transitions (upstream issue pending), so an early Escape leaves the overlay mounted'
       );
       await page.goto(`/components/${base.id}/confirm-dialog`, { waitUntil: 'domcontentloaded' });
       const preview = page.getByRole('region', { name: 'Preview' });

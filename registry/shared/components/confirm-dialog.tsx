@@ -213,6 +213,7 @@ function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
   // True from the first render so a child of the provider can call confirm() in its own mount
   // effect, which runs before this hook's effects.
   const controllerMounted = useRef(true);
+  const unmountTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const registerHost = useCallback(() => {
     hostMounted.current = true;
     return () => {
@@ -223,10 +224,14 @@ function useConfirmController(defaults?: ConfirmDefaults): ConfirmController {
   useEffect(() => {
     controllerMounted.current = true;
     const pendingRequests = unsettled.current;
+    // Cancels the settle of a simulated unmount (StrictMode) that remounted right away.
+    clearTimeout(unmountTimer.current);
     return () => {
-      controllerMounted.current = false;
-      for (const request of pendingRequests) request.resolve(false);
-      pendingRequests.clear();
+      unmountTimer.current = setTimeout(() => {
+        controllerMounted.current = false;
+        for (const request of pendingRequests) request.resolve(false);
+        pendingRequests.clear();
+      }, 0);
     };
   }, []);
 

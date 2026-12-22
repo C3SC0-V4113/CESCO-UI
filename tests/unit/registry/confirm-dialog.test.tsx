@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useEffect, useState } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as ariaApi from '@/registry/bases/aria/confirm-dialog/confirm-dialog';
@@ -510,6 +510,54 @@ describe.each(bases)('%s useConfirm edge cases', (_base, api) => {
     unmount();
 
     await expect(ask?.({ title: 'Too late' })).resolves.toBe(false);
+  });
+});
+
+describe.each(bases)('%s StrictMode', (_base, api) => {
+  it('keeps a confirm() from a child mount effect pending until answered', async () => {
+    const results: boolean[] = [];
+    function Startup() {
+      const { confirm } = api.useConfirmContext();
+      useEffect(() => {
+        void confirm({ title: 'Restore draft?' }).then((value) => results.push(value));
+      }, [confirm]);
+      return null;
+    }
+    render(
+      <StrictMode>
+        <api.ConfirmProvider>
+          <Startup />
+        </api.ConfirmProvider>
+      </StrictMode>
+    );
+
+    expect(await screen.findByText('Restore draft?')).toBeTruthy();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(results).toEqual([]);
+    expect(dialogQuery()).not.toBeNull();
+
+    press(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(results).toEqual([true]));
+  });
+
+  it('keeps plain useConfirm working', async () => {
+    const results: (boolean | string)[] = [];
+    render(
+      <StrictMode>
+        <ConfirmHarness api={api} results={results} />
+      </StrictMode>
+    );
+    press(screen.getByRole('button', { name: 'Ask' }));
+    await screen.findByRole('alertdialog');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(results).toEqual([]);
+
+    press(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(results).toEqual([true]));
   });
 });
 
