@@ -326,7 +326,7 @@ export const numberFieldApi: ApiProp[] = [
     type: 'string',
     defaultValue: '"Couldn\'t read pasted number"',
     description:
-      'Announced when pasted text cannot be read as a number. Text in the other separator convention is accepted when both separators appear (es-ES "1,234.50" is 1234.5) and rejected when it is ambiguous or misplaces the group separators. The previous value is kept.',
+      'Announced when pasted text cannot be read as a number. Typed input follows the locale separators; only paste reads the swapped convention. Pasted text in the other convention is accepted when both separators appear (es-ES "1,234.50" is 1234.5) and rejected when it is ambiguous or misplaces the group separators. The previous value is kept.',
   },
   {
     name: 'onPasteReject',

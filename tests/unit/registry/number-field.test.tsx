@@ -357,7 +357,7 @@ describe.each(bases)('%s number field', (_base, parts) => {
     expect(input().value).toBe('5');
   });
 
-  it('does not commit a lenient reading of typed English format in es-ES', () => {
+  it('does not commit a lenient reading of English format typed in one change event in es-ES', () => {
     render(<ControlledHarness parts={parts} locale="es-ES" value={5} />);
     type('1,234.50');
     blur();

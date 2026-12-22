@@ -152,7 +152,6 @@ function NumberFieldInput({
           context
         );
         context.setValue(next);
-        context.announceValue(next);
       }}
       {...props}
     />
