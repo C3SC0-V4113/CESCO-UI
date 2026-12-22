@@ -464,10 +464,10 @@ export const copyButtonApi: ApiProp[] = [
   },
   {
     name: 'Button attributes',
-    type: 'Button props (except children and the press handler)',
+    type: 'Button props (except children)',
     defaultValue: '—',
     description:
-      'Accepts the underlying Button props, including variant (default "outline"), size (default "icon", or "default" with children), disabled, className, and ARIA attributes.',
+      'Accepts the underlying Button props, including variant (default "outline"), size (default "icon", or "default" with children), disabled, className, and ARIA attributes. Its own value prop is the text to copy, not the native button value attribute. A click handler (onPress on React Aria) runs before the copy and cannot cancel it; use onCopy and onError for the result.',
   },
 ];
 

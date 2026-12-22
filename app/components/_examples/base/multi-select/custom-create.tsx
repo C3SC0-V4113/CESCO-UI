@@ -18,38 +18,6 @@ const initialOptions = [
   { value: 'feature', label: 'Feature' },
 ];
 
-function Control() {
-  return (
-    <MultiSelectChips>
-      <MultiSelectChipList />
-      <MultiSelectInput aria-label="Labels" />
-    </MultiSelectChips>
-  );
-}
-
-// The render function receives the raw query, the row text and whether onCreate is running.
-function NewLabelRow({ item }: { item: { value: string | number; label: string } }) {
-  return (
-    <MultiSelectCreate item={item}>
-      {({ query, pending }) => (
-        <span className="min-w-0 truncate">
-          {pending ? 'Creating' : 'New label'}: <strong>{query}</strong>
-        </span>
-      )}
-    </MultiSelectCreate>
-  );
-}
-
-function Popup() {
-  return (
-    <MultiSelectContent>
-      <MultiSelectList createItem={(item) => <NewLabelRow key="create" item={item} />}>
-        {(option) => <MultiSelectItem key={option.value} option={option} />}
-      </MultiSelectList>
-    </MultiSelectContent>
-  );
-}
-
 export default function CustomCreateExample() {
   const [options, setOptions] = useState(initialOptions);
   const [selected, setSelected] = useState<string[]>([]);
@@ -65,8 +33,26 @@ export default function CustomCreateExample() {
         return label;
       }}
     >
-      <Control />
-      <Popup />
+      <MultiSelectChips>
+        <MultiSelectChipList />
+        <MultiSelectInput aria-label="Labels" />
+      </MultiSelectChips>
+      <MultiSelectContent>
+        <MultiSelectList
+          createItem={(item) => (
+            <MultiSelectCreate key="create" item={item}>
+              {/* The render function receives the raw query, the row text and whether onCreate is running. */}
+              {({ query, pending }) => (
+                <span className="min-w-0 truncate">
+                  {pending ? 'Creating' : 'New label'}: <strong>{query}</strong>
+                </span>
+              )}
+            </MultiSelectCreate>
+          )}
+        >
+          {(option) => <MultiSelectItem key={option.value} option={option} />}
+        </MultiSelectList>
+      </MultiSelectContent>
     </MultiSelectRoot>
   );
 }

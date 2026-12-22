@@ -150,10 +150,12 @@ describe('per-base example imports', () => {
       'custom-labels.tsx',
       'default.tsx',
       'icon-only.tsx',
+      'native-props.tsx',
       'with-text.tsx',
     ],
     'multi-select': [
       'async-search.tsx',
+      'composed-async.tsx',
       'creatable.tsx',
       'custom-create.tsx',
       'custom-items.tsx',
@@ -245,8 +247,10 @@ describe('per-base example imports', () => {
               '@/components/$1'
             )
             .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/');
-          // Examples that compose another primitive (a Dialog) legitimately differ per base.
-          const key = file === 'in-dialog.tsx' ? `${base}:${file}` : file;
+          // Examples that compose another primitive (a Dialog) or use the base's own button
+          // API (React Aria's onPress and isDisabled) legitimately differ per base.
+          const perBase = file === 'in-dialog.tsx' || file === 'native-props.tsx';
+          const key = perBase ? `${base}:${file}` : file;
           const expectedNormalized = normalizedSourceByFile.get(key) ?? normalized;
           expect(normalized).toBe(expectedNormalized);
           normalizedSourceByFile.set(key, expectedNormalized);

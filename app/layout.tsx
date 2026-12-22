@@ -7,6 +7,7 @@ import { SiteHeader } from '@/app/_components/site-header';
 import { ThemeProvider } from '@/app/_components/theme-provider';
 import { SITE_URL } from '@/app/_lib/site';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { Toaster } from '@/components/ui/toast';
 
 import type { Metadata } from 'next';
 
@@ -57,6 +58,7 @@ export default function RootLayout({
               <div className="min-w-0 flex-1 p-6 md:p-10">{children}</div>
             </SidebarInset>
           </SidebarProvider>
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>

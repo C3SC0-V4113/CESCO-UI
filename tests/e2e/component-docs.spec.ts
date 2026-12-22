@@ -40,7 +40,7 @@ const pages = [
     example: '#example-icon-only',
     codeMarker: '@/components/copy-button',
     apiRow: 'Button attributes',
-    examples: ['Icon only', 'With text', 'Custom labels', 'Animation'],
+    examples: ['Icon only', 'With text', 'Custom labels', 'Native button props', 'Animation'],
   },
   {
     name: 'password-input',

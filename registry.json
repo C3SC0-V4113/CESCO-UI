@@ -233,6 +233,11 @@
           "target": "lib/icon-swap.ts"
         },
         {
+          "path": "registry/shared/hooks/use-copy-button.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-copy-button.ts"
+        },
+        {
           "path": "registry/bases/{base}/copy-button/copy-button.tsx",
           "type": "registry:component"
         }

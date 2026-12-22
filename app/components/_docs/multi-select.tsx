@@ -78,6 +78,11 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/multi-select/async-search')),
     aria: lazy(() => import('../_examples/aria/multi-select/async-search')),
   },
+  'composed-async': {
+    base: lazy(() => import('../_examples/base/multi-select/composed-async')),
+    radix: lazy(() => import('../_examples/radix/multi-select/composed-async')),
+    aria: lazy(() => import('../_examples/aria/multi-select/composed-async')),
+  },
   'max-selected': {
     base: lazy(() => import('../_examples/base/multi-select/max-selected')),
     radix: lazy(() => import('../_examples/radix/multi-select/max-selected')),
@@ -160,6 +165,13 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       source: readExampleSource(base, 'multi-select', 'async-search.tsx'),
       preview: renderPreview(previews['async-search']),
     },
+    'composed-async': {
+      title: 'Composed async search',
+      description:
+        'Async search works the same way when you compose the parts yourself: the search and selection options (filter, inputValue, onInputValueChange, loading) go on MultiSelectRoot, and MultiSelectEmpty renders the loading row.',
+      source: readExampleSource(base, 'multi-select', 'composed-async.tsx'),
+      preview: renderPreview(previews['composed-async']),
+    },
     creatable: {
       title: 'Creatable',
       description:
@@ -241,6 +253,12 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       <UsageSection
         usage={`import { MultiSelect } from '@/components/multi-select';\n\nconst options = [\n  { value: 'design', label: 'Design' },\n  { value: 'engineering', label: 'Engineering' },\n];\n\n<MultiSelect options={options} aria-label="Teams" />`}
       />
+      <p className="text-sm text-muted-foreground">
+        <code>MultiSelect</code> is <code>MultiSelectRoot</code> with the default composition (chips
+        with an input, and a list popup). Both share the search and selection options. The Root
+        takes <code>children</code> and supports <code>presentation=&quot;trigger&quot;</code>; the
+        preset takes <code>aria-label</code> and composes its own children.
+      </p>
       <ExamplesSection examples={examples.slice(1)} />
       <FormSection title="Multi Select">
         <p className="text-sm text-muted-foreground">

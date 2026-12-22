@@ -471,4 +471,41 @@ describe.each(bases)('%s copy button', (_base, CopyButton) => {
 
     expect(icons()[0].className).toContain('motion-reduce:transition-none');
   });
+
+  it('calls a consumer press handler first and still copies', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    mockClipboard(writeText);
+    const order: string[] = [];
+    writeText.mockImplementation(() => {
+      order.push('copy');
+      return Promise.resolve();
+    });
+    const handler = vi.fn(() => order.push('handler'));
+    const props = _base === 'aria' ? { onPress: handler } : { onClick: handler };
+    render(<CopyButton value="secret" {...props} />);
+
+    await press('Copy');
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(order).toEqual(['handler', 'copy']);
+    expect(status().textContent).toBe('Copied');
+  });
+
+  it('passes native button props through', () => {
+    const disabled = _base === 'aria' ? { isDisabled: true } : { disabled: true };
+    render(
+      <CopyButton
+        value="secret"
+        type="submit"
+        aria-describedby="hint"
+
+        {...disabled}
+      />
+    );
+
+    const button = screen.getByRole('button', { name: 'Copy' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute('type')).toBe('submit');
+    expect(button.getAttribute('aria-describedby')).toBe('hint');
+  });
 });

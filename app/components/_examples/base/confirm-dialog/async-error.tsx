@@ -19,37 +19,6 @@ function wait(milliseconds: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 }
 
-function Heading() {
-  return (
-    <ConfirmDialogHeader>
-      <ConfirmDialogTitle>Archive this project?</ConfirmDialogTitle>
-      <ConfirmDialogDescription>
-        The dialog stays locked while the request runs. A failure keeps it open so you can try
-        again.
-      </ConfirmDialogDescription>
-    </ConfirmDialogHeader>
-  );
-}
-
-function Buttons({ onConfirm }: { onConfirm: () => Promise<void> }) {
-  return (
-    <ConfirmDialogFooter>
-      <ConfirmDialogCancel>Cancel</ConfirmDialogCancel>
-      <ConfirmDialogAction onConfirm={onConfirm}>Archive</ConfirmDialogAction>
-    </ConfirmDialogFooter>
-  );
-}
-
-function ArchiveContent({ onConfirm }: { onConfirm: () => Promise<void> }) {
-  return (
-    <ConfirmDialogContent>
-      <Heading />
-      <ConfirmDialogError />
-      <Buttons onConfirm={onConfirm} />
-    </ConfirmDialogContent>
-  );
-}
-
 export default function ConfirmDialogAsyncErrorExample() {
   const attempts = useRef(0);
   const [result, setResult] = useState('');
@@ -66,7 +35,20 @@ export default function ConfirmDialogAsyncErrorExample() {
     <div className="flex flex-col items-start gap-3">
       <ConfirmDialog>
         <ConfirmDialogTrigger>Archive project</ConfirmDialogTrigger>
-        <ArchiveContent onConfirm={archive} />
+        <ConfirmDialogContent>
+          <ConfirmDialogHeader>
+            <ConfirmDialogTitle>Archive this project?</ConfirmDialogTitle>
+            <ConfirmDialogDescription>
+              The dialog stays locked while the request runs. A failure keeps it open so you can try
+              again.
+            </ConfirmDialogDescription>
+          </ConfirmDialogHeader>
+          <ConfirmDialogError />
+          <ConfirmDialogFooter>
+            <ConfirmDialogCancel>Cancel</ConfirmDialogCancel>
+            <ConfirmDialogAction onConfirm={archive}>Archive</ConfirmDialogAction>
+          </ConfirmDialogFooter>
+        </ConfirmDialogContent>
       </ConfirmDialog>
       <p role="status" className="text-sm text-muted-foreground">
         {result}

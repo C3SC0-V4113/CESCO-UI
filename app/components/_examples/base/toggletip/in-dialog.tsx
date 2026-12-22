@@ -8,21 +8,15 @@ import {
   ToggletipTrigger,
 } from '@/registry/bases/base/toggletip/toggletip';
 
-function VatNumberHint() {
-  return (
-    <Toggletip>
-      <ToggletipTrigger label="About the VAT number" />
-      <ToggletipContent>Escape closes this tip first, then the dialog.</ToggletipContent>
-    </Toggletip>
-  );
-}
-
 export default function InDialogExample() {
   return (
     <Dialog>
       <DialogTrigger render={<Button variant="outline" />}>Billing details</DialogTrigger>
       <DialogContent aria-label="Billing details">
-        <VatNumberHint />
+        <Toggletip>
+          <ToggletipTrigger label="About the VAT number" />
+          <ToggletipContent>Escape closes this tip first, then the dialog.</ToggletipContent>
+        </Toggletip>
       </DialogContent>
     </Dialog>
   );
