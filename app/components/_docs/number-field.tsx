@@ -154,8 +154,7 @@ export function NumberFieldDocsPage({ base }: { base: ComponentBase }) {
           <code>1234.5</code>, and a form reset restores <code>defaultValue</code>.
         </p>
       </FormSection>
-      <ApiReference props={numberFieldApi} />
-      <ApiReference props={numberFieldPartsApi} />
+      <ApiReference props={[...numberFieldApi, ...numberFieldPartsApi]} />
     </ComponentDocPage>
   );
 }
