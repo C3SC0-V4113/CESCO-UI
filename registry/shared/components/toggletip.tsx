@@ -1,6 +1,19 @@
 'use client';
 
-import * as React from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 /** `closed` -> `hover` (transient, mouse) -> `pinned` (persistent, explicit activation). */
 type BooleanProp = boolean;
@@ -8,7 +21,7 @@ type BooleanProp = boolean;
 export type ToggletipMode = 'closed' | 'hover' | 'pinned';
 
 export type ToggletipRootProps = {
-  children?: React.ReactNode;
+  children?: ReactNode;
   /** Controlled open state. While `true` the panel stays open like a pinned one. */
   open?: BooleanProp;
   /** Initial open state when uncontrolled. The panel starts pinned. */
@@ -27,7 +40,7 @@ type ToggletipContextValue = {
   open: BooleanProp;
   disabled: BooleanProp;
   statusText: string;
-  triggerRef: React.RefObject<HTMLElement | null>;
+  triggerRef: RefObject<HTMLElement | null>;
   setTriggerElement: (element: HTMLElement | null) => void;
   setPanelElement: (element: HTMLElement | null) => void;
   setAnnouncement: (announcement: string | undefined) => void;
@@ -35,11 +48,11 @@ type ToggletipContextValue = {
   activate: () => void;
 };
 
-const ToggletipContext = React.createContext<ToggletipContextValue | null>(null);
+const ToggletipContext = createContext<ToggletipContextValue | null>(null);
 
 /** Full internal state for the adapters. Not part of the public API. */
 export function useToggletipContext() {
-  const context = React.useContext(ToggletipContext);
+  const context = useContext(ToggletipContext);
   if (!context) throw new Error('useToggletip must be used within a Toggletip.');
   return context;
 }
@@ -177,11 +190,11 @@ export function ToggletipRoot({
    */
   activation?: 'click' | 'press';
 }) {
-  const [mode, setModeState] = React.useState<ToggletipMode>(defaultOpen ? 'pinned' : 'closed');
-  const [statusText, setStatusText] = React.useState('');
-  const [triggerElement, setTriggerElementState] = React.useState<HTMLElement | null>(null);
+  const [mode, setModeState] = useState<ToggletipMode>(defaultOpen ? 'pinned' : 'closed');
+  const [statusText, setStatusText] = useState('');
+  const [triggerElement, setTriggerElementState] = useState<HTMLElement | null>(null);
 
-  const [wasDisabled, setWasDisabled] = React.useState(disabled);
+  const [wasDisabled, setWasDisabled] = useState(disabled);
   if (disabled !== wasDisabled) {
     // Disabling closes the panel; adjusting state during render avoids a flash of the old state.
     setWasDisabled(disabled);
@@ -193,38 +206,38 @@ export function ToggletipRoot({
 
   const open = !disabled && (openProp ?? mode !== 'closed');
 
-  const triggerRef = React.useRef<HTMLElement | null>(null);
-  const panelRef = React.useRef<HTMLElement | null>(null);
-  const modeRef = React.useRef(mode);
-  const openRef = React.useRef(open);
-  const optionsRef = React.useRef({ onOpenChange, delay, closeDelay, disabled });
-  const announcementRef = React.useRef<string | undefined>(undefined);
-  const openTimer = React.useRef<number | undefined>(undefined);
-  const closeTimer = React.useRef<number | undefined>(undefined);
-  const announceFrame = React.useRef<number | undefined>(undefined);
-  const triggerHovered = React.useRef(false);
-  const suppressed = React.useRef(false);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const modeRef = useRef(mode);
+  const openRef = useRef(open);
+  const optionsRef = useRef({ onOpenChange, delay, closeDelay, disabled });
+  const announcementRef = useRef<string | undefined>(undefined);
+  const openTimer = useRef<number | undefined>(undefined);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const announceFrame = useRef<number | undefined>(undefined);
+  const triggerHovered = useRef(false);
+  const suppressed = useRef(false);
 
-  React.useLayoutEffect(() => {
+  useLayoutEffect(() => {
     modeRef.current = mode;
     openRef.current = open;
     optionsRef.current = { onOpenChange, delay, closeDelay, disabled };
   });
 
-  const clearOpenTimer = React.useCallback(() => {
+  const clearOpenTimer = useCallback(() => {
     window.clearTimeout(openTimer.current);
     openTimer.current = undefined;
   }, []);
-  const clearCloseTimer = React.useCallback(() => {
+  const clearCloseTimer = useCallback(() => {
     window.clearTimeout(closeTimer.current);
     closeTimer.current = undefined;
   }, []);
-  const cancelAnnouncement = React.useCallback(() => {
+  const cancelAnnouncement = useCallback(() => {
     if (announceFrame.current !== undefined) cancelAnimationFrame(announceFrame.current);
     announceFrame.current = undefined;
   }, []);
 
-  const setMode = React.useCallback(
+  const setMode = useCallback(
     (next: ToggletipMode) => {
       const wasOpen = openRef.current;
       modeRef.current = next;
@@ -240,7 +253,7 @@ export function ToggletipRoot({
   );
 
   /** Writes the message into the persistent live region once the panel exists. */
-  const announce = React.useCallback(() => {
+  const announce = useCallback(() => {
     cancelAnnouncement();
     setStatusText('');
     let attempts = 0;
@@ -257,24 +270,24 @@ export function ToggletipRoot({
     announceFrame.current = requestAnimationFrame(write);
   }, [cancelAnnouncement]);
 
-  const closeNow = React.useCallback(() => {
+  const closeNow = useCallback(() => {
     clearOpenTimer();
     clearCloseTimer();
     if (modeRef.current !== 'closed' || openRef.current) setMode('closed');
   }, [clearCloseTimer, clearOpenTimer, setMode]);
 
-  const setTriggerElement = React.useCallback((element: HTMLElement | null) => {
+  const setTriggerElement = useCallback((element: HTMLElement | null) => {
     triggerRef.current = element;
     setTriggerElementState(element);
   }, []);
-  const setPanelElement = React.useCallback((element: HTMLElement | null) => {
+  const setPanelElement = useCallback((element: HTMLElement | null) => {
     panelRef.current = element;
   }, []);
-  const setAnnouncement = React.useCallback((announcement: string | undefined) => {
+  const setAnnouncement = useCallback((announcement: string | undefined) => {
     announcementRef.current = announcement;
   }, []);
 
-  const setOpen = React.useCallback(
+  const setOpen = useCallback(
     (next: boolean) => {
       clearOpenTimer();
       clearCloseTimer();
@@ -288,7 +301,7 @@ export function ToggletipRoot({
   );
 
   /** The single activation path: click, tap, Enter or Space (or a press, for React Aria). */
-  const activate = React.useCallback(() => {
+  const activate = useCallback(() => {
     if (optionsRef.current.disabled) return;
     clearOpenTimer();
     clearCloseTimer();
@@ -301,7 +314,7 @@ export function ToggletipRoot({
     announce();
   }, [announce, clearCloseTimer, clearOpenTimer, setMode]);
 
-  React.useEffect(
+  useEffect(
     () => () => {
       window.clearTimeout(openTimer.current);
       window.clearTimeout(closeTimer.current);
@@ -321,7 +334,7 @@ export function ToggletipRoot({
     }, optionsRef.current.closeDelay);
   };
 
-  const handleTriggerEnter = React.useEffectEvent((event: PointerEvent) => {
+  const handleTriggerEnter = useEffectEvent((event: PointerEvent) => {
     if (event.pointerType !== 'mouse') return;
     triggerHovered.current = true;
     if (optionsRef.current.disabled || suppressed.current) return;
@@ -339,7 +352,7 @@ export function ToggletipRoot({
     }, optionsRef.current.delay);
   });
 
-  const handleTriggerLeave = React.useEffectEvent((event: PointerEvent) => {
+  const handleTriggerLeave = useEffectEvent((event: PointerEvent) => {
     if (event.pointerType !== 'mouse') return;
     triggerHovered.current = false;
     suppressed.current = false;
@@ -347,9 +360,9 @@ export function ToggletipRoot({
     if (modeRef.current === 'hover' && !insideSafeArea(event)) scheduleClose();
   });
 
-  const handleClick = React.useEffectEvent(() => activate());
+  const handleClick = useEffectEvent(() => activate());
 
-  const handleKeyDown = React.useEffectEvent((event: KeyboardEvent) => {
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.isComposing) return;
     if (!openRef.current) {
       // A pending hover open is cancelled, but Escape still reaches whatever is on top.
@@ -365,23 +378,23 @@ export function ToggletipRoot({
     closeNow();
   });
 
-  const handlePointerDown = React.useEffectEvent((event: PointerEvent) => {
+  const handlePointerDown = useEffectEvent((event: PointerEvent) => {
     if (!openRef.current || isInside(event.target, triggerRef.current, panelRef.current)) return;
     closeNow();
   });
 
-  const handlePointerMove = React.useEffectEvent((event: PointerEvent) => {
+  const handlePointerMove = useEffectEvent((event: PointerEvent) => {
     if (event.pointerType !== 'mouse' || modeRef.current !== 'hover') return;
     if (insideSafeArea(event)) clearCloseTimer();
     else scheduleClose();
   });
 
-  const handlePointerOut = React.useEffectEvent((event: PointerEvent) => {
+  const handlePointerOut = useEffectEvent((event: PointerEvent) => {
     if (event.pointerType === 'mouse' && !event.relatedTarget && modeRef.current === 'hover')
       scheduleClose();
   });
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!triggerElement) return;
     const onEnter = (event: PointerEvent) => handleTriggerEnter(event);
     const onLeave = (event: PointerEvent) => handleTriggerLeave(event);
@@ -408,7 +421,7 @@ export function ToggletipRoot({
     };
   }, [activation, triggerElement]);
 
-  const value = React.useMemo<ToggletipContextValue>(
+  const value = useMemo<ToggletipContextValue>(
     () => ({
       open,
       disabled,
@@ -440,7 +453,7 @@ export function ToggletipRoot({
  * message, after an explicit activation, and it is emptied on close so reopening
  * announces the same text again.
  */
-export function ToggletipStatus({ className, ...props }: React.ComponentProps<'span'>) {
+export function ToggletipStatus({ className, ...props }: ComponentProps<'span'>) {
   const { statusText } = useToggletipContext();
   return (
     <span data-slot="toggletip-status" role="status" className={className ?? 'sr-only'} {...props}>
@@ -452,7 +465,7 @@ export function ToggletipStatus({ className, ...props }: React.ComponentProps<'s
 /** Connects the rendered panel and its optional accessible announcement to the toggletip. */
 export function useToggletipPanel(announcement: string | undefined) {
   const { setAnnouncement, setPanelElement } = useToggletipContext();
-  React.useEffect(() => {
+  useEffect(() => {
     setAnnouncement(announcement);
     return () => setAnnouncement(undefined);
   }, [announcement, setAnnouncement]);

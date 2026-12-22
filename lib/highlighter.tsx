@@ -1,7 +1,6 @@
+import { type CSSProperties } from 'react';
 import { createHighlighterCore, type GrammarState, type HighlighterCore } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
-
-import type * as React from 'react';
 
 // Add the languages you need. Each one loads the first time it is used.
 const languages = {
@@ -99,7 +98,7 @@ export async function loadHighlighter(language: string) {
                 {
                   '--shiki-light': token.htmlStyle?.['--shiki-light'],
                   '--shiki-dark': token.htmlStyle?.['--shiki-dark'],
-                } as React.CSSProperties
+                } as CSSProperties
               }
               className="text-(--shiki-light) dark:text-(--shiki-dark)"
             >

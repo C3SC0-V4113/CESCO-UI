@@ -1,13 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createRef, useState } from 'react';
+import { createRef, useState, type ComponentProps } from 'react';
 import { flushSync } from 'react-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
-
-import type * as React from 'react';
 
 const options = [
   { value: 'apple', label: 'Apple' },
@@ -53,7 +51,7 @@ describe.each([
   ['radix', Radix],
   ['aria', Aria],
 ] as const)('MultiSelect %s search text after selecting', (baseName, api) => {
-  const setup = (extra: Partial<React.ComponentProps<typeof api.MultiSelect>> = {}) => {
+  const setup = (extra: Partial<ComponentProps<typeof api.MultiSelect>> = {}) => {
     render(<api.MultiSelect options={options} aria-label="Food" {...extra} />);
     const input = screen.getByRole('combobox', { name: 'Food' }) as HTMLInputElement;
     focus(input);

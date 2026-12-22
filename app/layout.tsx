@@ -1,5 +1,6 @@
 import { Geist, Geist_Mono } from 'next/font/google';
 import Script from 'next/script';
+import { type ReactNode } from 'react';
 
 import { AppSidebar } from '@/app/_components/app-sidebar';
 import { SiteHeader } from '@/app/_components/site-header';
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: Readonly<{
-  children: React.ReactNode;
+  children: ReactNode;
 }>) {
   return (
     <html

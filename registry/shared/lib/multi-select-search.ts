@@ -1,4 +1,4 @@
-import * as React from 'react';
+import { createContext, useContext } from 'react';
 
 import type {
   MultiSelectOption,
@@ -41,10 +41,10 @@ export interface MultiSelectSearchValue {
   query: string;
   onSearchChange: (value: string) => void;
 }
-const MultiSelectSearchContext = React.createContext<MultiSelectSearchValue | null>(null);
+const MultiSelectSearchContext = createContext<MultiSelectSearchValue | null>(null);
 export const MultiSelectSearchProvider = MultiSelectSearchContext.Provider;
 export function useMultiSelectSearch() {
-  const context = React.useContext(MultiSelectSearchContext);
+  const context = useContext(MultiSelectSearchContext);
   if (!context) throw new Error('Multi-select search requires MultiSelectRoot');
   return context;
 }

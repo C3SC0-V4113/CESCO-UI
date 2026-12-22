@@ -7,8 +7,6 @@ import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
 import { useMultiSelect } from '@/registry/shared/components/multi-select';
 
-import type * as React from 'react';
-
 const options = [
   { value: 'apple', label: 'Apple' },
   { value: 'pear', label: 'Pear', disabled: true },
