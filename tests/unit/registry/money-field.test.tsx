@@ -294,4 +294,59 @@ describe.each(bases)('%s money field', (_base, parts) => {
     fireEvent.paste(input(), { clipboardData: { getData: () => '34.5' } });
     expect(model()).toBe('12');
   });
+
+  describe('whole amounts', () => {
+    const renderForm = (
+      props: Partial<MoneyProps> & { onValueChange?: (v: number | null) => void }
+    ) => {
+      const { MoneyField, NumberFieldGroup, NumberFieldInput } = parts;
+      render(
+        <form>
+          <MoneyField currency="EUR" locale="es-ES" name="amount" allowDecimals={false} {...props}>
+            <NumberFieldGroup>
+              <NumberFieldInput aria-label="Amount" />
+            </NumberFieldGroup>
+          </MoneyField>
+        </form>
+      );
+    };
+    const submitted = () => new FormData(input().form!).get('amount');
+
+    it('shows, submits and emits the same rounded amount', () => {
+      const onValueChange = vi.fn();
+      renderForm({ valueUnit: 'minor', defaultValue: 1250, onValueChange });
+      expect(input().value.replace(/\s/g, ' ')).toBe('13 €');
+      expect(submitted()).toBe('13');
+      expect(onValueChange).not.toHaveBeenCalled();
+      commit('14');
+      expect(onValueChange).toHaveBeenLastCalledWith(1400);
+      expect(submitted()).toBe('14');
+    });
+
+    it('rounds a negative amount half away from zero', () => {
+      renderForm({ defaultValue: -12.5 });
+      expect(submitted()).toBe('-13');
+    });
+
+    it('rounds a controlled value and bounds, and steps by whole units', () => {
+      const onValueChange = vi.fn();
+      renderForm({ value: 5.4, min: 2.2, max: 9.8, step: 0.4, onValueChange });
+      expect(submitted()).toBe('5');
+      fireEvent.focus(input());
+      fireEvent.keyDown(input(), { key: 'ArrowUp' });
+      expect(onValueChange).toHaveBeenLastCalledWith(6);
+    });
+
+    it('ignores significant-digit options', () => {
+      renderForm({
+        locale: 'en-US',
+        defaultValue: 12.34,
+        formatOptions: { maximumSignificantDigits: 5 },
+      });
+      expect(submitted()).toBe('12');
+      expect(input().value).toBe('€12');
+      commit('€12.5');
+      expect(input().value).toBe('€12');
+    });
+  });
 });
