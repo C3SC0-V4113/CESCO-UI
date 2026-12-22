@@ -6,6 +6,7 @@ import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 import {
   escapeRegExp,
   hasEnabledActiveOption,
+  makeCreateItem,
   sameText,
   useMultiSelectSearch,
 } from '@/registry/shared/lib/multi-select-search';
@@ -138,8 +139,10 @@ export interface MultiSelectBaseProps<T extends MultiSelectValue = string> {
   filter?: BooleanProp;
   /**
    * Enables a "Create" option when the search text matches no label. Return the created option (its value
-   * is selected and its label shown), or null/undefined to cancel. A rejection is treated as a failure:
-   * the text is kept and `labels.createFailed` is announced.
+   * is selected and its label shown). Returning null or undefined cancels silently, for example when a
+   * dialog was dismissed. A rejection is a failure: the text is kept and `labels.createFailed` is
+   * announced. A pending create is dropped if the selection is replaced from outside, such as a form
+   * library reset.
    */
   onCreate?: (query: string) => CreatedOption<T> | Promise<CreatedOption<T>>;
   children: React.ReactNode;
@@ -194,6 +197,11 @@ interface MultiSelectContextValue {
   announce: (message: string) => void;
   /** Runs `onCreate` for the query and selects the result once it is confirmed. */
   requestCreate: (query: string, onCommitted?: () => void) => void;
+  /**
+   * Drops a create that is still running, so its result is ignored. Call it from a form reset that
+   * leaves the value unchanged, which cannot be told apart from no reset.
+   */
+  cancelCreate: () => void;
   /** Adds typed or pasted tags. Calls `onCommitted` once the selection was confirmed. */
   addTags: (tokens: readonly string[], onCommitted?: () => void) => void;
   setValue: (value: MultiSelectValue[]) => void;
@@ -264,6 +272,8 @@ export function useMultiSelectSearchOwner() {
       ? trimmed
       : null;
   const createLabel = createQuery === null ? null : labels.create(createQuery);
+  const createItem =
+    createQuery === null ? null : makeCreateItem(labels.create(createQuery), createQuery);
   // onCommitted receives whether the text was cleared (the user did not type meanwhile).
   const createFromList = (onCommitted?: (cleared: boolean) => void) => {
     if (createQuery === null) return;
@@ -276,18 +286,32 @@ export function useMultiSelectSearchOwner() {
       onCommitted?.(cleared);
     });
   };
-  return { query, onSearchChange, selectFromList, createQuery, createLabel, createFromList };
+  return {
+    query,
+    onSearchChange,
+    selectFromList,
+    createQuery,
+    createLabel,
+    createItem,
+    createFromList,
+  };
 }
 
 /** Keyboard and paste handlers for free tags, or null when free tags are off. */
 export function useMultiSelectTagInput() {
-  const { freeTags, tagDelimiters, addTags, keepSearchOnSelect } = useMultiSelect();
+  const { freeTags, tagDelimiters, addTags, keepSearchOnSelect, creating } = useMultiSelect();
   const { onSearchChange } = useMultiSelectSearch();
   if (!freeTags) return null;
-  const commit = (tokens: readonly string[]) =>
+  const commit = (tokens: readonly string[], rest = '') =>
     addTags(tokens, () => {
-      if (!keepSearchOnSelect) onSearchChange('');
+      if (keepSearchOnSelect) return;
+      // The input event reaches the library's own change handler after this one, so the text that
+      // stays in the input is set once that has run.
+      if (rest === '') onSearchChange('');
+      else queueMicrotask(() => onSearchChange(rest));
     });
+  const separators = [...tagDelimiters, '\n', '\r'];
+  const pattern = new RegExp(separators.map(escapeRegExp).join('|'));
   return {
     /** Returns true when the key was consumed. */
     onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -307,16 +331,30 @@ export function useMultiSelectTagInput() {
       }
       event.preventDefault();
       event.stopPropagation();
-      commit([input.value]);
+      // While a Create is running, the same text must not also become a tag.
+      if (!creating) commit([input.value]);
       return true;
     },
+    // Virtual keyboards report keydown as "Unidentified", so a typed delimiter only shows up in the
+    // new value. Everything before it becomes a tag and the text after it stays in the input.
+    onInput(event: React.FormEvent<HTMLInputElement>) {
+      const input = event.currentTarget;
+      if (tagDelimiters.length === 0 || !tagDelimiters.some((d) => input.value.includes(d))) return;
+      if (creating) return;
+      const parts = input.value.split(pattern);
+      const rest = parts.pop() ?? '';
+      commit(parts, rest);
+    },
+    // The pasted text goes in at the caret, so what was already typed is kept.
     onPaste(event: React.ClipboardEvent<HTMLInputElement>) {
       const text = event.clipboardData.getData('text');
-      const separators = [...tagDelimiters, '\n', '\r'];
       if (!separators.some((separator) => text.includes(separator))) return;
       event.preventDefault();
-      const pattern = new RegExp(separators.map(escapeRegExp).join('|'));
-      commit(text.split(pattern));
+      if (creating) return;
+      const input = event.currentTarget;
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? start;
+      commit((input.value.slice(0, start) + text + input.value.slice(end)).split(pattern));
     },
   };
 }
@@ -445,12 +483,14 @@ interface CreateAndTagsArgs<T extends MultiSelectValue> {
   labelLookup: ReadonlyMap<MultiSelectValue, string>;
   validateTag: ((tag: string) => boolean) | undefined;
   setExtraLabels: React.Dispatch<React.SetStateAction<ReadonlyMap<MultiSelectValue, string>>>;
+  /** The selection this root last proposed. A different one arriving means it changed from outside. */
+  proposedRef: React.RefObject<readonly MultiSelectValue[] | null>;
 }
 
 // Creating an option and adding free tags. Both resolve against the state at the time they finish
 // (a latest-props ref), so a reset, an unmount or a removed chip during an async onCreate is respected.
 function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>) {
-  const { announce, labelLookup, validateTag, setExtraLabels } = args;
+  const { announce, setExtraLabels, proposedRef } = args;
   const operation = React.useRef(0);
   const creatingRef = React.useRef(false);
   const [creating, setCreating] = React.useState(false);
@@ -475,22 +515,36 @@ function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>
       const start = latest.current;
       if (!start.onCreate || start.disabled || creatingRef.current) return;
       const id = ++operation.current;
+      // Selections this root proposes from now on are its own; anything else is an outside change.
+      const baseline = start.selected;
+      proposedRef.current = null;
       creatingRef.current = true;
       setCreating(true);
-      const finish = (created: CreatedOption<T>) => {
+      const finish = (created: CreatedOption<T>, failed: boolean) => {
         // Resolve against the state of now: the root may have reset, unmounted or changed meanwhile.
         if (id !== operation.current) return;
         creatingRef.current = false;
         setCreating(false);
         const now = latest.current;
         const fail = () => announce(now.labels.createFailed(query));
-        if (!created || now.disabled) return fail();
+        // A rejection is a failure. null or undefined is a deliberate cancel: nothing is announced.
+        if (failed) return fail();
+        if (!created) return;
+        // A selection this root did not propose (a form library reset, a parent replacing the value)
+        // invalidates the create, so its result is not added to the new selection.
+        if (!hasSameSelection(now.selected, proposedRef.current ?? baseline)) return;
+        if (now.disabled) return fail();
         const option = created as MultiSelectOption<T>;
-        setExtraLabels((map) => new Map(map).set(option.value, option.label));
         if (now.selected.some((item) => Object.is(item, option.value))) return onCommitted?.();
-        const next = [...now.selected, option.value];
+        // The label is remembered while a controlled parent may still accept the value later.
+        setExtraLabels((map) => {
+          const next = new Map<MultiSelectValue, string>();
+          const current = new Set(now.selected);
+          for (const [key, label] of map) if (current.has(key)) next.set(key, label);
+          return next.set(option.value, option.label);
+        });
         const committed = now.applyValue(
-          next,
+          [...now.selected, option.value],
           (_previous, after) => now.labels.created(option.label, after.length),
           onCommitted
         );
@@ -498,9 +552,12 @@ function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>
       };
       Promise.resolve()
         .then(() => start.onCreate?.(query))
-        .then(finish, () => finish(null));
+        .then(
+          (created) => finish(created, false),
+          () => finish(null, true)
+        );
     },
-    [announce, setExtraLabels]
+    [announce, proposedRef, setExtraLabels]
   );
   const addTags = React.useCallback(
     (tokens: readonly string[], onCommitted?: () => void) => {
@@ -513,7 +570,7 @@ function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>
       );
       const taken = new Set<string>(now.selected.map((item) => String(item).toLowerCase()));
       for (const item of now.selected) {
-        const label = labelLookup.get(item) ?? byValue.get(item);
+        const label = now.labelLookup.get(item) ?? byValue.get(item);
         if (label !== undefined) taken.add(label.toLowerCase());
       }
       const accepted: MultiSelectValue[] = [];
@@ -532,7 +589,7 @@ function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>
         const match = byLabel.get(key);
         if (taken.has(key) || (match && taken.has(String(match.value).toLowerCase())))
           skip('duplicate', tag);
-        else if (full || match?.disabled || (!match && validateTag && !validateTag(tag)))
+        else if (full || match?.disabled || (!match && now.validateTag && !now.validateTag(tag)))
           skip('invalid', tag);
         else {
           // A typed label that names an option selects that option instead of minting a tag.
@@ -561,7 +618,7 @@ function useCreateAndTags<T extends MultiSelectValue>(args: CreateAndTagsArgs<T>
         onCommitted
       );
     },
-    [announce, labelLookup, validateTag]
+    [announce]
   );
   return { creating, requestCreate, addTags, cancelCreate };
 }
@@ -630,6 +687,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
 }: MultiSelectInternalProps<T>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const formResetting = React.useRef(false);
+  const proposedRef = React.useRef<readonly MultiSelectValue[] | null>(null);
   const pendingAnnouncement = React.useRef<{
     previous: readonly MultiSelectValue[];
     expected: readonly MultiSelectValue[];
@@ -654,6 +712,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     [onInputValueChange]
   );
   const freeTags = freeTagsProp && presentation !== 'trigger';
+  const creatable = onCreate !== undefined;
   const baselineValues: readonly T[] = value ?? defaultValue;
   const formSlots = Array.from(
     { length: Math.max(selected.length, baselineValues.length) },
@@ -671,12 +730,6 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   const announce = React.useCallback((message: string) => {
     setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
   }, []);
-  // Announce when loading starts, not on every keystroke and not when it ends.
-  const [wasLoading, setWasLoading] = React.useState(loading);
-  if (wasLoading !== loading) {
-    setWasLoading(loading);
-    if (loading) announce(mergedLabels.loading);
-  }
   const labelLookup = React.useMemo(
     () => new Map<MultiSelectValue, string>([...extraLabels, ...selectedOptionCache]),
     [extraLabels, selectedOptionCache]
@@ -725,6 +778,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
         return null;
       if (hasSameSelection(selected, typed)) return null;
       pendingAnnouncement.current = null;
+      proposedRef.current = typed;
       if (value === undefined) setUncontrolled(typed);
       else if (shouldAnnounce)
         pendingAnnouncement.current = {
@@ -766,6 +820,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     labelLookup,
     validateTag,
     setExtraLabels,
+    proposedRef,
   });
   const handleReset = () => {
     pendingAnnouncement.current = null;
@@ -825,13 +880,14 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       keepSearchOnSelect,
       loading,
       filter,
-      creatable: onCreate !== undefined,
+      creatable,
       creating,
       freeTags,
       tagDelimiters,
       formResetting,
       announce,
       requestCreate,
+      cancelCreate,
       addTags,
       setValue,
       removeValue,
@@ -850,13 +906,14 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       keepSearchOnSelect,
       loading,
       filter,
-      onCreate,
+      creatable,
       creating,
       freeTags,
       tagDelimiters,
       formResetting,
       announce,
       requestCreate,
+      cancelCreate,
       addTags,
       setValue,
       removeValue,
@@ -879,6 +936,17 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
           data-slot="multi-select-live-region"
         >
           {announcement && <span key={announcement.id}>{announcement.message}</span>}
+        </span>
+        {/* Loading has its own polite region, so it never replaces a selection, created or tag message. */}
+        <span
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+          data-live-announcer="true"
+          data-slot="multi-select-loading-status"
+        >
+          {loading ? mergedLabels.loading : ''}
         </span>
       </div>
     </MultiSelectContext.Provider>
