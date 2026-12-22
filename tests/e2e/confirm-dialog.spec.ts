@@ -33,7 +33,7 @@ for (const base of bases) {
       // that never clears is cosmetic on its own. Escape after the enter animation works.
       test.fixme(
         base.id === 'aria' && browserName === 'webkit',
-        'WebKit cancels React Aria enter transitions (upstream issue pending), so an early Escape leaves the overlay mounted'
+        'WebKit cancels React Aria enter transitions (adobe/react-spectrum#10772, tracked in #42), so an early Escape leaves the overlay mounted'
       );
       await page.goto(`/components/${base.id}/confirm-dialog`, { waitUntil: 'domcontentloaded' });
       const preview = page.getByRole('region', { name: 'Preview' });
