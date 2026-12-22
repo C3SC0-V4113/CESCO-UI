@@ -1,0 +1,141 @@
+import { lazy, type ComponentType } from 'react';
+
+import { ComponentDocPage } from '@/app/components/_components/component-doc-page';
+import {
+  ApiReference,
+  ComponentPreview,
+  ExamplesSection,
+  InstallationSection,
+  UsageSection,
+} from '@/app/components/_components/docs-sections';
+
+import { truncatedTextApi } from './api';
+import { readExampleSource } from './code';
+import { defineExamples } from './types';
+
+import type { PageSectionLink } from '@/app/components/_components/on-this-page';
+import type { ComponentBase } from '@/app/components/_components/types';
+
+const previews = {
+  default: {
+    base: lazy(() => import('../_examples/base/truncated-text/default')),
+    radix: lazy(() => import('../_examples/radix/truncated-text/default')),
+    aria: lazy(() => import('../_examples/aria/truncated-text/default')),
+  },
+  'show-more': {
+    base: lazy(() => import('../_examples/base/truncated-text/show-more')),
+    radix: lazy(() => import('../_examples/radix/truncated-text/show-more')),
+    aria: lazy(() => import('../_examples/aria/truncated-text/show-more')),
+  },
+  'table-cell': {
+    base: lazy(() => import('../_examples/base/truncated-text/table-cell')),
+    radix: lazy(() => import('../_examples/radix/truncated-text/table-cell')),
+    aria: lazy(() => import('../_examples/aria/truncated-text/table-cell')),
+  },
+  'link-tooltip': {
+    base: lazy(() => import('../_examples/base/truncated-text/link-tooltip')),
+    radix: lazy(() => import('../_examples/radix/truncated-text/link-tooltip')),
+    aria: lazy(() => import('../_examples/aria/truncated-text/link-tooltip')),
+  },
+};
+
+export function TruncatedTextDocsPage({ base }: { base: ComponentBase }) {
+  const renderPreview = (variants: Record<ComponentBase, ComponentType>) => {
+    const Preview = variants[base];
+    return <Preview />;
+  };
+  const examples = defineExamples({
+    default: {
+      title: 'Default',
+      description:
+        'Cut a line, or a paragraph, off with an ellipsis and read whether it is truncated with useTruncatedText. Cut text alone is only for text that is repeated elsewhere; the next examples give access to the rest.',
+      source: readExampleSource(base, 'truncated-text', 'default.tsx'),
+      preview: renderPreview(previews.default),
+    },
+    'show-more': {
+      title: 'Show more',
+      description:
+        'The recommended way to reach the full text. The example holds the state and switches lines to "none". The button keeps one name, reports the state with aria-expanded, and stays while it has focus even if the text stops overflowing.',
+      source: readExampleSource(base, 'truncated-text', 'show-more.tsx'),
+      preview: renderPreview(previews['show-more']),
+    },
+    'table-cell': {
+      title: 'Table cell',
+      description:
+        'When a cell has to stay one line, add a button with a name that says which row it belongs to. It opens a Toggletip with the full text, with the keyboard and on touch.',
+      source: readExampleSource(base, 'truncated-text', 'table-cell.tsx'),
+      preview: renderPreview(previews['table-cell']),
+    },
+    'link-tooltip': {
+      title: 'Link with a tooltip',
+      description:
+        'A tooltip is a pointer and keyboard extra, and it does nothing on touch. Put it only on a real link or button that has its own name and action, and describe the destination instead of repeating the text.',
+      source: readExampleSource(base, 'truncated-text', 'link-tooltip.tsx'),
+      preview: renderPreview(previews['link-tooltip']),
+    },
+  });
+  const sections: PageSectionLink[] = [
+    { id: 'preview', title: 'Preview' },
+    { id: 'installation', title: 'Installation' },
+    { id: 'usage', title: 'Usage' },
+    { id: 'behavior', title: 'Behavior' },
+    { id: 'examples', title: 'Examples' },
+    ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
+    { id: 'api-reference', title: 'API reference' },
+  ];
+
+  return (
+    <ComponentDocPage
+      name="truncated-text"
+      title="Truncated Text"
+      description="Text that is cut off with an ellipsis after a number of lines, with a hook that tells you whether it is cut off right now."
+      base={base}
+      sections={sections}
+    >
+      <ComponentPreview example={examples[0]} />
+      <InstallationSection name="truncated-text" />
+      <UsageSection
+        usage={`import {\n  TruncatedText,\n  TruncatedTextContent,\n  useTruncatedText,\n} from '@/components/truncated-text';\n\n<TruncatedText>\n  <TruncatedTextContent lines={2}>A long description.</TruncatedTextContent>\n</TruncatedText>`}
+      />
+      <section id="behavior" aria-labelledby="behavior-heading" className="min-w-0 space-y-4">
+        <h2 id="behavior-heading" className="text-xl font-semibold tracking-tight">
+          Behavior
+        </h2>
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <li>
+            Show the full text when there is room for it. Cut text only when the space really
+            requires it, and always give a way to reach the rest, such as a Show more button, a
+            button that opens a Toggletip, or a link.
+          </li>
+          <li>
+            The text is complete and wrapped on the server, on the first client render, without
+            JavaScript, in print and when the overflow cannot be measured. The clamp turns on from
+            the client, so a cut-off paragraph can change height after hydration.
+          </li>
+          <li>
+            <code>useTruncatedText</code> returns <code>isTruncated: null</code> until the text has
+            been measured, then <code>true</code> or <code>false</code>. Any overflow counts, even a
+            single pixel. It measures again when the box, the text, the font or the props change.
+          </li>
+          <li>
+            The text stays in the DOM, so it is not shortened for assistive technology, search or
+            copy. The component adds no tab stop, no ARIA attributes and no <code>title</code>; put
+            the control that opens the text next to it.
+          </li>
+          <li>
+            Put plain text, or inline markup without controls, in the content, and put padding and
+            layout on a wrapper. Do not set <code>display</code>, <code>white-space</code> or{' '}
+            <code>overflow</code> on it. When the text is shown in full, long words wrap with{' '}
+            <code>wrap-anywhere</code>.
+          </li>
+          <li>
+            Showing and hiding the text has no animation. Keep one content per root, and use{' '}
+            <code>dir=&quot;auto&quot;</code> for text in a mixed or unknown direction.
+          </li>
+        </ul>
+      </section>
+      <ExamplesSection examples={examples.slice(1)} />
+      <ApiReference props={truncatedTextApi} />
+    </ComponentDocPage>
+  );
+}

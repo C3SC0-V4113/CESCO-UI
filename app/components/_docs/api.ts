@@ -548,6 +548,44 @@ export const toggletipApi: ApiProp[] = [
   },
 ];
 
+export const truncatedTextApi: ApiProp[] = [
+  {
+    name: 'TruncatedText',
+    type: '{ children?: ReactNode }',
+    defaultValue: '—',
+    description:
+      'Provides the state to one TruncatedTextContent and to useTruncatedText. It renders no DOM. Use one Content per Root.',
+  },
+  {
+    name: 'lines',
+    type: "1 | 2 | 3 | 4 | 5 | 6 | 'none'",
+    defaultValue: '1',
+    description:
+      "Lines to show before the text is cut off with an ellipsis. 'none' shows all of it. The clamp starts once the browser has taken over; until then, and in print, the text is complete.",
+  },
+  {
+    name: 'width',
+    type: "'none' | 'full' | 'xs' | 'sm' | 'md' | 'lg' | 'xl'",
+    defaultValue: '"full"',
+    description:
+      'Maximum width of the text, from the theme max-width scale. "none" sets no maximum. Use className for any other layout.',
+  },
+  {
+    name: 'TruncatedTextContent attributes',
+    type: 'span props (except title)',
+    defaultValue: '—',
+    description:
+      'Accepts the native span props, including id, dir, className and ref. It adds no tab stop, no ARIA attributes and no title. Sets data-truncated while the text is cut off right now.',
+  },
+  {
+    name: 'useTruncatedText',
+    type: '() => { isTruncated: boolean | null }',
+    defaultValue: '—',
+    description:
+      'Reads the state inside a TruncatedText. null means not measured yet (server, first client render, or clamp unavailable); false means the text fits or has no clamp.',
+  },
+];
+
 export const numberFieldApi: ApiProp[] = [
   {
     name: 'value',
