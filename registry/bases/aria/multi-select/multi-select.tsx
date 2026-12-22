@@ -44,23 +44,58 @@ import {
   SelectValue,
 } from '@/registry/bases/aria/ui/select';
 import {
+  MultiSelectLoadingRow,
   MultiSelectRoot as SharedRoot,
   useMultiSelect,
   useMultiSelectSearchOwner,
+  useMultiSelectTagInput,
+  type MultiSelectBaseProps,
+  type MultiSelectFreeTagProps,
+  type MultiSelectInternalProps,
+  type MultiSelectNoFreeTagProps,
   type MultiSelectOption,
   type MultiSelectRootProps,
   type MultiSelectValue as Value,
 } from '@/registry/shared/components/multi-select';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
+import {
+  CREATE_KEY,
+  MultiSelectSearchProvider,
+  isCreateItem,
+  makeCreateItem,
+} from '@/registry/shared/lib/multi-select-search';
 
 import type * as React from 'react';
 
 export type {
+  MultiSelectFreeTagProps,
+  MultiSelectLabels,
   MultiSelectOption,
   MultiSelectRootProps,
 } from '@/registry/shared/components/multi-select';
 
 type Option = MultiSelectOption<Value>;
+interface ListGroup {
+  id: string;
+  label: string;
+  children: Option[];
+  actions?: boolean;
+}
+type ListItem = Option | ListGroup;
+// What the list renders and who filters it. In 'library' mode React Aria filters the options by
+// their text. Otherwise the provider hands over exactly the rows to show (consumer-owned options,
+// or local filtering that keeps the Create row), and React Aria must not filter again.
+interface ListModel {
+  items: ListItem[];
+  rowCount: number;
+  filtering: 'library' | 'controlled';
+}
+const ListModelContext = createContext<ListModel | null>(null);
+function useListModel() {
+  const model = useContext(ListModelContext);
+  if (!model) throw new Error('Multi-select list requires MultiSelectRoot');
+  return model;
+}
 type ComboBoxStateValue = NonNullable<React.ContextType<typeof ComboBoxStateContext>>;
 type ListStateValue = NonNullable<React.ContextType<typeof ListStateContext>>;
 type Presentation = 'chips' | 'trigger';
@@ -104,6 +139,43 @@ function CaptureComboBoxState({ stateRef }: { stateRef: { current: ComboBoxState
   return null;
 }
 
+interface ListModelInput {
+  options: readonly Option[];
+  query: string;
+  matches: (text: string, query: string) => boolean;
+  createItem: Option | null;
+  /** Filter the options here (needed to keep the Create row) instead of in React Aria. */
+  filterLocally: boolean;
+  filtering: ListModel['filtering'];
+  actionsLabel: string;
+}
+
+// The rows to show: the options (filtered here when Create is on), grouped like the options, plus
+// the Create row, alone in an "Actions" group when options are grouped.
+function buildListModel(input: ListModelInput): ListModel {
+  const { options, query, matches, createItem, filterLocally, filtering, actionsLabel } = input;
+  const visible = filterLocally
+    ? options.filter((option) => matches(option.label, query))
+    : options;
+  const grouped = options.some((item) => item.group !== undefined);
+  const actions: ListGroup[] = createItem
+    ? [{ id: 'multi-select-actions', label: actionsLabel, children: [createItem], actions: true }]
+    : [];
+  const items: ListItem[] = grouped
+    ? [
+        ...Array.from(new Set(visible.map((item) => item.group ?? ''))).map((group) => ({
+          id: groupKey(group),
+          label: group,
+          children: visible.filter((item) => (item.group ?? '') === group),
+        })),
+        ...actions,
+      ]
+    : createItem
+      ? [...visible, createItem]
+      : [...visible];
+  return { items, rowCount: visible.length + (createItem ? 1 : 0), filtering };
+}
+
 function Provider({
   children,
   presentation,
@@ -112,9 +184,11 @@ function Provider({
   presentation: Presentation;
 }) {
   const state = useMultiSelect();
-  const { query, onSearchChange, selectFromList } = useMultiSelectSearchOwner();
+  const { query, onSearchChange, selectFromList, createLabel, createFromList } =
+    useMultiSelectSearchOwner();
+  const { contains } = useFilter({ sensitivity: 'base' });
   const searchContext = useMemo(
-    () => ({ value: query, onChange: onSearchChange }),
+    () => ({ value: query, onChange: onSearchChange, query, onSearchChange }),
     [query, onSearchChange]
   );
   const optionValuesByKey = new Map(
@@ -135,6 +209,11 @@ function Provider({
   const setValue = (next: readonly (string | number)[]) => {
     if (highlightTimer.current) clearTimeout(highlightTimer.current);
     if (state.formResetting.current) return;
+    // The Create row is never part of the selection: run onCreate and let its result decide.
+    if (next.some((key) => String(key) === CREATE_KEY)) {
+      createFromList();
+      return;
+    }
     const currentKeys = new Set(state.value.map(optionKey));
     const nextKeys = new Set(next.map(String));
     const toggledKey =
@@ -166,15 +245,27 @@ function Provider({
     }, 0);
   };
   const selectedKeys = state.value.map(optionKey);
-  const disabledKeys = state.options
-    .filter(
-      (item) =>
-        item.disabled ||
-        (state.maxSelected !== undefined &&
-          state.value.length >= state.maxSelected &&
-          !state.value.includes(item.value))
-    )
-    .map((item) => optionKey(item.value));
+  const listModel = buildListModel({
+    options: state.options,
+    query,
+    matches: contains,
+    createItem: createLabel === null ? null : makeCreateItem(createLabel),
+    filterLocally: state.filter && state.creatable,
+    filtering: state.filter && !state.creatable ? 'library' : 'controlled',
+    actionsLabel: state.labels.actions,
+  });
+  const disabledKeys = [
+    ...(state.creating ? [CREATE_KEY] : []),
+    ...state.options
+      .filter(
+        (item) =>
+          item.disabled ||
+          (state.maxSelected !== undefined &&
+            state.value.length >= state.maxSelected &&
+            !state.value.includes(item.value))
+      )
+      .map((item) => optionKey(item.value)),
+  ];
   const control =
     presentation === 'trigger' ? (
       <Select
@@ -200,6 +291,7 @@ function Provider({
         isInvalid={state.invalid}
         inputValue={query}
         onInputChange={onSearchChange}
+        items={listModel.filtering === 'controlled' ? listModel.items : undefined}
         allowsEmptyCollection
       >
         <CaptureComboBoxState stateRef={comboBoxStateRef} />
@@ -207,9 +299,15 @@ function Provider({
       </Combobox>
     );
   return (
-    <SearchContext.Provider value={searchContext}>
-      <ListStateRefContext.Provider value={listStateRef}>{control}</ListStateRefContext.Provider>
-    </SearchContext.Provider>
+    <MultiSelectSearchProvider value={searchContext}>
+      <SearchContext.Provider value={searchContext}>
+        <ListModelContext.Provider value={listModel}>
+          <ListStateRefContext.Provider value={listStateRef}>
+            {control}
+          </ListStateRefContext.Provider>
+        </ListModelContext.Provider>
+      </SearchContext.Provider>
+    </MultiSelectSearchProvider>
   );
 }
 
@@ -219,7 +317,7 @@ export function MultiSelectRoot<T extends Value = string>({
   ...props
 }: MultiSelectRootProps<T>) {
   return (
-    <SharedRoot {...props}>
+    <SharedRoot {...(props as MultiSelectInternalProps<T>)} presentation={presentation}>
       <PresentationContext.Provider value={presentation}>
         <Provider presentation={presentation}>{children}</Provider>
       </PresentationContext.Provider>
@@ -347,11 +445,16 @@ export function MultiSelectChipList({
 }
 export function MultiSelectInput(props: React.ComponentProps<'input'>) {
   const { labels, invalid, value, removeValue } = useMultiSelect();
+  const tags = useMultiSelectTagInput();
   return (
     <ComboboxChipsInput
       placeholder={labels.searchPlaceholder}
       aria-invalid={invalid || undefined}
       {...props}
+      onPaste={(event) => {
+        props.onPaste?.(event);
+        if (!event.defaultPrevented) tags?.onPaste(event);
+      }}
       onKeyDownCapture={(event) => {
         props.onKeyDownCapture?.(event);
         if (event.defaultPrevented) return;
@@ -361,6 +464,7 @@ export function MultiSelectInput(props: React.ComponentProps<'input'>) {
           event.stopPropagation();
           return;
         }
+        if (tags?.onKeyDown(event)) return;
         if (event.key === 'Backspace' && event.currentTarget.value === '' && value.length > 0) {
           props.onKeyDown?.(event);
           if (event.defaultPrevented) return;
@@ -430,16 +534,23 @@ export function MultiSelectContent({ children, ...props }: React.ComponentProps<
   const presentation = usePresentation();
   const { contains } = useFilter({ sensitivity: 'base' });
   const search = useSearch();
+  const model = useListModel();
   if (presentation === 'trigger')
     return (
       <SelectPopover {...props} data-slot="multi-select-content">
-        <Autocomplete filter={contains} inputValue={search.value} onInputChange={search.onChange}>
+        <Autocomplete
+          filter={model.filtering === 'library' ? contains : undefined}
+          inputValue={search.value}
+          onInputChange={search.onChange}
+        >
+          <MultiSelectLoadingRow />
           {children}
         </Autocomplete>
       </SelectPopover>
     );
   return (
     <ComboboxContent {...props} data-slot="multi-select-content">
+      <MultiSelectLoadingRow />
       {children}
     </ComboboxContent>
   );
@@ -482,54 +593,73 @@ export function MultiSelectSearch(props: React.ComponentProps<'input'>) {
     </div>
   );
 }
-export function MultiSelectList({ children }: { children: (option: Option) => React.ReactNode }) {
+export function MultiSelectList({
+  children,
+  createItem,
+}: {
+  children: (option: Option) => React.ReactNode;
+  /** Customize the Create row. Defaults to `<MultiSelectCreate item={item} />`. */
+  createItem?: (item: Option) => React.ReactNode;
+}) {
   const presentation = usePresentation();
-  const { options } = useMultiSelect();
-  const grouped = options.some((item) => item.group !== undefined);
-  const groups = Array.from(new Set(options.map((item) => item.group ?? ''))).map((group) => ({
-    id: groupKey(group),
-    label: group,
-    children: options.filter((item) => (item.group ?? '') === group),
-  }));
+  const model = useListModel();
+  const renderItem = (item: Option) =>
+    isCreateItem(item)
+      ? (createItem?.(item) ?? <MultiSelectCreate key={CREATE_KEY} item={item} />)
+      : children(item);
+  const renderEntry = (item: ListItem) =>
+    'children' in item ? (
+      <ListBoxSection id={item.id} items={item.children} data-slot="multi-select-group">
+        <Header
+          className={item.actions ? 'sr-only' : 'px-2 py-1.5 text-xs text-muted-foreground'}
+          data-slot="multi-select-label"
+        >
+          {item.label}
+        </Header>
+        <Collection items={item.children}>{renderItem}</Collection>
+      </ListBoxSection>
+    ) : (
+      renderItem(item)
+    );
   if (presentation === 'trigger') {
     return (
-      <SelectList data-slot="multi-select-list" items={grouped ? groups : options}>
-        {(item: Option | (typeof groups)[number]) =>
-          'children' in item ? (
-            <ListBoxSection id={item.id} items={item.children} data-slot="multi-select-group">
-              <Header
-                className="px-2 py-1.5 text-xs text-muted-foreground"
-                data-slot="multi-select-label"
-              >
-                {item.label}
-              </Header>
-              <Collection items={item.children}>{children}</Collection>
-            </ListBoxSection>
-          ) : (
-            children(item)
-          )
-        }
+      <SelectList data-slot="multi-select-list" items={model.items}>
+        {renderEntry}
       </SelectList>
     );
   }
   return (
-    <ComboboxList data-slot="multi-select-list" items={grouped ? groups : options}>
-      {(item: Option | (typeof groups)[number]) =>
-        'children' in item ? (
-          <ListBoxSection id={item.id} items={item.children} data-slot="multi-select-group">
-            <Header
-              className="px-2 py-1.5 text-xs text-muted-foreground"
-              data-slot="multi-select-label"
-            >
-              {item.label}
-            </Header>
-            <Collection items={item.children}>{children}</Collection>
-          </ListBoxSection>
-        ) : (
-          children(item)
-        )
-      }
+    <ComboboxList data-slot="multi-select-list" items={model.items}>
+      {renderEntry}
     </ComboboxList>
+  );
+}
+/** The Create row. It is never selected; activating it asks the root to run `onCreate`. */
+export function MultiSelectCreate({
+  item,
+  children,
+}: {
+  item: Option;
+  children?: React.ReactNode;
+}) {
+  const presentation = usePresentation();
+  const props = { id: CREATE_KEY, textValue: item.label, 'data-slot': 'multi-select-create' };
+  const content = children ?? (
+    <>
+      <IconPlaceholder
+        lucide="PlusIcon"
+        tabler="IconPlus"
+        hugeicons="Add01Icon"
+        phosphor="PlusIcon"
+        remixicon="RiAddLine"
+      />
+      <span className="min-w-0 truncate">{item.label}</span>
+    </>
+  );
+  return presentation === 'trigger' ? (
+    <SelectItem {...props}>{content}</SelectItem>
+  ) : (
+    <ComboboxItem {...props}>{content}</ComboboxItem>
   );
 }
 export function MultiSelectItem({
@@ -558,9 +688,16 @@ export function MultiSelectEmpty() {
   const { labels, loading, options } = useMultiSelect();
   const { value } = useSearch();
   const { contains } = useFilter({ sensitivity: 'base' });
+  const model = useListModel();
   const presentation = usePresentation();
-  if (!loading && options.some((option) => contains(option.label, value))) return null;
-  const text = loading ? labels.loading : labels.empty;
+  // While loading, the loading row says it. Empty means no visible row, Create included.
+  if (loading) return null;
+  const hasRows =
+    model.filtering === 'library'
+      ? options.some((option) => contains(option.label, value))
+      : model.rowCount > 0;
+  if (hasRows) return null;
+  const text = labels.empty;
   return presentation === 'trigger' ? (
     <SelectEmpty className="flex" role="status" data-slot="multi-select-empty">
       {text}
@@ -645,16 +782,24 @@ function MultiSelectDefaultControl({ label }: { label: string }) {
     </MultiSelectChips>
   );
 }
-export function MultiSelect<T extends Value = string>(
-  props: Omit<MultiSelectRootProps<T>, 'children' | 'presentation'> & { 'aria-label'?: string }
-) {
+export type MultiSelectProps<T extends Value = string> = Omit<MultiSelectBaseProps<T>, 'children'> &
+  ([string] extends [T] ? MultiSelectFreeTagProps : MultiSelectNoFreeTagProps) & {
+    'aria-label'?: string;
+  };
+
+export function MultiSelect<T extends Value = string>(props: MultiSelectProps<T>) {
   const { 'aria-label': ariaLabel, ...root } = props;
+  const Root = MultiSelectRoot as unknown as (
+    props: MultiSelectInternalProps<T> & { children: React.ReactNode }
+  ) => React.ReactElement;
   return (
-    <MultiSelectRoot {...root}>
-      <MultiSelectDefaultControl
-        label={ariaLabel ?? root.labels?.placeholder ?? 'Select options'}
-      />
-      <MultiSelectPopup />
-    </MultiSelectRoot>
+    <Root {...(root as unknown as MultiSelectInternalProps<T>)}>
+      <>
+        <MultiSelectDefaultControl
+          label={ariaLabel ?? root.labels?.placeholder ?? 'Select options'}
+        />
+        <MultiSelectPopup />
+      </>
+    </Root>
   );
 }
