@@ -8,7 +8,7 @@ import {
   TOGGLETIP_CONTENT_CLASSNAME,
   ToggletipRoot,
   ToggletipStatus,
-  useToggletip,
+  useToggletipContext,
   useToggletipPanel,
   type ToggletipRootProps,
 } from '@/registry/shared/components/toggletip';
@@ -22,7 +22,7 @@ export type { ToggletipRootProps } from '@/registry/shared/components/toggletip'
 const ignoreOpenChange = () => {};
 
 function PopoverBridge({ children }: { children: React.ReactNode }) {
-  const { open } = useToggletip();
+  const { open } = useToggletipContext();
   // The shared state owns every open and close; the primitive only renders and positions.
   return (
     <Popover open={open} onOpenChange={ignoreOpenChange}>
@@ -39,7 +39,7 @@ function Toggletip({ children, ...props }: ToggletipRootProps) {
   );
 }
 
-type ToggletipTriggerProps = Omit<React.ComponentProps<typeof Button>, 'asChild'> & {
+type ToggletipTriggerProps = Omit<React.ComponentProps<typeof Button>, 'asChild' | 'disabled'> & {
   /** Accessible name of the button. */
   label?: string;
 };
@@ -51,10 +51,9 @@ function ToggletipTrigger({
   type = 'button',
   variant = 'ghost',
   size = 'icon-xs',
-  disabled,
   ...props
 }: ToggletipTriggerProps) {
-  const { setTriggerElement, disabled: rootDisabled } = useToggletip();
+  const { setTriggerElement, disabled: rootDisabled } = useToggletipContext();
 
   return (
     <>
@@ -69,9 +68,9 @@ function ToggletipTrigger({
           aria-expanded={undefined}
           aria-haspopup={undefined}
           aria-controls={undefined}
-          disabled={disabled ?? rootDisabled}
           className={cn('text-muted-foreground', className)}
           {...props}
+          disabled={rootDisabled}
         >
           {children ?? (
             <IconPlaceholder
@@ -113,6 +112,7 @@ function ToggletipContent({
       ref={setPanelElement}
       data-slot="toggletip-content"
       role={undefined}
+      tabIndex={undefined}
       side={side}
       sideOffset={sideOffset}
       onOpenAutoFocus={preventDefault}

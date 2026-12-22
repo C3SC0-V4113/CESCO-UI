@@ -8,7 +8,7 @@ import {
   TOGGLETIP_CONTENT_CLASSNAME,
   ToggletipRoot,
   ToggletipStatus,
-  useToggletip,
+  useToggletipContext,
   useToggletipPanel,
   type ToggletipRootProps,
 } from '@/registry/shared/components/toggletip';
@@ -26,7 +26,7 @@ const ignoreOpenChange = () => {};
 // panel), and a text-only toggletip must never take focus. The Tooltip popup renders and
 // positions the same panel without a trigger, focus manager or dialog role.
 function PanelBridge({ children }: { children: React.ReactNode }) {
-  const { open } = useToggletip();
+  const { open } = useToggletipContext();
   return (
     <TooltipPrimitive.Root open={open} onOpenChange={ignoreOpenChange}>
       {children}
@@ -42,7 +42,7 @@ function Toggletip({ children, ...props }: ToggletipRootProps) {
   );
 }
 
-type ToggletipTriggerProps = Omit<React.ComponentProps<typeof Button>, 'render'> & {
+type ToggletipTriggerProps = Omit<React.ComponentProps<typeof Button>, 'render' | 'disabled'> & {
   /** Accessible name of the button. */
   label?: string;
 };
@@ -54,10 +54,9 @@ function ToggletipTrigger({
   type = 'button',
   variant = 'ghost',
   size = 'icon-xs',
-  disabled,
   ...props
 }: ToggletipTriggerProps) {
-  const { setTriggerElement, disabled: rootDisabled } = useToggletip();
+  const { setTriggerElement, disabled: rootDisabled } = useToggletipContext();
 
   return (
     <>
@@ -68,9 +67,9 @@ function ToggletipTrigger({
         variant={variant}
         size={size}
         aria-label={label}
-        disabled={disabled ?? rootDisabled}
         className={cn('text-muted-foreground', className)}
         {...props}
+        disabled={rootDisabled}
       >
         {children ?? (
           <IconPlaceholder
@@ -102,7 +101,7 @@ function ToggletipContent({
   alignOffset = 0,
   ...props
 }: ToggletipContentProps) {
-  const { triggerRef } = useToggletip();
+  const { triggerRef } = useToggletipContext();
   const setPanelElement = useToggletipPanel(announcement);
 
   return (
@@ -119,8 +118,9 @@ function ToggletipContent({
         <TooltipPrimitive.Popup
           ref={setPanelElement}
           data-slot="toggletip-content"
+          tabIndex={undefined}
           className={cn(
-            'z-50 origin-(--transform-origin) rounded-lg bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+            'z-50 flex origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
             TOGGLETIP_CONTENT_CLASSNAME,
             className
           )}

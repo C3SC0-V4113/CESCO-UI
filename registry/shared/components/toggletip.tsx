@@ -37,11 +37,17 @@ type ToggletipContextValue = {
 
 const ToggletipContext = React.createContext<ToggletipContextValue | null>(null);
 
-/** Reads the toggletip state. Must be called inside `Toggletip`. */
-export function useToggletip() {
+/** Full internal state for the adapters. Not part of the public API. */
+export function useToggletipContext() {
   const context = React.useContext(ToggletipContext);
   if (!context) throw new Error('useToggletip must be used within a Toggletip.');
   return context;
+}
+
+/** Reads and controls the toggletip. Must be called inside `Toggletip`. */
+export function useToggletip(): { open: boolean; setOpen: (open: boolean) => void } {
+  const { open, setOpen } = useToggletipContext();
+  return { open, setOpen };
 }
 
 type Point = { x: number; y: number };
@@ -90,6 +96,27 @@ function isInSafeArea(point: Point, trigger: Element | null, panel: Element | nu
   });
 }
 
+const LAYER_SELECTOR = '[role="dialog"],[role="alertdialog"],[role="listbox"],[role="menu"]';
+
+/**
+ * True when focus is inside, or on a control that opened, another overlay that does not
+ * contain the trigger, for example a Dialog, Select, Menu or Popover opened after the
+ * toggletip was pinned. That layer is above the toggletip, so it receives Escape first.
+ * The check runs in the capture phase, before any layer's own handler, because a
+ * toggletip inside a Dialog must close before the Dialog does, which a bubble-phase
+ * listener (or `defaultPrevented`) cannot guarantee for every base.
+ */
+function isCoveredByAnotherLayer(trigger: Element | null) {
+  const active = document.activeElement;
+  if (!active || active === document.body || !trigger) return false;
+  const activeLayer = active.closest(LAYER_SELECTOR);
+  if (activeLayer && activeLayer !== trigger.closest(LAYER_SELECTOR)) return true;
+  return (
+    active !== trigger &&
+    active.matches('[aria-haspopup][aria-expanded="true"],[role="combobox"][aria-expanded="true"]')
+  );
+}
+
 function isInside(target: EventTarget | null, ...elements: (Element | null)[]) {
   return target instanceof Node && elements.some((element) => element?.contains(target));
 }
@@ -121,16 +148,20 @@ export function ToggletipRoot({
   const [triggerElement, setTriggerElementState] = React.useState<HTMLElement | null>(null);
 
   const [wasDisabled, setWasDisabled] = React.useState(disabled);
+  const [forcedCloses, setForcedCloses] = React.useState(0);
+  const [lastOpen, setLastOpen] = React.useState(openProp ?? defaultOpen);
   if (disabled !== wasDisabled) {
     // Disabling closes the panel; adjusting state during render avoids a flash of the old state.
     setWasDisabled(disabled);
     if (disabled) {
       setModeState('closed');
       setStatusText('');
+      if (lastOpen) setForcedCloses(forcedCloses + 1);
     }
   }
 
   const open = !disabled && (openProp ?? mode !== 'closed');
+  if (open !== lastOpen) setLastOpen(open);
 
   const triggerRef = React.useRef<HTMLElement | null>(null);
   const panelRef = React.useRef<HTMLElement | null>(null);
@@ -149,6 +180,14 @@ export function ToggletipRoot({
     openRef.current = open;
     optionsRef.current = { onOpenChange, delay, closeDelay, disabled };
   });
+
+  // Disabling hid a visible panel (counted in `forcedCloses`), so tell the owner it closed.
+  const notifyClosed = React.useEffectEvent(() => {
+    if (forcedCloses > 0) optionsRef.current.onOpenChange?.(false);
+  });
+  React.useEffect(() => {
+    notifyClosed();
+  }, [forcedCloses]);
 
   const clearOpenTimer = React.useCallback(() => {
     window.clearTimeout(openTimer.current);
@@ -290,7 +329,15 @@ export function ToggletipRoot({
 
   const handleKeyDown = React.useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.isComposing) return;
-    if (!openRef.current && openTimer.current === undefined) return;
+    if (!openRef.current) {
+      // A pending hover open is cancelled, but Escape still reaches whatever is on top.
+      if (openTimer.current !== undefined) {
+        clearOpenTimer();
+        suppressed.current = triggerHovered.current;
+      }
+      return;
+    }
+    if (isCoveredByAnotherLayer(triggerRef.current)) return;
     suppressed.current = triggerHovered.current;
     event.stopPropagation();
     closeNow();
@@ -372,7 +419,7 @@ export function ToggletipRoot({
  * announces the same text again.
  */
 export function ToggletipStatus({ className, ...props }: React.ComponentProps<'span'>) {
-  const { statusText } = useToggletip();
+  const { statusText } = useToggletipContext();
   return (
     <span data-slot="toggletip-status" role="status" className={className ?? 'sr-only'} {...props}>
       {statusText}
@@ -382,7 +429,7 @@ export function ToggletipStatus({ className, ...props }: React.ComponentProps<'s
 
 /** Connects the rendered panel and its optional accessible announcement to the toggletip. */
 export function useToggletipPanel(announcement: string | undefined) {
-  const { setAnnouncement, setPanelElement } = useToggletip();
+  const { setAnnouncement, setPanelElement } = useToggletipContext();
   React.useEffect(() => {
     setAnnouncement(announcement);
     return () => setAnnouncement(undefined);

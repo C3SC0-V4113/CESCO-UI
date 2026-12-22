@@ -9,7 +9,7 @@ import {
   TOGGLETIP_CONTENT_CLASSNAME,
   ToggletipRoot,
   ToggletipStatus,
-  useToggletip,
+  useToggletipContext,
   useToggletipPanel,
   type ToggletipRootProps,
 } from '@/registry/shared/components/toggletip';
@@ -24,7 +24,7 @@ function Toggletip(props: ToggletipRootProps) {
   return <ToggletipRoot activation="press" {...props} />;
 }
 
-type ToggletipTriggerProps = React.ComponentProps<typeof Button> & {
+type ToggletipTriggerProps = Omit<React.ComponentProps<typeof Button>, 'isDisabled'> & {
   /** Accessible name of the button. */
   label?: string;
 };
@@ -36,11 +36,10 @@ function ToggletipTrigger({
   type = 'button',
   variant = 'ghost',
   size = 'icon-xs',
-  isDisabled,
   onPress,
   ...props
 }: ToggletipTriggerProps) {
-  const { setTriggerElement, disabled: rootDisabled, activate } = useToggletip();
+  const { setTriggerElement, disabled: rootDisabled, activate } = useToggletipContext();
 
   return (
     <>
@@ -51,9 +50,9 @@ function ToggletipTrigger({
         variant={variant}
         size={size}
         aria-label={label}
-        isDisabled={isDisabled ?? rootDisabled}
-        className={cn('text-muted-foreground', className as string | undefined)}
+        className={cn('text-muted-foreground', className)}
         {...props}
+        isDisabled={rootDisabled}
         onPress={(event) => {
           onPress?.(event);
           activate();
@@ -117,7 +116,7 @@ function ToggletipContent({
   children,
   ...props
 }: ToggletipContentProps) {
-  const { open, triggerRef } = useToggletip();
+  const { open, triggerRef } = useToggletipContext();
   const setPanelElement = useToggletipPanel(announcement);
   // React Aria renders a hidden "Dismiss" button in non-modal popovers; keep it out of the
   // accessibility tree because the toggletip is dismissed by Escape and outside press.
@@ -134,7 +133,8 @@ function ToggletipContent({
 
   return (
     <Popover
-      // The shadcn wrapper spreads its props onto the React Aria Popover, which accepts a ref.
+      // The vendored wrapper does not type `ref`, but it spreads its props onto the React Aria
+      // Popover, which accepts one. This relies on React 19 passing `ref` as a regular prop.
       {...{ ref: hideDismissButtons }}
       triggerRef={triggerRef}
       isOpen={open}
