@@ -38,6 +38,11 @@
           "target": "components/multi-select/multi-select-core.tsx"
         },
         {
+          "path": "registry/shared/lib/multi-select-search.ts",
+          "type": "registry:lib",
+          "target": "lib/multi-select-search.ts"
+        },
+        {
           "path": "registry/bases/{base}/multi-select/multi-select.tsx",
           "type": "registry:component",
           "target": "components/multi-select/index.tsx"
