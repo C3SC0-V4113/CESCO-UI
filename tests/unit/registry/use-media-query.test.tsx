@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMediaQuery, type UseMediaQueryOptions } from '@/registry/shared/hooks/use-media-query';
 
 type Listener = () => void;
-type MockList = { matches: boolean; listeners: Set<Listener> };
+type MockList = { matches: boolean; listeners: Set<Listener>; adds: number; removes: number };
 
 let lists: Map<string, MockList>;
 
 function listFor(query: string): MockList {
   let list = lists.get(query);
   if (!list) {
-    list = { matches: false, listeners: new Set() };
+    list = { matches: false, listeners: new Set(), adds: 0, removes: 0 };
     lists.set(query, list);
   }
   return list;
@@ -35,8 +35,14 @@ beforeEach(() => {
         get matches() {
           return list.matches;
         },
-        addEventListener: (_: string, listener: Listener) => list.listeners.add(listener),
-        removeEventListener: (_: string, listener: Listener) => list.listeners.delete(listener),
+        addEventListener: (_: string, listener: Listener) => {
+          list.adds += 1;
+          list.listeners.add(listener);
+        },
+        removeEventListener: (_: string, listener: Listener) => {
+          list.removes += 1;
+          list.listeners.delete(listener);
+        },
       };
     })
   );
@@ -84,11 +90,39 @@ describe('useMediaQuery', () => {
     expect(listFor('(min-width: 1024px)').listeners.size).toBe(1);
   });
 
-  it('keeps a single subscription across rerenders with the same query', () => {
-    const { rerender } = renderHook(() => useMediaQuery('(pointer: coarse)'));
+  it('does not resubscribe when rerendering with the same query', () => {
+    const query = '(pointer: coarse)';
+    const list = listFor(query);
+    const { rerender } = renderHook(() => useMediaQuery(query));
+    expect(list.adds).toBe(1);
+    expect(list.removes).toBe(0);
+
     rerender();
     rerender();
-    expect(listFor('(pointer: coarse)').listeners.size).toBe(1);
+    expect(list.adds).toBe(1);
+    expect(list.removes).toBe(0);
+    expect(list.listeners.size).toBe(1);
+  });
+
+  it('does not resubscribe when only defaultValue changes', () => {
+    const query = '(pointer: coarse)';
+    const list = listFor(query);
+    const { rerender } = renderHook(({ options }) => useMediaQuery(query, options), {
+      initialProps: { options: { defaultValue: false } },
+    });
+    rerender({ options: { defaultValue: true } });
+    expect(list.adds).toBe(1);
+    expect(list.removes).toBe(0);
+  });
+
+  it.each([
+    [undefined, false],
+    [{ defaultValue: true }, true],
+  ])('falls back to defaultValue on the client without matchMedia (%j)', (options, expected) => {
+    vi.stubGlobal('matchMedia', undefined);
+    const { result, unmount } = renderHook(() => useMediaQuery('(min-width: 768px)', options));
+    expect(result.current).toBe(expected);
+    unmount();
   });
 
   it('unsubscribes on unmount', () => {

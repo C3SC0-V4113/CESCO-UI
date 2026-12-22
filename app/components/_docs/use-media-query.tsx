@@ -72,7 +72,7 @@ const examples = [
   },
   {
     title: 'Coarse pointer',
-    code: `const isTouch = useMediaQuery('(pointer: coarse)');\n\nconst size = isTouch ? 'lg' : 'default';`,
+    code: `const hasCoarsePointer = useMediaQuery('(pointer: coarse)');\n\nconst size = hasCoarsePointer ? 'lg' : 'default';`,
   },
   {
     title: 'A useIsMobile one-liner',
@@ -120,11 +120,20 @@ export function UseMediaQueryDocsPage() {
           Why not use-mobile
         </h2>
         <p className="text-muted-foreground">
-          The <code>use-mobile</code> hook that ships with the shadcn sidebar is fixed at 768px,
-          reads <code>window.innerWidth</code> and returns false on the first render, so mobile
-          users see a desktop flash. <code>useMediaQuery</code> accepts any query, including
-          preferences and input capabilities, subscribes through <code>useSyncExternalStore</code>{' '}
-          and lets you choose the server value with <code>defaultValue</code>.
+          The original shadcn/ui <code>use-mobile</code> hook is fixed at 768px, stores the result
+          in <code>useState</code>, reads <code>window.innerWidth</code> in an effect and returns
+          false on the first render. The version in this app&apos;s own{' '}
+          <code>hooks/use-mobile.ts</code> is better: it uses <code>matchMedia</code> and{' '}
+          <code>useSyncExternalStore</code>, but it is still fixed at one query.{' '}
+          <code>useMediaQuery</code> accepts any query, including preferences and input
+          capabilities, and lets you choose the server value with <code>defaultValue</code>.
+        </p>
+        <p className="text-muted-foreground">
+          Both hooks can change your layout after hydration when the initial value differs from the
+          real one. The server cannot detect the viewport, so <code>defaultValue</code> is only a
+          guess: pick the layout you want users to see first. On a client without{' '}
+          <code>window.matchMedia</code> the hook never subscribes and keeps returning{' '}
+          <code>defaultValue</code>.
         </p>
       </section>
       <ApiReference props={options} />
