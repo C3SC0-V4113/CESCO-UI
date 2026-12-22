@@ -22,52 +22,34 @@ const descriptions = {
   katherine: 'Research mathematician',
 };
 
-function Person({ name, description }: { name: string; description: string }) {
-  return (
-    <>
-      <span
-        aria-hidden="true"
-        className="flex size-8 items-center justify-center rounded-full bg-muted text-xs"
-      >
-        {name.slice(0, 1)}
-      </span>
-      <span className="flex flex-col">
-        <span>{name}</span>
-        <span className="text-xs text-muted-foreground">{description}</span>
-      </span>
-    </>
-  );
-}
-function Options() {
-  return (
-    <MultiSelectContent>
-      <MultiSelectEmpty />
-      <MultiSelectList>
-        {(option) => (
-          <MultiSelectItem key={option.value} option={option}>
-            <Person
-              name={option.label}
-              description={descriptions[option.value as keyof typeof descriptions]}
-            />
-          </MultiSelectItem>
-        )}
-      </MultiSelectList>
-    </MultiSelectContent>
-  );
-}
-function Control() {
-  return (
-    <MultiSelectChips>
-      <MultiSelectChipList />
-      <MultiSelectInput aria-label="People" />
-    </MultiSelectChips>
-  );
-}
 export default function CustomItemsExample() {
   return (
     <MultiSelectRoot options={options}>
-      <Control />
-      <Options />
+      <MultiSelectChips>
+        <MultiSelectChipList />
+        <MultiSelectInput aria-label="People" />
+      </MultiSelectChips>
+      <MultiSelectContent>
+        <MultiSelectEmpty />
+        <MultiSelectList>
+          {(option) => (
+            <MultiSelectItem key={option.value} option={option}>
+              <span
+                aria-hidden="true"
+                className="flex size-8 items-center justify-center rounded-full bg-muted text-xs"
+              >
+                {option.label.slice(0, 1)}
+              </span>
+              <span className="flex flex-col">
+                <span>{option.label}</span>
+                <span className="text-xs text-muted-foreground">
+                  {descriptions[option.value as keyof typeof descriptions]}
+                </span>
+              </span>
+            </MultiSelectItem>
+          )}
+        </MultiSelectList>
+      </MultiSelectContent>
     </MultiSelectRoot>
   );
 }
