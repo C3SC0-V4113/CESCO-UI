@@ -39,8 +39,11 @@ for ICON in $ICONS; do
     const fs = require("fs");
     const config = JSON.parse(fs.readFileSync("components.json", "utf8"));
     config.iconLibrary = process.argv[1];
+    // Items such as money-field depend on `@cesco/number-field`; resolve the
+    // namespace to the locally built registry instead of the published one.
+    config.registries = { "@cesco": process.argv[2] + "/{name}.json" };
     fs.writeFileSync("components.json", JSON.stringify(config, null, 2));
-  ' "$ICON"
+  ' "$ICON" "$ROOT/public/r/$BASE-nova"
 
   FILES=""
   for ITEM in $ITEMS; do
