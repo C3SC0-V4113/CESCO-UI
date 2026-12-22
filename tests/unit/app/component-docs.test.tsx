@@ -5,7 +5,12 @@ import { configure, fireEvent, render, screen } from '@testing-library/react';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
-import { passwordInputApi, phoneInputApi, toggletipApi } from '@/app/components/_docs/api';
+import {
+  copyButtonApi,
+  passwordInputApi,
+  phoneInputApi,
+  toggletipApi,
+} from '@/app/components/_docs/api';
 import { readExampleSource, readFormExampleSource } from '@/app/components/_docs/code';
 import {
   componentBaseFromPathname,
@@ -140,6 +145,13 @@ describe('component documentation routes', () => {
 
 describe('per-base example imports', () => {
   const expectedExamples = {
+    'copy-button': [
+      'animation.tsx',
+      'custom-labels.tsx',
+      'default.tsx',
+      'icon-only.tsx',
+      'with-text.tsx',
+    ],
     'multi-select': [
       'async-search.tsx',
       'custom-items.tsx',
@@ -272,6 +284,38 @@ describe('documented component APIs', () => {
       })
     );
     expect(defaults.get('countries'), 'countries source default').toBe('undefined');
+    expect(documented).toEqual(source);
+  });
+
+  it.each(bases)('matches %s copy button docs to its declared custom props', (base) => {
+    const relativePath = `registry/bases/${base}/copy-button/copy-button.tsx`;
+    expect(declaredProps(relativePath, 'CopyButtonProps')).toEqual(
+      documentedProps(copyButtonApi, 'Button attributes')
+    );
+    const types = sourcePropTypes(relativePath, 'CopyButtonProps');
+    const defaults = sourceParameterDefaults(relativePath, 'CopyButton');
+    const props = copyButtonApi.filter((item) => item.name !== 'Button attributes');
+    const documented = Object.fromEntries(
+      props.map(({ name, type, defaultValue }) => [
+        name,
+        { type, defaultValue: name === 'value' ? 'undefined' : defaultValue },
+      ])
+    );
+    const source = Object.fromEntries(
+      props.map(({ name }) => {
+        const sourceDefault = defaults.get(name);
+        return [
+          name,
+          {
+            type: types.get(name),
+            defaultValue:
+              name === 'labels'
+                ? '{ copy: "Copy", copied: "Copied", failed: "Copy failed" }'
+                : sourceDefault,
+          },
+        ];
+      })
+    );
     expect(documented).toEqual(source);
   });
 

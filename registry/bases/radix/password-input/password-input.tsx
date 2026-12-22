@@ -1,6 +1,5 @@
 'use client';
 
-import { cn } from 'cn';
 import { useState, type ComponentProps } from 'react';
 
 import {
@@ -10,18 +9,22 @@ import {
   InputGroupInput,
 } from '@/registry/bases/radix/ui/input-group';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
+import { iconSwapVariants } from '@/registry/shared/lib/icon-swap';
 
 type PasswordInputProps = Omit<ComponentProps<typeof InputGroupInput>, 'type'> & {
   /** Accessible name of the toggle while the password is hidden. */
   showLabel?: string;
   /** Accessible name of the toggle while the password is visible. */
   hideLabel?: string;
+  /** Icon swap animation: `auto` respects reduced motion, `always` ignores it, `none` disables it. */
+  animation?: 'auto' | 'always' | 'none';
 };
 
 function PasswordInput({
   className,
   showLabel = 'Show password',
   hideLabel = 'Hide password',
+  animation = 'auto',
   ...props
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
@@ -44,26 +47,22 @@ function PasswordInput({
         >
           <span aria-hidden="true" className="grid place-items-center">
             <IconPlaceholder
+              data-slot="password-input-icon"
               lucide="EyeIcon"
               tabler="IconEye"
               hugeicons="EyeIcon"
               phosphor="EyeIcon"
               remixicon="RiEyeLine"
-              className={cn(
-                'col-start-1 row-start-1 transition duration-200 motion-reduce:transition-none',
-                visible ? 'scale-0 opacity-0' : 'scale-100 opacity-100'
-              )}
+              className={iconSwapVariants({ animation, state: visible ? 'hidden' : 'shown' })}
             />
             <IconPlaceholder
+              data-slot="password-input-icon"
               lucide="EyeOffIcon"
               tabler="IconEyeOff"
               hugeicons="EyeOffIcon"
               phosphor="EyeSlashIcon"
               remixicon="RiEyeOffLine"
-              className={cn(
-                'col-start-1 row-start-1 transition duration-200 motion-reduce:transition-none',
-                visible ? 'scale-100 opacity-100' : 'scale-0 opacity-0'
-              )}
+              className={iconSwapVariants({ animation, state: visible ? 'shown' : 'hidden' })}
             />
           </span>
         </InputGroupButton>

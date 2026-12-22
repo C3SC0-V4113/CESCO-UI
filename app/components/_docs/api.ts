@@ -14,6 +14,13 @@ export const passwordInputApi: ApiProp[] = [
     description: 'Accessible name of the visibility control while the value is visible.',
   },
   {
+    name: 'animation',
+    type: "'auto' | 'always' | 'none'",
+    defaultValue: '"auto"',
+    description:
+      'Icon swap animation. auto respects reduced motion, always ignores it, none disables it.',
+  },
+  {
     name: 'InputGroupInput attributes',
     type: 'InputGroupInput props (except type)',
     defaultValue: '—',
@@ -252,6 +259,79 @@ export const multiSelectApi: ApiProp[] = [
     type: 'composition',
     defaultValue: '—',
     description: 'Place removable selected badges or a clear action inside the root.',
+  },
+];
+
+export const copyButtonApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'string | (() => string | Promise<string>)',
+    defaultValue: 'required',
+    description:
+      'Text to copy, or a function that returns it (optionally asynchronously) on press.',
+  },
+  {
+    name: 'children',
+    type: 'ReactNode',
+    defaultValue: 'undefined',
+    description: 'Visible content next to the icon. Without it the button is icon-only.',
+  },
+  {
+    name: 'timeout',
+    type: 'number',
+    defaultValue: '2000',
+    description: 'Milliseconds before the copied or failed state returns to idle.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<CopyButtonLabels>',
+    defaultValue: '{ copy: "Copy", copied: "Copied", failed: "Copy failed" }',
+    description:
+      'Accessible name of an icon-only button (copy) and the live region announcements (copied, failed).',
+  },
+  {
+    name: 'icon',
+    type: 'ReactNode',
+    defaultValue: 'undefined',
+    description: 'Icon shown while idle. Defaults to the copy icon of your icon library.',
+  },
+  {
+    name: 'copiedIcon',
+    type: 'ReactNode',
+    defaultValue: 'undefined',
+    description: 'Icon shown after a successful copy. Defaults to a check.',
+  },
+  {
+    name: 'failedIcon',
+    type: 'ReactNode',
+    defaultValue: 'undefined',
+    description: 'Icon shown after a failed copy. Defaults to an X.',
+  },
+  {
+    name: 'animation',
+    type: "'auto' | 'always' | 'none'",
+    defaultValue: '"auto"',
+    description:
+      'Icon swap animation. auto respects reduced motion, always ignores it, none disables it.',
+  },
+  {
+    name: 'onCopy',
+    type: '(value: string) => void',
+    defaultValue: 'undefined',
+    description: 'Called with the copied text after it reached the clipboard.',
+  },
+  {
+    name: 'onError',
+    type: '(error: unknown) => void',
+    defaultValue: 'undefined',
+    description: 'Called when resolving the value or writing to the clipboard fails.',
+  },
+  {
+    name: 'Button attributes',
+    type: 'Button props (except children and the press handler)',
+    defaultValue: '—',
+    description:
+      'Accepts the underlying Button props, including variant (default "outline"), size (default "icon", or "default" with children), disabled, className, and ARIA attributes.',
   },
 ];
 
