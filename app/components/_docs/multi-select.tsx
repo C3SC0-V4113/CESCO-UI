@@ -168,7 +168,7 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
     'composed-async': {
       title: 'Composed async search',
       description:
-        'MultiSelectRoot takes the same props as MultiSelect, so async search works the same way when you compose the parts yourself: filter, inputValue, onInputValueChange and loading go on the Root, and MultiSelectEmpty renders the loading row.',
+        'Async search works the same way when you compose the parts yourself: the search and selection options (filter, inputValue, onInputValueChange, loading) go on MultiSelectRoot, and MultiSelectEmpty renders the loading row.',
       source: readExampleSource(base, 'multi-select', 'composed-async.tsx'),
       preview: renderPreview(previews['composed-async']),
     },
@@ -255,8 +255,9 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
       />
       <p className="text-sm text-muted-foreground">
         <code>MultiSelect</code> is <code>MultiSelectRoot</code> with the default composition (chips
-        with an input, and a list popup), so it accepts the same props as the Root. Compose the
-        parts yourself for a custom layout.
+        with an input, and a list popup). Both share the search and selection options. The Root
+        takes <code>children</code> and supports <code>presentation=&quot;trigger&quot;</code>; the
+        preset takes <code>aria-label</code> and composes its own children.
       </p>
       <ExamplesSection examples={examples.slice(1)} />
       <FormSection title="Multi Select">

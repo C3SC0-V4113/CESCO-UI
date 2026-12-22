@@ -65,6 +65,7 @@ for (const base of bases) {
 
       await example.getByRole('button', { name: 'Copy with toast' }).click();
 
+      await expect(page.getByText('Copy button pressed', { exact: true })).toBeVisible();
       await expect(page.getByText('Install command copied', { exact: true })).toBeVisible();
       expect(
         await page.evaluate(() => (window as never as { __copied: string[] }).__copied)
@@ -73,6 +74,20 @@ for (const base of bases) {
       await expect(disabled).toBeDisabled();
       await expect(disabled).toHaveAttribute('type', 'button');
       await expect(disabled).toHaveAttribute('aria-describedby', 'native-props-hint');
+    });
+
+    test('shows a failure toast and no success toast when the copy is rejected', async ({
+      page,
+    }) => {
+      await stubClipboard(page, 'fail');
+      await page.goto(`/components/${base.id}/copy-button`, { waitUntil: 'domcontentloaded' });
+      const example = await hydrated(page, '#example-native-props');
+
+      await example.getByRole('button', { name: 'Copy with toast' }).click();
+
+      await expect(page.getByText('Could not copy the command', { exact: true })).toBeVisible();
+      await expect(page.getByText('Copy button pressed', { exact: true })).toBeVisible();
+      await expect(page.getByText('Install command copied', { exact: true })).toHaveCount(0);
     });
 
     test('announces failure and shows custom Spanish labels', async ({ page }) => {
