@@ -37,6 +37,11 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/copy-button/custom-labels')),
     aria: lazy(() => import('../_examples/aria/copy-button/custom-labels')),
   },
+  'native-props': {
+    base: lazy(() => import('../_examples/base/copy-button/native-props')),
+    radix: lazy(() => import('../_examples/radix/copy-button/native-props')),
+    aria: lazy(() => import('../_examples/aria/copy-button/native-props')),
+  },
   animation: {
     base: lazy(() => import('../_examples/base/copy-button/animation')),
     radix: lazy(() => import('../_examples/radix/copy-button/animation')),
@@ -76,6 +81,13 @@ export function CopyButtonDocsPage({ base }: { base: ComponentBase }) {
         'Override the accessible name and both announcements, for example for another language.',
       source: readExampleSource(base, 'copy-button', 'custom-labels.tsx'),
       preview: renderPreview(previews['custom-labels']),
+    },
+    'native-props': {
+      title: 'Native button props',
+      description:
+        'CopyButton is a button: pass variant, size, type, disabled and aria-* props, or a press handler. Your handler runs first and the copy still happens. The toast comes from sonner, which only this site uses, not the registry item.',
+      source: readExampleSource(base, 'copy-button', 'native-props.tsx'),
+      preview: renderPreview(previews['native-props']),
     },
     animation: {
       title: 'Animation',

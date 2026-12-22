@@ -25,7 +25,7 @@ export const passwordInputApi: ApiProp[] = [
     type: 'InputGroupInput props (except type)',
     defaultValue: '—',
     description:
-      'Accepts the underlying input props, including id, name, value, disabled, className, and ARIA attributes.',
+      'Accepts the underlying input props, including id, name, value, disabled, className, and ARIA attributes. A click handler (onPress on React Aria) runs before the copy and cannot cancel it.',
   },
 ];
 
@@ -464,7 +464,7 @@ export const copyButtonApi: ApiProp[] = [
   },
   {
     name: 'Button attributes',
-    type: 'Button props (except children and the press handler)',
+    type: 'Button props (except children)',
     defaultValue: '—',
     description:
       'Accepts the underlying Button props, including variant (default "outline"), size (default "icon", or "default" with children), disabled, className, and ARIA attributes.',

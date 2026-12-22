@@ -8,14 +8,13 @@ import {
   useCopyButton,
   type CopyButtonLabels,
   type CopyStatus,
-  type CopyValue,
 } from '@/registry/shared/hooks/use-copy-button';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 import { iconSwapVariants } from '@/registry/shared/lib/icon-swap';
 
 type CopyButtonProps = Omit<ComponentProps<typeof Button>, 'children' | 'value'> & {
   /** Text to copy, or a function that returns it (optionally asynchronously) when pressed. */
-  value: CopyValue;
+  value: string | (() => string | Promise<string>);
   /** Visible content next to the icon. Without it the button is icon-only. */
   children?: ReactNode;
   /** Milliseconds before the copied or failed state returns to idle. */
