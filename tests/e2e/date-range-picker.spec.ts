@@ -524,11 +524,16 @@ for (const base of bases) {
   });
 }
 
-/** Where the focused element is, to tell which way an arrow key moved focus without reading dates. */
+/**
+ * Where the focused element is inside its grid, to tell which way an arrow key moved focus without
+ * reading dates. It is relative to the grid, so the popover entrance does not change it.
+ */
 async function focusPosition(page: Page) {
   return page.evaluate(() => {
-    const { x, y } = document.activeElement!.getBoundingClientRect();
-    return { x: Math.round(x), y: Math.round(y) };
+    const element = document.activeElement!;
+    const origin = element.closest('[role="grid"]')!.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    return { x: Math.round(box.x - origin.x), y: Math.round(box.y - origin.y) };
   });
 }
 
@@ -538,8 +543,9 @@ function isNextDay(
   after: { x: number; y: number },
   direction: 'ltr' | 'rtl'
 ) {
-  if (after.y > before.y) return true;
-  if (after.y < before.y) return false;
+  const rowHeight = 12;
+  if (after.y - before.y > rowHeight) return true;
+  if (before.y - after.y > rowHeight) return false;
   return direction === 'ltr' ? after.x > before.x : after.x < before.x;
 }
 
