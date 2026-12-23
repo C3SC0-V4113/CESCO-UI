@@ -189,6 +189,33 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+for (const theme of ['light', 'dark'] as const) {
+  test(`marquee toggle keyboard focus is visible in ${theme} theme`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/components/base/marquee');
+    await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
+    const toggle = page.locator('#preview [data-slot="marquee-toggle"]');
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toHaveCSS('outline-style', 'none');
+    await toggle.blur();
+    await toggle.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveCSS('outline-style', 'solid');
+    await expect(toggle).toHaveCSS('outline-width', '2px');
+    await expectSingleIndicator(toggle);
+    await expect.poll(() => contrast(toggle, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    // The items are muted text on a muted chip.
+    const item = page
+      .locator('#preview [data-slot="marquee-list"] [data-slot="marquee-item"]')
+      .first();
+    expect(await contrast(item, 'color')).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
 test('keyboard focus remains visible in forced colors', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await page.goto('/');

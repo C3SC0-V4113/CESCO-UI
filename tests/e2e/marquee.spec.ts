@@ -1,0 +1,447 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+/** Waits for a number of rendered frames, which is time the marquee has really run. */
+function frames(page: Page, count: number) {
+  return page.evaluate(
+    (total) =>
+      new Promise<void>((resolve) => {
+        let left = total;
+        const tick = () => (--left <= 0 ? resolve() : requestAnimationFrame(tick));
+        requestAnimationFrame(tick);
+      }),
+    count
+  );
+}
+
+const bases = ['base', 'radix', 'aria'] as const;
+const CYCLE = 40_000;
+
+async function open(page: Page, id: string) {
+  await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+  const section = page.locator(`#fixture-${id}`);
+  await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(1);
+  return section;
+}
+
+const track = (section: Locator) => section.locator('[data-slot="marquee-content"]');
+const toggle = (section: Locator) => section.locator('[data-slot="marquee-toggle"]');
+
+/** Plays or pauses the one running animation through the Web Animations API, then seeks it. */
+function seek(section: Locator, time: number) {
+  return track(section).evaluate((element, currentTime) => {
+    const animation = element.getAnimations()[0]!;
+    animation.pause();
+    animation.currentTime = currentTime;
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+    return { x: matrix.m41, y: matrix.m42 };
+  }, time);
+}
+
+function playState(section: Locator) {
+  return track(section).evaluate((element) => element.getAnimations()[0]?.playState ?? 'none');
+}
+
+function offset(section: Locator) {
+  return track(section).evaluate((element) => {
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+    return { x: matrix.m41, y: matrix.m42 };
+  });
+}
+
+/** Every item of the track with its box, in document order, relative to the viewport. */
+function boxes(section: Locator) {
+  return section.evaluate((root) => {
+    const viewport = root.querySelector('[data-slot="marquee-viewport"]')!.getBoundingClientRect();
+    return [
+      ...root.querySelectorAll('[data-slot="marquee-content"] [data-slot="marquee-item"]'),
+    ].map((item) => {
+      const rect = item.getBoundingClientRect();
+      return {
+        text: item.textContent,
+        left: rect.left - viewport.left,
+        right: rect.right - viewport.left,
+        top: rect.top - viewport.top,
+        bottom: rect.bottom - viewport.top,
+      };
+    });
+  });
+}
+
+/** The space between neighbouring items, including across the boundary between two tiles. */
+async function expectEvenSpacing(section: Locator, axis: 'x' | 'y', gap: number) {
+  const items = await boxes(section);
+  const sorted = [...items].sort((a, b) => (axis === 'x' ? a.left - b.left : a.top - b.top));
+  const gaps = sorted
+    .slice(1)
+    .map((item, index) =>
+      axis === 'x' ? item.left - sorted[index]!.right : item.top - sorted[index]!.bottom
+    );
+  expect(gaps.length).toBeGreaterThan(0);
+  for (const value of gaps) expect(Math.abs(value - gap)).toBeLessThan(1);
+}
+
+test.describe('with motion', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('moves with CSS, hides every copy and keeps one exposed list', async ({ page }) => {
+    const section = await open(page, 'default');
+    expect(await playState(section)).toBe('running');
+    const name = await track(section).evaluate(
+      (e) => (e.getAnimations()[0] as CSSAnimation).animationName
+    );
+    expect(name).toBe('cesco-marquee-x');
+    await expect(track(section)).toHaveCSS('animation-timing-function', 'linear');
+    await expect(track(section)).toHaveCSS('animation-iteration-count', 'infinite');
+    const clones = section.locator('[data-slot="marquee-clone"]');
+    expect(await clones.count()).toBeGreaterThanOrEqual(1);
+    for (const clone of await clones.all()) {
+      await expect(clone).toHaveAttribute('aria-hidden', 'true');
+      await expect(clone).toHaveAttribute('inert', '');
+      await expect(clone).toBeVisible();
+    }
+    await expect(section.getByRole('list')).toHaveCount(1);
+    await expect(section.getByRole('listitem')).toHaveCount(7);
+    // The probes are never visible.
+    await expect(section.locator('[data-slot="marquee-probe"]')).toBeHidden();
+  });
+
+  test('a visible, named, keyboard-operable control pauses and resumes (WCAG 2.2.2)', async ({
+    page,
+  }) => {
+    const section = await open(page, 'default');
+    const button = section.getByRole('button', { name: 'Pause marquee' });
+    await expect(button).toBeVisible();
+    await button.click();
+    await expect(section.getByRole('button', { name: 'Play marquee' })).toBeVisible();
+    await expect.poll(() => playState(section)).toBe('paused');
+    const before = await offset(section);
+    await frames(page, 30);
+    expect(await offset(section)).toEqual(before);
+    await toggle(section).click();
+    await expect(toggle(section)).toHaveAccessibleName('Pause marquee');
+    await expect.poll(() => playState(section)).toBe('running');
+    await expect.poll(async () => (await offset(section)).x).not.toBe(before.x);
+  });
+
+  test('works from the keyboard and keeps focus on the same button', async ({ page }) => {
+    const section = await open(page, 'default');
+    await toggle(section).focus();
+    await expect(toggle(section)).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(toggle(section)).toHaveAccessibleName('Play marquee');
+    await expect(toggle(section)).toBeFocused();
+    expect(await playState(section)).toBe('paused');
+    await page.keyboard.press('Enter');
+    await expect(toggle(section)).toHaveAccessibleName('Pause marquee');
+    await expect(toggle(section)).toBeFocused();
+    expect(await playState(section)).toBe('running');
+  });
+
+  test('tabbing never lands in a copy, even if one holds a focusable element', async ({ page }) => {
+    const section = await open(page, 'default');
+    await section
+      .locator('[data-slot="marquee-clone"]')
+      .first()
+      .evaluate((clone) => {
+        const link = document.createElement('a');
+        link.href = '#x';
+        link.textContent = 'trap';
+        clone.append(link);
+      });
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    for (let index = 0; index < 12; index += 1) {
+      await page.keyboard.press('Tab');
+      const insideCopy = await page.evaluate(
+        () => document.activeElement?.closest('[inert], [aria-hidden="true"]') !== null
+      );
+      expect(insideCopy).toBe(false);
+    }
+  });
+
+  test('pauses on hover only when asked, and never clears the user pause', async ({ page }) => {
+    const section = await open(page, 'hover');
+    const viewport = section.locator('[data-slot="marquee-viewport"]');
+    await viewport.hover();
+    await expect.poll(() => playState(section)).toBe('paused');
+    await page.mouse.move(0, 0);
+    await expect.poll(() => playState(section)).toBe('running');
+    await toggle(section).click();
+    await expect.poll(() => playState(section)).toBe('paused');
+    await viewport.hover();
+    await page.mouse.move(0, 0);
+    expect(await playState(section)).toBe('paused');
+    await expect(toggle(section)).toHaveAccessibleName('Play marquee');
+    // Without pauseOnHover the hover does nothing.
+    const plain = await open(page, 'default');
+    await plain.locator('[data-slot="marquee-viewport"]').hover();
+    expect(await playState(plain)).toBe('running');
+  });
+
+  test('never moves without a toggle', async ({ page }) => {
+    await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+    const section = page.locator('#fixture-no-toggle');
+    await expect(section.locator('[data-slot="marquee"]')).toBeVisible();
+    await frames(page, 20);
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
+    await expect(section.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
+    await expect(track(section)).toHaveCSS('animation-name', 'none');
+  });
+
+  test('fades the edges while it moves, not while paused or in forced colors', async ({ page }) => {
+    const section = await open(page, 'default');
+    const viewport = section.locator('[data-slot="marquee-viewport"]');
+    const mask = () =>
+      viewport.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return style.maskImage || style.getPropertyValue('-webkit-mask-image') || 'none';
+      });
+    expect(await mask()).toContain('linear-gradient');
+    await toggle(section).click();
+    await expect.poll(mask).toBe('none');
+    await toggle(section).click();
+    await expect.poll(mask).toContain('linear-gradient');
+    await page.emulateMedia({ forcedColors: 'active' });
+    await expect.poll(mask).toBe('none');
+  });
+
+  const directions = [
+    ['default', 'x', -1],
+    ['end', 'x', 1],
+    ['rtl', 'x', 1],
+    ['rtl-end', 'x', -1],
+    ['vertical', 'y', -1],
+    ['vertical-end', 'y', 1],
+  ] as const;
+  for (const [id, axis, sign] of directions) {
+    test(`${id} moves ${sign < 0 ? 'toward the start' : 'toward the end'} on the ${axis} axis`, async ({
+      page,
+    }) => {
+      const section = await open(page, id);
+      const first = await seek(section, 5_000);
+      const second = await seek(section, 10_000);
+      expect(Math.sign(second[axis] - first[axis])).toBe(sign);
+      const name = await track(section).evaluate(
+        (e) => (e.getAnimations()[0] as CSSAnimation).animationName
+      );
+      expect(name).toBe(axis === 'x' ? 'cesco-marquee-x' : 'cesco-marquee-y');
+    });
+  }
+
+  for (const [id, axis, gap] of [
+    ['default', 'x', 16],
+    ['rtl', 'x', 16],
+    ['vertical', 'y', 16],
+  ] as const) {
+    for (const width of [1280, 390]) {
+      test(`${id} closes the loop without a seam at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const section = await open(page, id);
+        await expectEvenSpacing(section, axis, gap);
+        // Just before the end of a cycle and at the start of the next one show the same items
+        // in the same places.
+        await seek(section, CYCLE - 1);
+        const before = await visible(section);
+        await seek(section, CYCLE + 1);
+        const after = await visible(section);
+        expect(before.length).toBeGreaterThan(0);
+        expect(after.map((item) => item.text)).toEqual(before.map((item) => item.text));
+        for (const [index, item] of before.entries()) {
+          expect(Math.abs(item.position - after[index]!.position)).toBeLessThan(1.5);
+        }
+        // The first and last tile meet with the same gap as the items inside one tile.
+        await seek(section, CYCLE - 1);
+        await expectEvenSpacing(section, axis, gap);
+      });
+    }
+  }
+
+  test('resizing adds copies without restarting the motion or the pause', async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 900 });
+    const section = await open(page, 'default');
+    await track(section).evaluate((element) => {
+      (window as unknown as { __track: unknown; __animation: unknown }).__track = element;
+      (window as unknown as { __animation: unknown }).__animation = element.getAnimations()[0];
+    });
+    const clones = section.locator('[data-slot="marquee-clone"]');
+    const narrow = await clones.count();
+    await frames(page, 20);
+    const time = () =>
+      page.evaluate(
+        () =>
+          ((window as unknown as { __animation: Animation }).__animation.currentTime as number) ?? 0
+      );
+    const before = await time();
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await expect.poll(() => clones.count()).toBeGreaterThan(narrow);
+    const same = await page.evaluate(() => {
+      const w = window as unknown as { __track: Element; __animation: Animation };
+      return {
+        track:
+          document.querySelector('#fixture-default [data-slot="marquee-content"]') === w.__track,
+        animation: w.__track.getAnimations()[0] === w.__animation,
+      };
+    });
+    expect(same).toEqual({ track: true, animation: true });
+    expect(await time()).toBeGreaterThanOrEqual(before);
+    await expectEvenSpacing(section, 'x', 16);
+    // A paused marquee stays paused while it is resized.
+    await toggle(section).click();
+    await expect.poll(() => playState(section)).toBe('paused');
+    const wide = await clones.count();
+    await page.setViewportSize({ width: 500, height: 900 });
+    await expect.poll(() => clones.count()).toBeLessThan(wide);
+    expect(await playState(section)).toBe('paused');
+    await expect(toggle(section)).toHaveAccessibleName('Play marquee');
+  });
+
+  test('keeps a focused toggle, unavailable, when reduced motion turns on', async ({ page }) => {
+    const section = await open(page, 'default');
+    await toggle(section).focus();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(toggle(section)).toBeFocused();
+    await expect(toggle(section)).toHaveAttribute('aria-disabled', 'true');
+    await expect(track(section)).toHaveCSS('animation-name', 'none');
+    await page.keyboard.press('Space');
+    await expect(toggle(section)).toHaveAccessibleName('Pause marquee');
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    await expect(toggle(section)).toHaveCount(0);
+  });
+
+  test('is a static list in print', async ({ page }) => {
+    const section = await open(page, 'default');
+    await page.emulateMedia({ media: 'print' });
+    await expect(track(section)).toHaveCSS('animation-name', 'none');
+    await expect(section.locator('[data-slot="marquee-clone"]').first()).toBeHidden();
+    await expect(toggle(section)).toBeHidden();
+    await expect(section.locator('[data-slot="marquee-viewport"]')).not.toHaveCSS(
+      'mask-image',
+      /gradient/
+    );
+  });
+});
+
+test.describe('with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('is a static, fully visible, wrapped list with no button before and after hydration', async ({
+    page,
+  }) => {
+    await page.goto('/e2e/marquee', { waitUntil: 'load' });
+    const section = page.locator('#fixture-default');
+    await frames(page, 20);
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
+    await expect(toggle(section)).toHaveCount(0);
+    await expect(track(section)).toHaveCSS('animation-name', 'none');
+    expect(await track(section).evaluate((e) => e.getAnimations().length)).toBe(0);
+    await expect(section.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
+    await expect(section.getByRole('listitem')).toHaveCount(7);
+    for (const item of await section.getByRole('listitem').all()) await expect(item).toBeVisible();
+    const fits = await section.locator('[data-slot="marquee-viewport"]').evaluate((element) => ({
+      overflow: element.scrollWidth <= element.clientWidth,
+    }));
+    expect(fits.overflow).toBe(true);
+    await expect(section.locator('[data-slot="marquee-viewport"]')).not.toHaveCSS(
+      'mask-image',
+      /gradient/
+    );
+  });
+
+  test('a narrow viewport wraps instead of scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto('/e2e/marquee');
+    const section = page.locator('#fixture-default');
+    await expect(section.getByRole('listitem').first()).toBeVisible();
+    const boxes = await section
+      .getByRole('listitem')
+      .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().right));
+    for (const right of boxes) expect(right).toBeLessThanOrEqual(390);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390
+    );
+  });
+});
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('shows the whole list, no clones, no button and no motion', async ({ page }) => {
+    await page.goto('/e2e/marquee');
+    const section = page.locator('#fixture-default');
+    await expect(section.getByRole('listitem')).toHaveCount(7);
+    for (const item of await section.getByRole('listitem').all()) await expect(item).toBeVisible();
+    await expect(section.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
+    await expect(section.locator('[data-slot="marquee-toggle"]')).toHaveCount(0);
+    await expect(track(section)).toHaveCSS('animation-name', 'none');
+    await expect(section.locator('[data-slot="marquee-probe"]')).toBeHidden();
+  });
+});
+
+test('shows the static list until hydration, then starts the motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/_next/static/**/*.js', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/e2e/marquee', { waitUntil: 'commit' });
+  const section = page.locator('#fixture-default');
+  await expect(section.locator('[data-slot="marquee-list"]')).toBeVisible();
+  await expect(section.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
+  await expect(toggle(section)).toHaveCount(0);
+  await expect(track(section)).toHaveCSS('animation-name', 'none');
+  release();
+  await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(1);
+  await expect(toggle(section)).toBeVisible();
+});
+
+for (const base of bases) {
+  test.describe(`marquee docs on ${base}`, () => {
+    test.use({ reducedMotion: 'no-preference' });
+
+    test('moves, pauses and resumes from the preview', async ({ page }) => {
+      await page.goto(`/components/${base}/marquee`, { waitUntil: 'domcontentloaded' });
+      const preview = page.locator('#preview');
+      await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      await expect(preview.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(1);
+      await preview.getByRole('button', { name: 'Pause marquee' }).click();
+      await expect(preview.getByRole('button', { name: 'Play marquee' })).toBeVisible();
+      await expect(preview.locator('[data-slot="marquee"]')).toHaveAttribute('data-paused', '');
+      await expect.poll(() => playState(preview)).toBe('paused');
+    });
+
+    test('the vertical example moves on the block axis', async ({ page }) => {
+      await page.goto(`/components/${base}/marquee`, { waitUntil: 'domcontentloaded' });
+      const example = page.locator('#example-vertical');
+      await expect(example.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(1);
+      const first = await seek(example, 5_000);
+      const second = await seek(example, 10_000);
+      expect(second.y).toBeGreaterThan(first.y);
+      expect(second.x).toBe(first.x);
+    });
+  });
+}
+
+async function visible(section: Locator) {
+  return section.evaluate((root) => {
+    const viewport = root.querySelector('[data-slot="marquee-viewport"]')!.getBoundingClientRect();
+    const vertical = root.querySelector('[data-orientation="vertical"]') !== null;
+    return [...root.querySelectorAll('[data-slot="marquee-content"] [data-slot="marquee-item"]')]
+      .map((item) => {
+        const rect = item.getBoundingClientRect();
+        return {
+          text: item.textContent,
+          position: vertical ? rect.top - viewport.top : rect.left - viewport.left,
+          start: vertical ? rect.top : rect.left,
+          end: vertical ? rect.bottom : rect.right,
+          limit: vertical ? [viewport.top, viewport.bottom] : [viewport.left, viewport.right],
+        };
+      })
+      .filter((item) => item.end > item.limit[0]! && item.start < item.limit[1]!)
+      .sort((a, b) => a.position - b.position)
+      .map(({ text, position }) => ({ text, position }));
+  });
+}

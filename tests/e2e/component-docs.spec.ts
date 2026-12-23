@@ -80,6 +80,15 @@ const pages = [
     examples: ['Show more', 'Table cell', 'Link with a tooltip'],
   },
   {
+    name: 'marquee',
+    title: 'Marquee',
+    input: '#preview [data-slot="marquee-content"]',
+    example: '#example-vertical',
+    codeMarker: '@/components/marquee',
+    apiRow: 'MarqueeContent attributes',
+    examples: ['Vertical', 'Reading the state'],
+  },
+  {
     name: 'date-picker',
     title: 'Date Picker',
     input: '#due-date',
