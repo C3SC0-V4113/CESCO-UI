@@ -503,7 +503,7 @@ describe('marquee registry item', () => {
     >;
     const rules = Object.keys(motion).join('\n');
     expect(rules).toContain('data-enhanced');
-    expect(rules).toContain(':dir(rtl)');
+    expect(rules).toContain("[dir='rtl']");
     expect(JSON.stringify(css)).not.toMatch(/will-change|left|top|width|margin/);
   });
 });

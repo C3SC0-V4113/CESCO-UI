@@ -997,7 +997,7 @@ export const marqueeApi: ApiProp[] = [
     type: "'start' | 'end'",
     defaultValue: '"start"',
     description:
-      '"start" moves the content toward the inline start: left in LTR, right in RTL, and up when vertical. "end" is the opposite. Vertical motion does not depend on the text direction.',
+      '"start" moves the content toward the inline start: left in LTR, right in RTL (read from the dir attribute of the nearest ancestor that has one), and up when vertical. "end" is the opposite. Vertical motion does not depend on the text direction.',
   },
   {
     name: 'gap',

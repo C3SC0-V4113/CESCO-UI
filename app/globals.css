@@ -284,8 +284,12 @@
     animation-direction: reverse;
   }
 
-  [data-slot='marquee'][data-enhanced] [data-slot='marquee-content']:dir(rtl) {
+  [dir='rtl'] {
     --cesco-marquee-sign: 1;
+  }
+
+  [dir='ltr'] {
+    --cesco-marquee-sign: -1;
   }
 
   [data-slot='marquee'][data-enhanced] [data-slot='marquee-content'][data-tiles='2'] {
