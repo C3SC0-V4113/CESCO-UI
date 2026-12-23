@@ -983,7 +983,7 @@ export const richTextEditorApi: ApiProp[] = [
     type: 'string',
     defaultValue: 'undefined',
     description:
-      'Controlled HTML. The editor follows it whenever it differs from the document, so update it in the same event as onValueChange. An empty document is the empty string, never "<p></p>". Treat the HTML as untrusted.',
+      'Controlled HTML. A new value that differs from the document replaces it. The editor does not roll back an edit the owner ignores, so update it in the same event as onValueChange; the hidden input and the hook report the document. An empty document is the empty string, never "<p></p>". Treat the HTML as untrusted.',
   },
   {
     name: 'defaultValue',

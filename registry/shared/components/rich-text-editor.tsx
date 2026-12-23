@@ -52,7 +52,12 @@ const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : us
 
 /** Props of the root. The value is an HTML string, `''` when the document has no content. */
 export type RichTextEditorRootProps = {
-  /** Controlled HTML. Keep it in step with `onValueChange`; the editor follows it. */
+  /**
+   * Controlled HTML. A new value replaces the document. An edit the owner ignores is not rolled
+   * back, so keep it in step with `onValueChange`. With Cache Components, render the editor inside
+   * `<Suspense>` below a dynamic boundary (`await connection()`): Tiptap uses `Math.random()` on
+   * creation and the prerender fails otherwise.
+   */
   value?: string;
   /** Initial HTML of an uncontrolled editor. A form reset restores it. */
   defaultValue?: string;
@@ -469,7 +474,7 @@ export type RichTextEditorState = {
   features: readonly RichTextFeature[];
   /** Whether the action's format is on at the selection. Always false for history actions. */
   isActive: (action: RichTextAction) => boolean;
-  /** Whether running the action would change the document now. */
+  /** Whether the action is allowed now: the editor is editable and the feature is on. */
   canRun: (action: RichTextAction) => boolean;
   /** Runs an action. Returns false when it is not allowed or changed nothing. */
   run: (action: RichTextAction) => boolean;

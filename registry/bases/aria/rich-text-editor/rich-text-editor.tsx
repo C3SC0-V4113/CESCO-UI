@@ -114,7 +114,9 @@ function ActionButton({
   if (!state.supported) return null;
   const slot = state.isToggle ? 'rich-text-editor-mark-button' : 'rich-text-editor-history-button';
   const buttonClassName = cn(
-    buttonVariants({ variant: state.pressed ? 'outline' : 'ghost', size: 'icon-sm' }),
+    buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+    // Pressed adds a foreground border and a fill, so it does not rely on color alone (1.4.11).
+    'aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:text-foreground',
     className
   );
   // React Aria Components do not forward `aria-keyshortcuts`, so it is set on the element itself.

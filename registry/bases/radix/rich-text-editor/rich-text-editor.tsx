@@ -130,7 +130,9 @@ function ActionButton({
           disabled={state.disabled}
           onClick={state.run}
           className={cn(
-            buttonVariants({ variant: state.pressed ? 'outline' : 'ghost', size: 'icon-sm' }),
+            buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+            // Pressed adds a foreground border and a fill, so it does not rely on color alone (1.4.11).
+            'aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:text-foreground',
             className
           )}
         >

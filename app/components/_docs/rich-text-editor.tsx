@@ -1,5 +1,3 @@
-import { lazy, type ComponentType } from 'react';
-
 import { ComponentDocPage } from '@/app/components/_components/component-doc-page';
 import {
   ApiReference,
@@ -13,22 +11,26 @@ import {
 import { richTextEditorApi, richTextEditorPartsApi } from './api';
 import { readExampleSource } from './code';
 import { defineExamples } from './types';
+import { RichTextEditorPreview } from '../_examples/rich-text-editor-preview';
 
 import type { PageSectionLink } from '@/app/components/_components/on-this-page';
 import type { ComponentBase } from '@/app/components/_components/types';
 
-const previews = {
-  default: {
-    base: lazy(() => import('../_examples/base/rich-text-editor/default')),
-    radix: lazy(() => import('../_examples/radix/rich-text-editor/default')),
-    aria: lazy(() => import('../_examples/aria/rich-text-editor/default')),
-  },
-  form: {
-    base: lazy(() => import('../_examples/base/rich-text-editor/form')),
-    radix: lazy(() => import('../_examples/radix/rich-text-editor/form')),
-    aria: lazy(() => import('../_examples/aria/rich-text-editor/form')),
-  },
-};
+const CACHE_COMPONENTS_SNIPPET = `import { connection } from 'next/server';
+import { Suspense } from 'react';
+
+async function Notes() {
+  await connection();
+  return <NotesField />; // the Client Component that renders RichTextEditorRoot
+}
+
+export default function Page() {
+  return (
+    <Suspense>
+      <Notes />
+    </Suspense>
+  );
+}`;
 
 const SANITIZE_SNIPPET = `import sanitizeHtml from 'sanitize-html';
 
@@ -42,24 +44,20 @@ export function cleanNotes(html: string) {
 }`;
 
 export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
-  const renderPreview = (variants: Record<ComponentBase, ComponentType>) => {
-    const Preview = variants[base];
-    return <Preview />;
-  };
   const examples = defineExamples({
     default: {
       title: 'Default',
       description:
         'A labelled field with a toolbar of three or more controls. Name the text with aria-labelledby, and enable only the features you show.',
       source: readExampleSource(base, 'rich-text-editor', 'default.tsx'),
-      preview: renderPreview(previews.default),
+      preview: <RichTextEditorPreview base={base} example="default" />,
     },
     form: {
       title: 'Native form',
       description:
         'Add RichTextEditorInput with a name to submit the HTML, and read the readiness to keep Submit disabled until the editor exists. Reset restores defaultValue and clears the undo history.',
       source: readExampleSource(base, 'rich-text-editor', 'form.tsx'),
-      preview: renderPreview(previews.form),
+      preview: <RichTextEditorPreview base={base} example="form" />,
     },
   });
   const sections: PageSectionLink[] = [
@@ -85,6 +83,23 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
     >
       <ComponentPreview example={examples[0]} />
       <InstallationSection name="rich-text-editor" />
+      <section
+        id="cache-components"
+        aria-labelledby="cache-components-heading"
+        className="min-w-0 space-y-3"
+      >
+        <h2 id="cache-components-heading" className="text-xl font-semibold tracking-tight">
+          Cache Components
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Tiptap calls <code>Math.random()</code> when it creates the editor. With Cache Components,
+          render the editor inside <code>Suspense</code> below a dynamic boundary, or the prerender
+          fails with &quot;blocking-prerender-random-client&quot;.
+        </p>
+        <pre className="overflow-x-auto rounded-lg border bg-card p-4 text-xs">
+          <code>{CACHE_COMPONENTS_SNIPPET}</code>
+        </pre>
+      </section>
       <UsageSection
         usage={`import {\n  RichTextEditorBold,\n  RichTextEditorContent,\n  RichTextEditorItalic,\n  RichTextEditorRoot,\n  RichTextEditorToolbar,\n  RichTextEditorUndo,\n} from '@/components/rich-text-editor';\n\n<label id="notes-label">Notes</label>\n<RichTextEditorRoot\n  features={['bold', 'italic', 'history']}\n  value={value}\n  onValueChange={setValue}\n>\n  <RichTextEditorToolbar>\n    <RichTextEditorBold />\n    <RichTextEditorItalic />\n    <RichTextEditorUndo />\n  </RichTextEditorToolbar>\n  <RichTextEditorContent aria-labelledby="notes-label" />\n</RichTextEditorRoot>`}
       />
@@ -112,10 +127,13 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             is rendered before the editor exists.
           </li>
           <li>
-            A controlled <code>value</code> is authoritative. A value that already matches the
-            document is ignored, so typing never moves the caret, and a different one replaces the
-            document without calling <code>onValueChange</code> and starts a new undo history. An
-            IME composition is never interrupted: the value is reconciled when it ends.
+            A controlled <code>value</code> that already matches the document is ignored, so typing
+            never moves the caret. A new, different value replaces the document without calling{' '}
+            <code>onValueChange</code> and starts a new undo history. The editor does not roll back
+            an edit that the owner ignores: keep <code>value</code> in step with{' '}
+            <code>onValueChange</code>. The hidden input and <code>useRichTextEditor().value</code>{' '}
+            report the document. An IME composition is never interrupted: the value is reconciled
+            when it ends.
           </li>
           <li>
             The toolbar keeps focus when you activate a button and acts on the selection the text
