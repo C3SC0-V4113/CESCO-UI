@@ -5,6 +5,7 @@ import { cn } from 'cn';
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -30,12 +31,15 @@ import {
   ComboboxTrigger,
 } from '@/registry/bases/radix/ui/combobox';
 import {
+  MultiSelectBulkContent,
   MultiSelectLoadingRow,
   MultiSelectRoot as SharedRoot,
+  useBulkRow,
   useMultiSelect,
   useMultiSelectSearchOwner,
   useMultiSelectTagInput,
   type MultiSelectBaseProps,
+  type MultiSelectBulkState,
   type MultiSelectFreeTagProps,
   type MultiSelectInternalProps,
   type MultiSelectNoFreeTagProps,
@@ -46,8 +50,13 @@ import {
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 import {
   MultiSelectSearchProvider,
-  isCreateItem,
+  VisibleOptionsProvider,
+  bulkItemTarget,
   createItemQuery,
+  isBulkItem,
+  isCreateItem,
+  makeBulkItem,
+  visibleOptions,
 } from '@/registry/shared/lib/multi-select-search';
 
 export { useMultiSelect };
@@ -62,11 +71,51 @@ type Option = MultiSelectOption<Value>;
 type Presentation = 'chips' | 'trigger';
 // A reserved key for the synthetic Actions group, so it never collides with a real group's name.
 const ACTIONS_GROUP_KEY = '\u0000multi-select-actions';
+const BULK_GROUP_KEY = '\u0000multi-select-bulk-actions';
 const PresentationContext = createContext<Presentation>('chips');
 interface OptionGroup {
   value: string;
   items: Option[];
-  actions?: boolean;
+  /** A synthetic group of action rows: Create, or the Select all row. */
+  actions?: 'create' | 'bulk';
+}
+
+interface ItemsInput {
+  options: readonly Option[];
+  visible: readonly Option[];
+  grouped: boolean;
+  createItem: Option | null;
+  selectAllItem: Option | null;
+  groupSelect: boolean;
+}
+
+// The Create and bulk rows are real items of the collection, so arrows and the active descendant
+// reach them. Grouped options put a group toggle first in its group, Select all in a leading
+// group and Create in a trailing one.
+function buildItems(input: ItemsInput): Option[] | OptionGroup[] {
+  const { options, visible, grouped, createItem, selectAllItem, groupSelect } = input;
+  if (!grouped)
+    return [
+      ...(selectAllItem ? [selectAllItem] : []),
+      ...options,
+      ...(createItem ? [createItem] : []),
+    ];
+  const groups: OptionGroup[] = Array.from(new Set(options.map((item) => item.group ?? ''))).map(
+    (group) => {
+      const toggle =
+        groupSelect && group !== '' && visible.some((item) => (item.group ?? '') === group)
+          ? [makeBulkItem({ kind: 'group', group }, group)]
+          : [];
+      return {
+        value: group,
+        items: [...toggle, ...options.filter((item) => (item.group ?? '') === group)],
+      };
+    }
+  );
+  if (selectAllItem)
+    groups.unshift({ value: BULK_GROUP_KEY, items: [selectAllItem], actions: 'bulk' });
+  if (createItem) groups.push({ value: ACTIONS_GROUP_KEY, items: [createItem], actions: 'create' });
+  return groups;
 }
 
 function Provider({
@@ -78,96 +127,149 @@ function Provider({
 }) {
   const state = useMultiSelect();
   const search = useMultiSelectSearchOwner();
-  const { query, onSearchChange, selectFromList, createItem, createFromList } = search;
-  const searchValue = useMemo(() => ({ query, onSearchChange }), [query, onSearchChange]);
+  const {
+    query,
+    onSearchChange,
+    selectFromList,
+    createItem,
+    createFromList,
+    queryRevision,
+    isStaleClear,
+    armStaleClear,
+    disarmStaleClear,
+  } = search;
+  const searchValue = useMemo(
+    () => ({ query, onSearchChange, queryRevision }),
+    [query, onSearchChange, queryRevision]
+  );
   const [open, setOpen] = useState(false);
   const selectionCommitted = useRef(false);
   const { contains } = ComboboxPrimitive.useFilter();
   const selected = state.selectedOptions;
   const grouped = state.options.some((item) => item.group !== undefined);
-  // The Create option is a real item of the collection, so arrows and the active descendant reach it.
-  const groups: OptionGroup[] = Array.from(
-    new Set(state.options.map((item) => item.group ?? ''))
-  ).map((group) => ({
-    value: group,
-    items: state.options.filter((item) => (item.group ?? '') === group),
-  }));
-  if (grouped && createItem)
-    groups.push({ value: ACTIONS_GROUP_KEY, items: [createItem], actions: true });
-  const items = grouped ? groups : createItem ? [...state.options, createItem] : state.options;
+  // "Visible" is what the search leaves on screen: it is what the bulk rows and helpers act on.
+  const visible = useMemo(
+    () => visibleOptions(state.options, query, state.filter, contains),
+    [state.options, query, state.filter, contains]
+  );
+  const { setVisibleOptions } = state;
+  useEffect(() => setVisibleOptions(visible), [setVisibleOptions, visible]);
+  const bulkReady = !state.loading && visible.length > 0;
+  const selectAllItem =
+    bulkReady && state.bulkParts.selectAll
+      ? makeBulkItem({ kind: 'all' }, state.labels.selectAll)
+      : null;
+  const bulkActive = state.bulkParts.selectAll || state.bulkParts.groupSelect;
+  const items = buildItems({
+    options: state.options,
+    visible,
+    grouped,
+    createItem,
+    selectAllItem,
+    groupSelect: bulkReady && state.bulkParts.groupSelect,
+  });
+  const runBulk = (group: string | undefined) =>
+    state.toggleGroup(
+      group === undefined ? visible : visible.filter((item) => (item.group ?? '') === group)
+    );
   // Without a filter option Base UI keeps its own filtering. With Create the filter must let the
   // Create item through, and it matches like Base UI does by default.
   const filter = !state.filter
     ? null
-    : createItem
+    : createItem || bulkActive
       ? (item: Option, text: string, toString?: (item: Option) => string) =>
-          isCreateItem(item) || contains(toString ? toString(item) : item.label, text)
+          isCreateItem(item) ||
+          isBulkItem(item) ||
+          contains(toString ? toString(item) : item.label, text)
       : undefined;
   return (
     <MultiSelectSearchProvider value={searchValue}>
-      <Combobox
-        multiple
-        items={items}
-        filter={filter}
-        inputValue={query}
-        open={open}
-        onOpenChange={(nextOpen, eventDetails) => {
-          // Close after a confirmed selection, so a controlled parent can reject it.
-          if (
-            !nextOpen &&
-            eventDetails.reason === 'item-press' &&
-            (presentation !== 'chips' || state.keepSearchOnSelect || !selectionCommitted.current)
-          )
-            eventDetails.cancel();
-          else setOpen(nextOpen);
-        }}
-        onInputValueChange={(next, eventDetails) => {
-          if (eventDetails.isItemPress) {
-            eventDetails.cancel();
-            return;
-          }
-          onSearchChange(next);
-        }}
-        value={selected}
-        disabled={state.disabled}
-        isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
-        itemToStringLabel={(item: Option) => item.label}
-        onValueChange={(items: Option[], eventDetails) => {
-          if (eventDetails.reason === 'escape-key') return;
-          if (items.some(isCreateItem)) {
-            // Never select the Create item: cancel Base UI's own selection, close and clearing, and
-            // let the confirmed result decide.
-            eventDetails.cancel();
-            selectionCommitted.current = false;
-            createFromList((cleared) => {
-              selectionCommitted.current = true;
-              if (presentation === 'chips' && cleared) setOpen(false);
-            });
-            return;
-          }
-          const next = [
-            ...items.map((item) => item.value),
-            ...state.value.filter(
-              (value) => !state.options.some((option) => option.value === value)
-            ),
-          ];
-          if (eventDetails.reason === 'item-press') {
-            selectionCommitted.current = false;
-            selectFromList(next, (queryAtSelection) => {
-              selectionCommitted.current = true;
-              // Base UI's default: only a selection made from a filtered list closes it.
-              if (
-                presentation === 'chips' &&
-                !state.keepSearchOnSelect &&
-                queryAtSelection.trim() !== ''
-              )
-                setOpen(false);
-            });
-          } else state.setValue(next);
-        }}
-      >
-        {children}
-      </Combobox>
+      <VisibleOptionsProvider value={visible}>
+        <Combobox
+          multiple
+          items={items}
+          filter={filter}
+          inputValue={query}
+          open={open}
+          onOpenChange={(nextOpen, eventDetails) => {
+            // Close after a confirmed selection, so a controlled parent can reject it.
+            if (
+              !nextOpen &&
+              eventDetails.reason === 'item-press' &&
+              (presentation !== 'chips' || state.keepSearchOnSelect || !selectionCommitted.current)
+            )
+              eventDetails.cancel();
+            else {
+              if (nextOpen) disarmStaleClear();
+              setOpen(nextOpen);
+            }
+          }}
+          onOpenChangeComplete={() => {
+            // The primitive's own clear follows this callback synchronously, so end the guard after it.
+            queueMicrotask(disarmStaleClear);
+          }}
+          onInputValueChange={(next, eventDetails) => {
+            if (eventDetails.isItemPress) {
+              eventDetails.cancel();
+              return;
+            }
+            if (isStaleClear(next, eventDetails.reason)) return;
+            onSearchChange(next);
+          }}
+          value={selected}
+          disabled={state.disabled}
+          isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
+          itemToStringLabel={(item: Option) => item.label}
+          onValueChange={(items: Option[], eventDetails) => {
+            if (eventDetails.reason === 'escape-key') return;
+            const bulk = items.map(bulkItemTarget).find((target) => target !== null);
+            if (bulk) {
+              // A bulk row is an action: never select it, keep the list open and the search text.
+              eventDetails.cancel();
+              selectionCommitted.current = false;
+              runBulk(bulk.kind === 'group' ? bulk.group : undefined);
+              return;
+            }
+            if (items.some(isCreateItem)) {
+              // Never select the Create item: cancel Base UI's own selection, close and clearing, and
+              // let the confirmed result decide.
+              eventDetails.cancel();
+              selectionCommitted.current = false;
+              createFromList((cleared) => {
+                selectionCommitted.current = true;
+                if (presentation === 'chips' && cleared) {
+                  armStaleClear();
+                  setOpen(false);
+                }
+              });
+              return;
+            }
+            const next = [
+              ...items.map((item) => item.value),
+              ...state.value.filter(
+                (value) => !state.options.some((option) => option.value === value)
+              ),
+            ];
+            if (eventDetails.reason === 'item-press') {
+              selectionCommitted.current = false;
+              selectFromList(next, (queryAtSelection) => {
+                selectionCommitted.current = true;
+                // Base UI's default: only a selection made from a filtered list closes it.
+                if (
+                  presentation === 'chips' &&
+                  !state.keepSearchOnSelect &&
+                  queryAtSelection.trim() !== ''
+                ) {
+                  armStaleClear();
+                  setOpen(false);
+                }
+              });
+            } else state.setValue(next);
+          }}
+        >
+          {children}
+        </Combobox>
+      </VisibleOptionsProvider>
     </MultiSelectSearchProvider>
   );
 }
@@ -349,33 +451,64 @@ export function MultiSelectSearch(props: ComponentProps<'input'>) {
 export function MultiSelectList({
   children,
   createItem,
+  selectAllItem,
+  groupToggleItem,
+  hasSelectAll = false,
+  hasGroupToggle = false,
 }: {
   children: (option: Option) => ReactNode;
   /** Customize the Create row. Defaults to `<MultiSelectCreate item={item} />`. */
   createItem?: (item: Option) => ReactNode;
+  /** Customize the Select all row. Defaults to `<MultiSelectSelectAll item={item} />`. */
+  selectAllItem?: (item: Option) => ReactNode;
+  /** Customize the group toggle rows. Defaults to `<MultiSelectGroupToggle item={item} />`. */
+  groupToggleItem?: (item: Option) => ReactNode;
+  /** Adds a Select all / Deselect all row on top of the list. */
+  hasSelectAll?: boolean;
+  /** Turns each group header into a tri-state toggle for the options of the group. */
+  hasGroupToggle?: boolean;
 }) {
-  const { options, labels } = useMultiSelect();
+  const { options, labels, registerBulkParts } = useMultiSelect();
+  useEffect(() => {
+    return registerBulkParts({ selectAll: hasSelectAll, groupSelect: hasGroupToggle });
+  }, [registerBulkParts, hasSelectAll, hasGroupToggle]);
   const grouped = options.some((item) => item.group !== undefined);
   const renderItem = (item: Option) =>
-    isCreateItem(item)
-      ? (createItem?.(item) ?? <MultiSelectCreate key="multi-select-create" item={item} />)
-      : children(item);
+    isBulkItem(item)
+      ? bulkItemTarget(item)?.kind === 'group'
+        ? (groupToggleItem?.(item) ?? <MultiSelectGroupToggle key={item.value} item={item} />)
+        : (selectAllItem?.(item) ?? <MultiSelectSelectAll key={item.value} item={item} />)
+      : isCreateItem(item)
+        ? (createItem?.(item) ?? <MultiSelectCreate key="multi-select-create" item={item} />)
+        : children(item);
   return (
     <ComboboxList data-slot="multi-select-list">
       {grouped
         ? (group: OptionGroup) => (
             <ComboboxGroup
-              key={group.actions ? ACTIONS_GROUP_KEY : group.value}
+              key={
+                group.actions
+                  ? group.actions === 'bulk'
+                    ? BULK_GROUP_KEY
+                    : ACTIONS_GROUP_KEY
+                  : group.value
+              }
               items={group.items}
               data-slot="multi-select-group"
             >
               {group.actions ? (
                 <ComboboxLabel data-slot="multi-select-label" className="sr-only">
-                  {labels.actions}
+                  {group.actions === 'bulk' ? labels.bulkActions : labels.actions}
                 </ComboboxLabel>
               ) : (
                 group.value && (
-                  <ComboboxLabel data-slot="multi-select-label">{group.value}</ComboboxLabel>
+                  // The toggle row is the visible header, so the label only names the group.
+                  <ComboboxLabel
+                    data-slot="multi-select-label"
+                    className={group.items.some(isBulkItem) ? 'sr-only' : undefined}
+                  >
+                    {group.value}
+                  </ComboboxLabel>
                 )
               )}
               <ComboboxCollection>{renderItem}</ComboboxCollection>
@@ -432,6 +565,43 @@ export function MultiSelectCreate({
       )}
     </ComboboxItem>
   );
+}
+export interface MultiSelectBulkRowProps {
+  item: Option;
+  /** Replace the row content. A function receives the tri-state and the action text. */
+  children?: ReactNode | ((state: MultiSelectBulkState) => ReactNode);
+}
+
+function BulkRow({ item, children }: MultiSelectBulkRowProps) {
+  const { bulk, disabled } = useBulkRow(item);
+  return (
+    <ComboboxItem
+      data-slot={bulk.kind === 'all' ? 'multi-select-select-all' : 'multi-select-group-toggle'}
+      data-state={bulk.state}
+      value={item}
+      disabled={disabled}
+    >
+      {(typeof children === 'function' ? children(bulk) : children) ?? (
+        <MultiSelectBulkContent bulk={bulk} />
+      )}
+    </ComboboxItem>
+  );
+}
+
+/**
+ * The Select all row. Like Create it is an option row that acts instead of being selected: the
+ * state is in the accessible name and `data-state` (all, some, none), not in `aria-checked`.
+ * `MultiSelectList` renders it for `hasSelectAll`; use it inside `selectAllItem` to customize it.
+ */
+export function MultiSelectSelectAll(props: MultiSelectBulkRowProps) {
+  return <BulkRow {...props} />;
+}
+/**
+ * A group toggle row, the first option of its group. `MultiSelectList` renders it for
+ * `hasGroupToggle`; use it inside `groupToggleItem` to customize it.
+ */
+export function MultiSelectGroupToggle(props: MultiSelectBulkRowProps) {
+  return <BulkRow {...props} />;
 }
 export function MultiSelectItem({ option, children }: { option: Option; children?: ReactNode }) {
   const { value, maxSelected } = useMultiSelect();
