@@ -94,6 +94,22 @@ const pages = [
       'Native form',
     ],
   },
+  {
+    name: 'date-range-picker',
+    title: 'Date Range Picker',
+    input: '#preview [data-slot="date-range-picker"]',
+    example: '#example-presets',
+    codeMarker: '@/components/date-range-picker',
+    apiRow: 'DateRangePickerGroup',
+    examples: [
+      'With Field',
+      'Presets',
+      'Min, max and unavailable dates',
+      'Locale es-ES',
+      'Two months',
+      'Native form',
+    ],
+  },
 ] as const;
 
 for (const component of pages) {

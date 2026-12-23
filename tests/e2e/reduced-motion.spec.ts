@@ -147,6 +147,24 @@ test.describe('reduced motion', () => {
     });
   }
 
+  for (const base of ['base', 'radix', 'aria'] as const) {
+    test(`${base} date range picker dialog does not move and stays anchored to its trigger`, async ({
+      page,
+    }) => {
+      await page.goto(`/components/${base}/date-range-picker`);
+      const preview = page.locator('#preview');
+      await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      await preview.getByRole('button', { name: 'Choose dates' }).click();
+      const popup = page.locator('[data-slot="popover-content"]');
+      await expect(popup).toBeVisible();
+      await expectNoMovement(popup);
+      await expectAnchored(preview.locator('[data-slot="date-range-picker-trigger"]'), popup);
+    });
+  }
+
   for (const [base, popupSlot] of [
     ['base', 'combobox-content'],
     ['radix', 'combobox-content'],
@@ -252,6 +270,31 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     const popup = page.locator('[data-slot="popover-content"]');
     await expect(popup).toBeVisible();
     // The shipped popover animation is 100ms, well under the 200ms limit for a popover.
+    const longest = await popup.evaluate((element) =>
+      Math.max(
+        ...getComputedStyle(element)
+          .animationDuration.split(',')
+          .map((value) => Number.parseFloat(value) * (value.trim().endsWith('ms') ? 1 : 1000))
+      )
+    );
+    expect(longest).toBeLessThanOrEqual(200);
+  });
+}
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`${base} date range picker dialog keeps its short entrance when motion is allowed`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(`/components/${base}/date-range-picker`);
+    const preview = page.locator('#preview');
+    await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    await preview.getByRole('button', { name: 'Choose dates' }).click();
+    const popup = page.locator('[data-slot="popover-content"]');
+    await expect(popup).toBeVisible();
     const longest = await popup.evaluate((element) =>
       Math.max(
         ...getComputedStyle(element)
