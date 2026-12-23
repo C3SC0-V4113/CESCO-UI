@@ -593,6 +593,16 @@ function Remove({ option, slot }: { option: Option; slot?: string | null }) {
     return <ButtonContext.Provider value={null}>{button}</ButtonContext.Provider>;
   return button;
 }
+// The label and the Remove button of a chip, for the tag group and for the open-popup chips.
+function ChipBody({ option, children }: { option: Option; children?: ReactNode }) {
+  return (
+    <>
+      <span className="max-w-full min-w-0 truncate">{children ?? option.label}</span>
+      <Remove slot={null} option={option} />
+    </>
+  );
+}
+
 export function MultiSelectChipList({
   max,
   children,
@@ -603,7 +613,10 @@ export function MultiSelectChipList({
   const { value, labels, selectedOptions: selected, removeValue } = useMultiSelect();
   const visible = max === undefined ? value.length : Math.min(value.length, Math.max(0, max));
   return (
-    <div data-slot="multi-select-chip-list" className="contents">
+    // React Aria hides everything outside the popup while it is open. The chips stay exposed:
+    // their tag group keeps tab stops, and a hidden focusable control is an `aria-hidden-focus`
+    // violation. The Remove buttons stay pressable either way.
+    <div data-slot="multi-select-chip-list" data-react-aria-top-layer="true" className="contents">
       <ComboboxValue<Option> className="contents">
         {() => (
           <TagGroup
@@ -623,10 +636,7 @@ export function MultiSelectChipList({
                   className="max-w-full min-w-0"
                   showRemove={false}
                 >
-                  <span className="max-w-full min-w-0 truncate">
-                    {children ? children(option) : option.label}
-                  </span>
-                  <Remove slot={null} option={option} />
+                  <ChipBody option={option}>{children?.(option)}</ChipBody>
                 </ComboboxChip>
               )}
             </TagList>
