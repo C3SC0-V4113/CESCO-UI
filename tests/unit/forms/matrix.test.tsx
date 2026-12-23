@@ -1,16 +1,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import * as AriaDate from '@/registry/bases/aria/date-picker/date-picker';
 import * as AriaMoney from '@/registry/bases/aria/money-field/money-field';
 import * as AriaMulti from '@/registry/bases/aria/multi-select/multi-select';
 import * as AriaNumber from '@/registry/bases/aria/number-field/number-field';
 import * as AriaPassword from '@/registry/bases/aria/password-input/password-input';
 import * as AriaPhone from '@/registry/bases/aria/phone-input/phone-input';
+import * as BaseDate from '@/registry/bases/base/date-picker/date-picker';
 import * as BaseMoney from '@/registry/bases/base/money-field/money-field';
 import * as BaseMulti from '@/registry/bases/base/multi-select/multi-select';
 import * as BaseNumber from '@/registry/bases/base/number-field/number-field';
 import * as BasePassword from '@/registry/bases/base/password-input/password-input';
 import * as BasePhone from '@/registry/bases/base/phone-input/phone-input';
+import * as RadixDate from '@/registry/bases/radix/date-picker/date-picker';
 import * as RadixMoney from '@/registry/bases/radix/money-field/money-field';
 import * as RadixMulti from '@/registry/bases/radix/multi-select/multi-select';
 import * as RadixNumber from '@/registry/bases/radix/number-field/number-field';
@@ -24,6 +27,7 @@ const libraries = {
     teams: () => import('@/app/forms/_examples/react-hook-form/multi-select'),
     number: () => import('@/app/forms/_examples/react-hook-form/number-field'),
     money: () => import('@/app/forms/_examples/react-hook-form/money-field'),
+    date: () => import('@/app/forms/_examples/react-hook-form/date-picker'),
   },
   'tanstack-form': {
     phone: () => import('@/app/forms/_examples/tanstack-form/phone-input'),
@@ -31,6 +35,7 @@ const libraries = {
     teams: () => import('@/app/forms/_examples/tanstack-form/multi-select'),
     number: () => import('@/app/forms/_examples/tanstack-form/number-field'),
     money: () => import('@/app/forms/_examples/tanstack-form/money-field'),
+    date: () => import('@/app/forms/_examples/tanstack-form/date-picker'),
   },
   formisch: {
     phone: () => import('@/app/forms/_examples/formisch/phone-input'),
@@ -38,6 +43,7 @@ const libraries = {
     teams: () => import('@/app/forms/_examples/formisch/multi-select'),
     number: () => import('@/app/forms/_examples/formisch/number-field'),
     money: () => import('@/app/forms/_examples/formisch/money-field'),
+    date: () => import('@/app/forms/_examples/formisch/date-picker'),
   },
 };
 
@@ -58,6 +64,7 @@ const labels = {
   teams: 'Teams',
   number: 'Quantity',
   money: 'Amount',
+  date: 'Due date',
 } as const;
 const requiredMessages = {
   phone: 'Phone number is required.',
@@ -65,22 +72,30 @@ const requiredMessages = {
   teams: 'Select at least one team.',
   number: 'Quantity is required.',
   money: 'Amount is required.',
+  date: 'Due date is required.',
 } as const;
 const validInputs = {
   phone: '2025550123',
   password: 'password12345',
   number: '12',
   money: '12.34',
+  date: '2026-06-15',
 };
-const invalidInputs = { phone: '1', password: '1', number: '150', money: '20000' };
+const invalidInputs = {
+  phone: '1',
+  password: '1',
+  number: '150',
+  money: '20000',
+  date: '2030-01-01',
+};
 type TextComponent = keyof typeof validInputs;
 type Component = keyof typeof labels;
 
 describe.each([
-  ['base', BasePhone, BasePassword, BaseMulti, BaseNumber, BaseMoney],
-  ['radix', RadixPhone, RadixPassword, RadixMulti, RadixNumber, RadixMoney],
-  ['aria', AriaPhone, AriaPassword, AriaMulti, AriaNumber, AriaMoney],
-] as const)('%s base', (base, phone, password, multi, number, money) => {
+  ['base', BasePhone, BasePassword, BaseMulti, BaseNumber, BaseMoney, BaseDate],
+  ['radix', RadixPhone, RadixPassword, RadixMulti, RadixNumber, RadixMoney, RadixDate],
+  ['aria', AriaPhone, AriaPassword, AriaMulti, AriaNumber, AriaMoney, AriaDate],
+] as const)('%s base', (base, phone, password, multi, number, money, date) => {
   describe.each(cases)('$library $component', ({ library, component, load }) => {
     it('validates and submits the controlled value', async () => {
       vi.resetModules();
@@ -89,6 +104,7 @@ describe.each([
       vi.doMock('@/registry/bases/base/multi-select/multi-select', () => multi);
       vi.doMock('@/registry/bases/base/number-field/number-field', () => number);
       vi.doMock('@/registry/bases/base/money-field/money-field', () => money);
+      vi.doMock('@/registry/bases/base/date-picker/date-picker', () => date);
       const Example = (await load()).default;
       render(<Example />);
       const label = labels[component as Component];
@@ -129,6 +145,7 @@ describe.each([
         password: 'Password submitted (13 characters)',
         number: 'Quantity submitted (12)',
         money: 'Amount submitted (1234 cents)',
+        date: 'Due date submitted (2026-06-15)',
       };
       await waitFor(() => {
         const result = screen.getByLabelText('Submitted values').textContent!;
