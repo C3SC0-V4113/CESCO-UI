@@ -122,7 +122,7 @@ export function DatePickerDocsPage({ base }: { base: ComponentBase }) {
       <ComponentPreview example={examples[0]} />
       <InstallationSection name="date-picker" />
       <UsageSection
-        usage={`import {\n  DatePicker,\n  DatePickerCalendar,\n  DatePickerContent,\n  DatePickerGroup,\n  DatePickerInput,\n  DatePickerTrigger,\n} from '@/components/date-picker';\n\n<label htmlFor="due">Due date</label>\n<DatePicker value={value} onValueChange={setValue}>\n  <DatePickerGroup>\n    <DatePickerInput id="due" />\n    <DatePickerTrigger />\n  </DatePickerGroup>\n  <DatePickerContent>\n    <DatePickerCalendar />\n  </DatePickerContent>\n</DatePicker>`}
+        usage={`import { Field, FieldLabel } from '@/components/ui/field';\nimport {\n  DatePicker,\n  DatePickerCalendar,\n  DatePickerContent,\n  DatePickerGroup,\n  DatePickerInput,\n  DatePickerTrigger,\n} from '@/components/date-picker';\n\n<Field>\n  <FieldLabel htmlFor="due">Due date</FieldLabel>\n  <DatePicker value={value} onValueChange={setValue}>\n    <DatePickerGroup>\n      <DatePickerInput id="due" />\n      <DatePickerTrigger />\n    </DatePickerGroup>\n    <DatePickerContent>\n      <DatePickerCalendar />\n    </DatePickerContent>\n  </DatePicker>\n</Field>`}
       />
       <section id="behavior" aria-labelledby="behavior-heading" className="min-w-0 space-y-4">
         <h2 id="behavior-heading" className="text-xl font-semibold tracking-tight">
