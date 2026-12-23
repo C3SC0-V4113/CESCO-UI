@@ -295,6 +295,7 @@ for (const base of bases) {
         .poll(() => dialog.getByRole('gridcell', { selected: true }).count())
         .toBeGreaterThanOrEqual(10);
       await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
       await expect(start).toHaveValue('03/01/2027');
       // Fixing the end clears the error.
       await end.fill('03/05/2027');
