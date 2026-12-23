@@ -734,6 +734,8 @@ test.describe('React Aria search text', () => {
     await expect(example.locator('[data-slot="combobox-chip-remove"]')).toHaveCount(0);
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('zz');
+    // Pressing Remove leaves focus in the input, so the list is still open.
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
@@ -1088,14 +1090,16 @@ for (const base of bases) {
       const { example, input } = await openList(page);
       await page.getByRole('option', { name: 'Select all' }).click();
       await expect(removeButtons(example)).toHaveCount(3);
-      // Base UI and Radix hide the field and take its controls out of the tab order; React Aria keeps
-      // the chips exposed. Either way nothing focusable may sit under aria-hidden.
+      // The field is hidden while the list is open, so nothing focusable may sit under aria-hidden.
       await expect(removeButtons(example).first()).toBeAttached();
-      expect(
-        await removeButtons(example)
-          .first()
-          .evaluate((button) => button.closest('[aria-hidden="true"]') !== null)
-      ).toBe(base.id !== 'aria');
+      // React Aria applies aria-hidden in an effect after the list opens, so poll for it.
+      await expect
+        .poll(() =>
+          removeButtons(example)
+            .first()
+            .evaluate((button) => button.closest('[aria-hidden="true"]') !== null)
+        )
+        .toBe(true);
       // The rule axe calls aria-hidden-focus: nothing tabbable under aria-hidden content.
       const offenders = await example.evaluate((root) =>
         [

@@ -6,6 +6,7 @@ import {
 import { useForm as useTanStack } from '@tanstack/react-form';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useCallback, useState } from 'react';
+import { Dialog, Modal } from 'react-aria-components';
 import { Controller, useForm as useReactHookForm } from 'react-hook-form';
 import * as v from 'valibot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -721,5 +722,33 @@ describe.each([
       expect(Array.isArray(sent)).toBe(true);
       expect(sent).toHaveLength(100);
     });
+  });
+});
+
+describe('React Aria chips and other overlays', () => {
+  it('hides the chips behind a modal opened while the list is closed', async () => {
+    render(
+      <>
+        <Aria.MultiSelectRoot
+          options={pages(1).slice(0, 5)}
+          defaultValue={['p1', 'p2']}
+          presentation="chips"
+        >
+          <Aria.MultiSelectChips>
+            <Aria.MultiSelectChipList />
+            <Aria.MultiSelectInput aria-label="People" />
+          </Aria.MultiSelectChips>
+        </Aria.MultiSelectRoot>
+        <Modal isOpen>
+          <Dialog aria-label="Other">
+            <p>Dialog</p>
+          </Dialog>
+        </Modal>
+      </>
+    );
+    await screen.findByRole('dialog');
+    // Testing Library leaves out what is hidden from assistive technology.
+    expect(screen.queryAllByRole('button', { name: /^Remove / })).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: /^Remove /, hidden: true })).toHaveLength(2);
   });
 });
