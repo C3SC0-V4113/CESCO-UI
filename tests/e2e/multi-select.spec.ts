@@ -737,6 +737,21 @@ test.describe('React Aria search text', () => {
     // Pressing Remove leaves focus in the input, so the list is still open.
     await expect(input).toHaveAttribute('aria-expanded', 'true');
   });
+
+  test('keeps focus in the input and the list open when the chip label is pressed', async ({
+    page,
+  }) => {
+    await page.goto('/components/aria/multi-select');
+    const example = await waitForExample(page, 'example-with-icons');
+    const input = example.locator('[data-slot="multi-select-input"]');
+    // React Aria closes its popover on any scroll: put the whole field on screen first.
+    await example.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    await input.click();
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
+    await example.locator('[data-slot="combobox-chip"] > span').first().click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
+  });
 });
 
 for (const base of bases) {
