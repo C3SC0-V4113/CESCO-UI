@@ -16,12 +16,6 @@ export default function FileDropzoneE2EPage() {
   return (
     <main className="flex flex-col gap-8 p-4">
       <FileDropzoneDefaultExample />
-      <FileDropzone disabled className="max-w-md">
-        <FileDropzoneArea aria-label="Disabled upload">
-          <FileDropzonePrompt />
-          <FileDropzoneTrigger />
-        </FileDropzoneArea>
-      </FileDropzone>
       <section aria-label="External form" className="flex max-w-md flex-col gap-3">
         <FileDropzone multiple>
           <FileDropzoneArea aria-label="External upload">
@@ -36,6 +30,12 @@ export default function FileDropzoneE2EPage() {
           <button type="reset">Reset external</button>
         </form>
       </section>
+      <FileDropzone disabled className="max-w-md">
+        <FileDropzoneArea aria-label="Disabled upload">
+          <FileDropzonePrompt />
+          <FileDropzoneTrigger />
+        </FileDropzoneArea>
+      </FileDropzone>
     </main>
   );
 }
