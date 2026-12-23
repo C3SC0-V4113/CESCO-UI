@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import {
   Table,
   TableBody,
@@ -36,16 +38,25 @@ const rows: Row[] = [
 ];
 
 // The panel opens from a button with its own name, so the full text is reachable with the
-// keyboard and by touch. The button only exists while the text is cut off.
+// keyboard and by touch. The button exists while the text is cut off, and stays while it has
+// focus or its panel is open, even if the text stops overflowing.
 function FullNoteButton({ customer, note }: { customer: string; note: string }) {
   const { isTruncated } = useTruncatedText();
-  if (!isTruncated) return null;
+  const [isOpen, setIsOpen] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  if (!isTruncated && !isOpen && !isFocused) return null;
 
   return (
-    <Toggletip>
-      <ToggletipTrigger label={`Full note for ${customer}`} />
-      <ToggletipContent align="end">{note}</ToggletipContent>
-    </Toggletip>
+    <span className="print:hidden">
+      <Toggletip open={isOpen} onOpenChange={setIsOpen}>
+        <ToggletipTrigger
+          label={`Full note for ${customer}`}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
+        />
+        <ToggletipContent align="end">{note}</ToggletipContent>
+      </Toggletip>
+    </span>
   );
 }
 
@@ -64,7 +75,7 @@ export default function TableCellExample() {
           <TableRow key={customer}>
             <TableCell>{customer}</TableCell>
             <TableCell>{plan}</TableCell>
-            <TableCell>
+            <TableCell className="whitespace-normal">
               <TruncatedText>
                 <div className="flex items-center gap-1">
                   <TruncatedTextContent>{note}</TruncatedTextContent>
