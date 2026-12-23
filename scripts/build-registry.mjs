@@ -53,7 +53,12 @@ const source = readFileSync(path.join(root, 'registry.json'), 'utf8');
 function getRegistryTargets(base) {
   return new Map(
     JSON.parse(source.replaceAll('{base}', base)).items.flatMap((item) =>
-      (item.files ?? []).map((file) => [file.path, file.target ?? file.path])
+      (item.files ?? []).map((file) => [
+        file.path,
+        // A hook without a target installs into the consumer's hooks alias folder.
+        file.target ??
+          (file.type === 'registry:hook' ? `hooks/${path.posix.basename(file.path)}` : file.path),
+      ])
     )
   );
 }
@@ -74,11 +79,13 @@ function rewriteBaseUiImports(directory, base, registryTargets = getRegistryTarg
 
     function findTarget(sourcePath) {
       for (const candidate of [sourcePath, `${sourcePath}.tsx`, `${sourcePath}.ts`]) {
-        if (targets.has(candidate)) return targets.get(candidate);
+        if (targets.has(candidate)) return { target: targets.get(candidate), isOwn: true };
       }
       // A file shipped by another item (for example money-field importing number-field).
       for (const candidate of [sourcePath, `${sourcePath}.tsx`, `${sourcePath}.ts`]) {
-        if (registryTargets.has(candidate)) return registryTargets.get(candidate);
+        if (registryTargets.has(candidate)) {
+          return { target: registryTargets.get(candidate), isOwn: false };
+        }
       }
       return undefined;
     }
@@ -86,12 +93,17 @@ function rewriteBaseUiImports(directory, base, registryTargets = getRegistryTarg
     function installedImport(specifier, file) {
       let target;
       if (specifier.startsWith('@/registry/')) {
-        target = findTarget(`registry/${specifier.slice('@/registry/'.length)}`);
+        target = findTarget(`registry/${specifier.slice('@/registry/'.length)}`)?.target;
       } else if (specifier.startsWith('.')) {
         const sourcePath = path.posix.normalize(
           path.posix.join(path.posix.dirname(file.path), specifier)
         );
-        target = findTarget(sourcePath);
+        const found = findTarget(sourcePath);
+        target = found?.target;
+        // A hook another item installs sits in the folder of the consumer's hooks alias, so it is
+        // imported through the alias (shadcn rewrites it), never by a relative path.
+        if (found && !found.isOwn && target.startsWith('hooks/'))
+          return `@/${target.replace(/\.(?:tsx?|jsx?)$/, '')}`;
         if (target) {
           let relative = path.posix.relative(path.posix.dirname(file.target ?? file.path), target);
           relative = relative.replace(/\.(?:tsx?|jsx?)$/, '');

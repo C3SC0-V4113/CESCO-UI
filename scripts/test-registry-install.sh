@@ -56,7 +56,7 @@ for ICON in $ICONS; do
     echo "use-hydrated was not installed at hooks/use-hydrated.ts for $ICON" >&2
     exit 1
   fi
-  if ! grep -q "cesco-marquee-x" app/globals.css || ! grep -q "data-enhanced" app/globals.css; then
+  if ! grep -q "cesco-marquee-x" app/globals.css || ! grep -q "data-inline-direction" app/globals.css || ! grep -q 'marquee-viewport.*data-enhanced' app/globals.css; then
     echo "The marquee CSS was not installed in app/globals.css for $ICON" >&2
     exit 1
   fi
@@ -67,3 +67,30 @@ for ICON in $ICONS; do
   npx tsc --noEmit
   echo "::endgroup::"
 done
+
+# A standalone marquee with a hooks alias that is not the default: the hook it depends on must be
+# installed in that folder, and the component must import it through the alias.
+echo "::group::$BASE + hooks alias"
+node -e '
+  const fs = require("fs");
+  const config = JSON.parse(fs.readFileSync("components.json", "utf8"));
+  config.aliases.hooks = "@/shared/hooks";
+  fs.writeFileSync("components.json", JSON.stringify(config, null, 2));
+'
+rm -f components/marquee.tsx hooks/use-media-query.ts
+"$SHADCN" add "$ROOT/public/r/$BASE-nova/marquee.json" --yes --overwrite
+HOOK="$(find . -path ./node_modules -prune -o -path '*/shared/hooks/use-media-query.ts' -print | head -n 1)"
+if [ -z "$HOOK" ]; then
+  echo "use-media-query was not installed in the shared/hooks alias folder" >&2
+  exit 1
+fi
+if [ -f hooks/use-media-query.ts ]; then
+  echo "use-media-query was installed in the default hooks folder instead of the alias" >&2
+  exit 1
+fi
+if ! grep -q "@/shared/hooks/use-media-query" components/marquee.tsx; then
+  echo "marquee does not import the hook through the hooks alias" >&2
+  exit 1
+fi
+npx tsc --noEmit
+echo "::endgroup::"

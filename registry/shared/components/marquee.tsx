@@ -80,12 +80,16 @@ type MarqueeApi = {
   toggle: () => void;
 };
 
+type MarqueeLayout = { tiles: number | null; isRtl: boolean };
+
 type MarqueeContextValue = {
   api: MarqueeApi;
   orientation: MarqueeOrientation;
+  direction: MarqueeDirection;
+  shouldPauseOnHover: boolean;
   canEnhance: boolean;
-  tiles: number | null;
-  setTiles: (tiles: number | null) => void;
+  layout: MarqueeLayout;
+  setLayout: (layout: MarqueeLayout) => void;
   /** The moving layout is on: a toggle is mounted, the browser can measure and the content fits. */
   enhanced: boolean;
   registerToggle: () => () => void;
@@ -93,6 +97,9 @@ type MarqueeContextValue = {
 };
 
 const MarqueeContext = createContext<MarqueeContextValue | null>(null);
+// Marks the parts rendered inside the clipping viewport. A toggle there is clipped with the
+// content, so it must not count as the pause control.
+const InsideViewportContext = createContext(false);
 
 function useMarqueeContext(part: string) {
   const context = useContext(MarqueeContext);
@@ -122,7 +129,7 @@ export type MarqueeRootProps = ComponentProps<'div'> & {
   gap?: MarqueeGap;
   /** Pause while the pointer is over the viewport, on devices that can hover. */
   shouldPauseOnHover?: boolean;
-  /** Controlled pause state. */
+  /** Controlled pause state. It needs `onPausedChange`: without it the marquee stays static. */
   isPaused?: boolean;
   /** Initial pause state of an uncontrolled marquee. */
   isDefaultPaused?: boolean;
@@ -158,13 +165,22 @@ export function MarqueeRoot({
 
   const isReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const canEnhance = useSyncExternalStore(subscribeNever, canEnhanceNow, cannotEnhance);
-  const [tiles, setTiles] = useState<number | null>(null);
+  const [layout, setLayoutState] = useState<MarqueeLayout>({ tiles: null, isRtl: false });
+  const setLayout = useCallback(
+    (next: MarqueeLayout) =>
+      setLayoutState((current) =>
+        current.tiles === next.tiles && current.isRtl === next.isRtl ? current : next
+      ),
+    []
+  );
   const [toggles, setToggles] = useState(0);
   const registerToggle = useCallback(() => {
     setToggles((count) => count + 1);
     return () => setToggles((count) => count - 1);
   }, []);
-  const enhanced = canEnhance && toggles > 0 && tiles !== null;
+  // A controlled marquee without onPausedChange could never be paused, so it stays static.
+  const canPause = !isControlled || onPausedChange !== undefined;
+  const enhanced = canEnhance && canPause && toggles > 0 && layout.tiles !== null;
 
   const api = useMemo<MarqueeApi>(
     () => ({
@@ -180,14 +196,27 @@ export function MarqueeRoot({
     () => ({
       api,
       orientation,
+      direction,
+      shouldPauseOnHover,
       canEnhance,
-      tiles,
-      setTiles,
+      layout,
+      setLayout,
       enhanced,
       registerToggle,
       setPaused,
     }),
-    [api, orientation, canEnhance, tiles, enhanced, registerToggle, setPaused]
+    [
+      api,
+      orientation,
+      direction,
+      shouldPauseOnHover,
+      canEnhance,
+      layout,
+      setLayout,
+      enhanced,
+      registerToggle,
+      setPaused,
+    ]
   );
 
   return (
@@ -213,21 +242,28 @@ export type MarqueeViewportProps = ComponentProps<'div'> & {
   size?: MarqueeSize;
 };
 
-/** Clips the moving content. It holds one `MarqueeContent`. */
+/** Clips the moving content. It holds one `MarqueeContent` as a direct child, and never the toggle. */
 export function MarqueeViewport({
   shouldFade = false,
   size = 'md',
   className,
   ...props
 }: MarqueeViewportProps) {
+  const { api, orientation, shouldPauseOnHover, enhanced } = useMarqueeContext('MarqueeViewport');
   return (
-    <div
-      data-slot="marquee-viewport"
-      data-fade={shouldFade ? '' : undefined}
-      data-size={size}
-      className={cn('relative w-full overflow-clip', sizeClasses[size], className)}
-      {...props}
-    />
+    <InsideViewportContext value>
+      <div
+        data-slot="marquee-viewport"
+        data-orientation={orientation}
+        data-enhanced={enhanced ? '' : undefined}
+        data-paused={api.isPaused ? '' : undefined}
+        data-pause-on-hover={shouldPauseOnHover ? '' : undefined}
+        data-fade={shouldFade ? '' : undefined}
+        data-size={size}
+        className={cn('relative w-full overflow-clip', sizeClasses[size], className)}
+        {...props}
+      />
+    </InsideViewportContext>
   );
 }
 
@@ -241,37 +277,54 @@ export type MarqueeContentProps = Omit<ComponentProps<'div'>, 'children'> & {
  * of itself, so the loop has no seam. Items are text only, because the copies cannot be reached.
  */
 export function MarqueeContent({ items, className, ...props }: MarqueeContentProps) {
-  const { orientation, canEnhance, tiles, setTiles, enhanced } =
+  const { api, orientation, direction, canEnhance, layout, setLayout, enhanced } =
     useMarqueeContext('MarqueeContent');
   const probeRef = useRef<HTMLUListElement>(null);
   const extentRef = useRef<HTMLDivElement>(null);
+  const markRef = useRef<HTMLSpanElement>(null);
   const itemCount = items.length;
+  // The measuring copy exists only where the motion can start, so the server, browsers that
+  // cannot measure and lists over the budget render the text once.
+  const isMeasurable = canEnhance && itemCount > 0 && itemCount <= MAX_ITEMS;
 
   // Counts the tiles: the real list plus enough copies that the track is longer than the port by
   // one tile, which is what lets the loop close. Reads layout only, never writes to the DOM.
   useLayoutEffect(() => {
     const probe = probeRef.current;
     const extent = extentRef.current;
-    if (!canEnhance || !probe || !extent || itemCount === 0 || itemCount > MAX_ITEMS) {
-      setTiles(null);
+    const mark = markRef.current;
+    if (!isMeasurable || !probe || !extent || !mark) {
+      setLayout({ tiles: null, isRtl: false });
       return;
     }
-    const measure = () => {
+    const measure = (): MarqueeLayout => {
       const horizontal = orientation === 'horizontal';
       const tile = probe.getBoundingClientRect();
       const port = extent.getBoundingClientRect();
+      const point = mark.getBoundingClientRect();
+      // The mark sits at the inline start of the port, so it shows the real direction of the
+      // flex row, whatever set it: `dir`, `dir="auto"` or CSS `direction`.
+      const isRtl = point.left + point.width / 2 > port.left + port.width / 2;
       const tileSize = horizontal ? tile.width : tile.height;
       const portSize = horizontal ? port.width : port.height;
-      if (!(tileSize > 0) || !(portSize > 0) || !Number.isFinite(portSize / tileSize)) return null;
+      if (!(tileSize > 0) || !(portSize > 0) || !Number.isFinite(portSize / tileSize)) {
+        return { tiles: null, isRtl };
+      }
       const copies = Math.max(1, Math.ceil(portSize / tileSize - 1e-6));
-      return copies > MAX_CLONES ? null : copies + 1;
+      return { tiles: copies > MAX_CLONES ? null : copies + 1, isRtl };
     };
-    setTiles(measure());
-    const observer = new ResizeObserver(() => setTiles(measure()));
-    observer.observe(probe);
-    observer.observe(extent);
-    return () => observer.disconnect();
-  }, [canEnhance, orientation, itemCount, setTiles]);
+    setLayout(measure());
+    const resizes = new ResizeObserver(() => setLayout(measure()));
+    resizes.observe(probe);
+    resizes.observe(extent);
+    // A change of `dir` flips the row without resizing anything.
+    const attributes = new MutationObserver(() => setLayout(measure()));
+    attributes.observe(document, { attributes: true, attributeFilter: ['dir'], subtree: true });
+    return () => {
+      resizes.disconnect();
+      attributes.disconnect();
+    };
+  }, [isMeasurable, orientation, setLayout]);
 
   // Equal items are told apart by how many came before them, so the keys stay stable.
   const seen = new Map<string, number>();
@@ -288,17 +341,23 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       </li>
     );
   });
-  const clones = enhanced && tiles !== null ? tiles - 1 : 0;
+  const tiles = enhanced ? layout.tiles : null;
+  const clones = tiles === null ? 0 : tiles - 1;
 
   return (
     <>
       <div
         data-slot="marquee-content"
-        data-tiles={enhanced && tiles !== null ? tiles : undefined}
+        data-orientation={orientation}
+        data-direction={direction}
+        data-enhanced={enhanced ? '' : undefined}
+        data-paused={api.isPaused ? '' : undefined}
+        data-tiles={tiles ?? undefined}
+        data-inline-direction={enhanced ? (layout.isRtl ? 'rtl' : 'ltr') : undefined}
         className={className}
         {...props}
       >
-        <ul data-slot="marquee-list" className={listClasses[orientation]}>
+        <ul data-slot="marquee-list" role="list" className={listClasses[orientation]}>
           {entries}
         </ul>
         {Array.from({ length: clones }, (_, index) => (
@@ -313,22 +372,28 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
           </ul>
         ))}
       </div>
-      <ul
-        ref={probeRef}
-        data-slot="marquee-probe"
-        aria-hidden="true"
-        inert
-        className={probeClasses[orientation]}
-      >
-        {entries}
-      </ul>
-      <div
-        ref={extentRef}
-        data-slot="marquee-extent"
-        aria-hidden="true"
-        inert
-        className={extentClasses[orientation]}
-      />
+      {isMeasurable ? (
+        <>
+          <ul
+            ref={probeRef}
+            data-slot="marquee-probe"
+            aria-hidden="true"
+            inert
+            className={probeClasses[orientation]}
+          >
+            {entries}
+          </ul>
+          <div
+            ref={extentRef}
+            data-slot="marquee-extent"
+            aria-hidden="true"
+            inert
+            className={extentClasses[orientation]}
+          >
+            <span ref={markRef} data-slot="marquee-direction" className="inline-block size-px" />
+          </div>
+        </>
+      ) : null}
     </>
   );
 }
@@ -342,8 +407,9 @@ export type MarqueeToggleProps = {
 };
 
 /**
- * The persistent control that pauses and resumes the motion (WCAG 2.2.2). It renders nothing until
- * the marquee moves, so there is never a button that does nothing. If the motion turns off while it
+ * The persistent control that pauses and resumes the motion (WCAG 2.2.2). Render it beside the
+ * viewport, never inside it and never hidden. It renders nothing until the marquee moves, so there
+ * is never a button that does nothing. If the motion turns off while it
  * has focus, it stays, marked unavailable, until focus leaves.
  */
 export function MarqueeToggle({
@@ -352,10 +418,15 @@ export function MarqueeToggle({
   className,
 }: MarqueeToggleProps) {
   const { api, enhanced, registerToggle, setPaused } = useMarqueeContext('MarqueeToggle');
+  const isInsideViewport = useContext(InsideViewportContext);
   const [focused, setFocused] = useState(false);
-  useLayoutEffect(() => registerToggle(), [registerToggle]);
+  // A toggle inside the viewport is clipped with the content, so it never counts.
+  useLayoutEffect(
+    () => (isInsideViewport ? undefined : registerToggle()),
+    [isInsideViewport, registerToggle]
+  );
 
-  const available = enhanced && !api.isReducedMotion;
+  const available = enhanced && !api.isReducedMotion && !isInsideViewport;
   if (!available && !focused) return null;
 
   return (
