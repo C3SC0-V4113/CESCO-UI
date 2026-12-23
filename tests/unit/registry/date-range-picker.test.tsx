@@ -1,5 +1,5 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString as toHtml } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -890,7 +890,11 @@ describe.each(bases)('%s DateRangePicker', (name, parts) => {
       const form = screen.getByTestId('form') as HTMLFormElement;
       type(startInput(), '01/08/2027');
       commitByBlur(startInput());
-      expect(onValueChange).toHaveBeenCalledWith({ start: '2027-01-08', end: '2027-01-09' });
+      // Typing and blur propose the same range, and the parent hears it once.
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith({
+        start: '2027-01-08',
+        end: '2027-01-09',
+      });
       expect(startInput().value).toBe('01/02/2027');
       expect(probe().value).toEqual({ start: '2027-01-02', end: '2027-01-09' });
       expect(new FormData(form).get('a')).toBe('2027-01-02');
@@ -978,6 +982,285 @@ describe.each(bases)('%s DateRangePicker', (name, parts) => {
       await waitFor(() =>
         expect(dayNamed(dialog, 'Tuesday, June 16, 2026').matches(':focus')).toBe(true)
       );
+    });
+  });
+
+  describe('proposals, resets and rules that change', () => {
+    const addDaysIso = (iso: string, days: number) => {
+      const date = new Date(`${iso}T00:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + days);
+      return date.toISOString().slice(0, 10);
+    };
+
+    it('proposes the same range again only as a new edit', () => {
+      const onValueChange = vi.fn();
+      render(
+        <Harness
+          parts={parts}
+          locale="en-US"
+          value={{ start: '2027-01-02', end: '2027-01-09' }}
+          onValueChange={onValueChange}
+        />
+      );
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        type(startInput(), '01/08/2027');
+        commitByBlur(startInput());
+      }
+      expect(onValueChange).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps both texts on the range of a parent that declines a preset, a range, clear or reset', async () => {
+      const onValueChange = vi.fn();
+      const start = '2027-01-02';
+      const end = '2027-01-09';
+      render(
+        <form data-slot="form">
+          <Harness
+            parts={parts}
+            locale="en-US"
+            startName="a"
+            endName="b"
+            value={{ start, end }}
+            onValueChange={onValueChange}
+            presets={[
+              {
+                id: 'next',
+                label: 'Next week',
+                value: () => ({ start: '2027-01-11', end: '2027-01-17' }),
+              },
+            ]}
+          />
+        </form>
+      );
+      const form = screen.getByTestId('form') as HTMLFormElement;
+      const expectUnchanged = () => {
+        expect(startInput().value).toBe('01/02/2027');
+        expect(endInput().value).toBe('01/09/2027');
+        expect(probe().value).toEqual({ start, end });
+        expect(new FormData(form).get('a')).toBe(start);
+        expect(new FormData(form).get('b')).toBe(end);
+      };
+      let dialog = await openCalendar();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Next week' }));
+      expect(onValueChange).toHaveBeenLastCalledWith({ start: '2027-01-11', end: '2027-01-17' });
+      expectUnchanged();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      dialog = await openCalendar();
+      fireEvent.click(day(dialog, /Monday, January 18, 2027/));
+      fireEvent.click(day(dialog, /Tuesday, January 19, 2027/));
+      expect(onValueChange).toHaveBeenLastCalledWith({ start: '2027-01-18', end: '2027-01-19' });
+      expectUnchanged();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      fireEvent.click(screen.getByRole('button', { name: 'Clear dates' }));
+      expect(onValueChange).toHaveBeenLastCalledWith({ start: null, end: null });
+      expectUnchanged();
+      act(() => form.reset());
+      expectUnchanged();
+    });
+
+    it('starts a fresh range after the form resets in the middle of one', async () => {
+      const onValueChange = vi.fn();
+      render(
+        <form data-slot="form">
+          <Harness parts={parts} locale="en-US" onValueChange={onValueChange} />
+        </form>
+      );
+      const form = screen.getByTestId('form') as HTMLFormElement;
+      const dialog = await openCalendar();
+      fireEvent.click(day(dialog, /Monday, June 15, 2026/));
+      expect(probe().draft).toBe('2026-06-15');
+      act(() => form.reset());
+      await waitFor(() => expect(probe().draft).toBeNull());
+      // The calendar forgot the click too: this one starts a range, it does not finish the old one.
+      fireEvent.click(day(dialog, /Wednesday, June 17, 2026/));
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      await waitFor(() => expect(probe().draft).toBe('2026-06-17'));
+      fireEvent.click(day(dialog, /Thursday, June 18, 2026/));
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith({
+        start: '2026-06-17',
+        end: '2026-06-18',
+      });
+    });
+
+    it('moves the reset to the new form when the form prop changes', () => {
+      const props = {
+        parts,
+        locale: 'en-US',
+        startName: 'a',
+        endName: 'b',
+        defaultValue: { start: '2026-12-01', end: '2026-12-31' },
+      };
+      const forms = (
+        <>
+          <form id="outside" data-slot="form" />
+          <form id="other" data-slot="other" />
+        </>
+      );
+      const { rerender } = render(
+        <>
+          {forms}
+          <Harness {...props} form="outside" />
+        </>
+      );
+      const other = screen.getByTestId('other') as HTMLFormElement;
+      rerender(
+        <>
+          {forms}
+          <Harness {...props} form="other" />
+        </>
+      );
+      expect(startInput().form).toBe(other);
+      type(startInput(), '01/01/2027');
+      commitByBlur(startInput());
+      expect(new FormData(other).get('a')).toBe('2027-01-01');
+      act(() => other.reset());
+      expect(startInput().value).toBe('12/01/2026');
+      expect(new FormData(other).get('a')).toBe('2026-12-01');
+      expect(new FormData(other).get('b')).toBe('2026-12-31');
+    });
+
+    it('checks the days again when the isDateDisabled function changes with the calendar open', async () => {
+      const onValueChange = vi.fn();
+      const blackout = (iso: string) => iso === '2026-06-17';
+      type Rule = ((iso: string) => boolean) | undefined;
+      const control: { setRule: (rule: Rule) => void } = { setRule: () => {} };
+      function Swap() {
+        const [rule, setRule] = useState<Rule>(() => blackout);
+        useEffect(() => {
+          control.setRule = (next) => setRule(() => next);
+        }, []);
+        return (
+          <Harness
+            parts={parts}
+            locale="en-US"
+            isDateDisabled={rule}
+            onValueChange={onValueChange}
+          />
+        );
+      }
+      render(<Swap />);
+      const dialog = await openCalendar();
+      fireEvent.click(day(dialog, /Monday, June 15, 2026/));
+      // Base UI and Radix disable the days past the blackout, and React Aria does within its reach.
+      await waitFor(() => expect(isBlocked(dialog, /Thursday, June 18, 2026/)).toBe(true));
+      act(() => control.setRule(undefined));
+      await waitFor(() => expect(isBlocked(dialog, /Thursday, June 18, 2026/)).toBe(false));
+      // A rule that arrives after the click blocks the days past it, or refuses the range.
+      act(() => control.setRule((iso: string) => iso === '2026-06-24'));
+      await waitFor(() => expect(isBlocked(dialog, /Thursday, June 25, 2026/)).toBe(true));
+      expect(isBlocked(dialog, /Thursday, June 18, 2026/)).toBe(false);
+      fireEvent.click(day(dialog, /Thursday, June 18, 2026/));
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith({
+        start: '2026-06-15',
+        end: '2026-06-18',
+      });
+    });
+
+    it('accepts presets up to the cap, counting both ends, and refuses longer ones before the rule runs', async () => {
+      const start = '2026-01-01';
+      const preset = (days: number) => ({
+        id: `p${days}`,
+        label: `${days} days`,
+        value: () => ({ start, end: addDaysIso(start, days - 1) }),
+      });
+      const rule = vi.fn(() => false);
+      const presets = [preset(3659), preset(3660), preset(3661), preset(3662)];
+      render(<Harness parts={parts} locale="en-US" presets={presets} isDateDisabled={rule} />);
+      const dialog = await openCalendar();
+      const blocked = (label: string) => {
+        const button = within(dialog).getByRole('button', { name: label });
+        return button.hasAttribute('disabled') || button.getAttribute('aria-disabled') === 'true';
+      };
+      expect(blocked('3659 days')).toBe(false);
+      expect(blocked('3660 days')).toBe(false);
+      expect(blocked('3661 days')).toBe(true);
+      expect(blocked('3662 days')).toBe(true);
+      // Two scans of about 3,660 days, plus the days the calendar draws. The longer ones add no scan.
+      expect(rule.mock.calls.length).toBeLessThan(2 * 3660 + 400);
+    });
+
+    it('does not run the rule again on a render that changes nothing for the presets', async () => {
+      const rule = vi.fn(() => false);
+      const presets = [
+        {
+          id: 'a',
+          label: 'Almost ten years',
+          value: () => ({ start: '2026-01-01', end: '2035-12-01' }),
+        },
+        {
+          id: 'b',
+          label: 'Almost ten years later',
+          value: () => ({ start: '2026-02-01', end: '2036-01-01' }),
+        },
+      ];
+      const props = { parts, locale: 'en-US', presets, isDateDisabled: rule } as const;
+      const { rerender } = render(<Harness {...props} />);
+      await openCalendar();
+      const calls = rule.mock.calls.length;
+      expect(calls).toBeGreaterThan(3000);
+      rerender(<Harness {...props} />);
+      rerender(<Harness {...props} />);
+      // The calendar asks about its own days again, a scan of a preset is thousands of calls.
+      expect(rule.mock.calls.length - calls).toBeLessThan(400);
+    });
+
+    it('scans nothing for a preset or a draft when the app passes no rule', async () => {
+      const presets = [
+        {
+          id: 'long',
+          label: 'Ten years',
+          value: () => ({ start: '2026-01-01', end: '2036-01-01' }),
+        },
+        { id: 'huge', label: 'Century', value: () => ({ start: '2000-01-01', end: '2100-01-01' }) },
+      ];
+      const onValueChange = vi.fn();
+      const started = performance.now();
+      render(
+        <Harness parts={parts} locale="en-US" presets={presets} onValueChange={onValueChange} />
+      );
+      const dialog = await openCalendar();
+      const enabled = (label: string) =>
+        within(dialog).getByRole('button', { name: label }).getAttribute('aria-disabled') !==
+          'true' && !within(dialog).getByRole('button', { name: label }).hasAttribute('disabled');
+      expect(enabled('Ten years')).toBe(true);
+      expect(enabled('Century')).toBe(true);
+      // A draft leaves every other day enabled, near and far.
+      fireEvent.click(day(dialog, /Monday, June 15, 2026/));
+      expect(isBlocked(dialog, /Tuesday, June 30, 2026/)).toBe(false);
+      fireEvent.click(day(dialog, /Tuesday, June 30, 2026/));
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith({
+        start: '2026-06-15',
+        end: '2026-06-30',
+      });
+      expect(performance.now() - started).toBeLessThan(5000);
+    });
+  });
+
+  describe('page and locale directions', () => {
+    it('moves the arrows with the rendered grid on a right to left page', async () => {
+      document.documentElement.dir = 'rtl';
+      try {
+        render(<Harness parts={parts} locale="en-US" />);
+        const dialog = await openCalendar();
+        const dayNamed = (text: string) =>
+          within(dialog).getByRole('button', { name: new RegExp(text) });
+        expect(
+          screen
+            .getByTestId(name === 'aria' ? 'date-range-picker-calendar' : 'calendar')
+            .getAttribute('dir')
+        ).toBe('rtl');
+        const today = dayNamed('Monday, June 15, 2026');
+        act(() => today.focus());
+        fireEvent.keyDown(today, { key: 'ArrowLeft' });
+        await waitFor(() =>
+          expect(dayNamed('Tuesday, June 16, 2026').matches(':focus')).toBe(true)
+        );
+        fireEvent.keyDown(dayNamed('Tuesday, June 16, 2026'), { key: 'ArrowRight' });
+        await waitFor(() => expect(dayNamed('Monday, June 15, 2026').matches(':focus')).toBe(true));
+      } finally {
+        document.documentElement.dir = '';
+      }
     });
   });
 

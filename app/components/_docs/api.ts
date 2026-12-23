@@ -1016,7 +1016,7 @@ export const dateRangePickerApi: ApiProp[] = [
     type: '(iso: string) => boolean',
     defaultValue: 'undefined',
     description:
-      'Marks a date as unavailable. It is disabled in the calendar, and a range that would cross it cannot be picked there (the days past it are disabled while the first click is open, and React Aria also refuses a range picked across months with an announcement). Presets with an unavailable end, or an unavailable day inside (up to 3660 days, longer ones are refused), are disabled. A typed unavailable end is committed and reported as "unavailable".',
+      'Marks a date as unavailable. It is disabled in the calendar, and a range that would cross it cannot be picked there (the days past it are disabled while the first click is open, and React Aria also refuses a range picked across months with an announcement). Presets with an unavailable end, or an unavailable day inside (up to 3660 days with both ends counted, longer ones are refused), are disabled. The days are checked again when the function changes, so define it outside the component or memoize it with useCallback. A typed unavailable end is committed and reported as "unavailable".',
   },
   {
     name: 'locale',

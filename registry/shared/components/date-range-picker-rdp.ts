@@ -53,6 +53,7 @@ export function useDateRangePickerDayPicker() {
     labels,
     dir,
     isDisabled,
+    unavailableRule,
     selectRange,
     setDraft,
     clearDraft,
@@ -73,9 +74,10 @@ export function useDateRangePickerDayPicker() {
   const selected = toDayPickerRange(draft, start, end);
   // With a start chosen, the days past an unavailable day cannot end the range. They are disabled
   // like in React Aria, instead of ignoring the click.
+  // Only an `isDateDisabled` rule can block the middle of a range, and a new function checks again.
   const blocking = useMemo(
-    () => (draft ? findBlockingDays(draft, isDisabled) : null),
-    [draft, isDisabled]
+    () => (draft && unavailableRule ? findBlockingDays(draft, isDisabled) : null),
+    [draft, isDisabled, unavailableRule]
   );
 
   return {

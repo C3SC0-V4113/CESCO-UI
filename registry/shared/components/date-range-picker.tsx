@@ -37,6 +37,7 @@ import {
 } from '../lib/date-range-picker-labels';
 import {
   MAX_PRESET_DAYS,
+  countRangeDays,
   getDefaultDateRangePresets,
   rangeHasUnavailableDay,
   type DateRangeIso,
@@ -160,8 +161,10 @@ export type DateRangePickerContextValue = DateRangePickerState & {
   announce: (message: string) => void;
   /** True when only `isDateDisabled` rejects the date, not `min` and `max`. */
   isUnavailable: (iso: string) => boolean;
-  /** True when the app passed `isDateDisabled`, so the days inside a range have to be checked. */
-  hasUnavailableRule: boolean;
+  /** The `isDateDisabled` the app passed, or `undefined`. Its identity tells the calendar to check again. */
+  unavailableRule: ((iso: string) => boolean) | undefined;
+  /** Changes whenever the root drops an unfinished click on its own. */
+  draftEpoch: number;
   /** Called by the calendar when the end is chosen. Sets the range, announces it and closes. */
   selectRange: (start: string, end: string) => void;
   /** Called by a preset. Always announces, because the calendar does not. */
@@ -320,9 +323,15 @@ function useDateRangeValue(
   const value = useMemo<DateRangeValue>(() => ({ start, end }), [start, end]);
   const valueRef = useRef(value);
   const onValueChangeRef = useRef(onValueChange);
+  // What the user proposed to a controlled parent and the parent has not applied. Typing and blur
+  // propose the same range, so a proposal is sent once, until the edit ends or the prop changes.
+  const proposedRef = useRef<DateRangeValue | null>(null);
+  const previousValueRef = useRef(value);
   // Bumped after a controlled change, so a parent that keeps the old range takes the picker back to it.
   const [, setRevision] = useState(0);
   useIsomorphicLayoutEffect(() => {
+    if (previousValueRef.current !== value) proposedRef.current = null;
+    previousValueRef.current = value;
     valueRef.current = value;
     onValueChangeRef.current = onValueChange;
     if (startHiddenRef.current) startHiddenRef.current.value = value.start ?? '';
@@ -333,16 +342,30 @@ function useDateRangeValue(
       const normalized = normalizeRange(next);
       const current = valueRef.current;
       if (normalized.start === current.start && normalized.end === current.end) return;
+      const proposed = proposedRef.current;
+      if (
+        controlled &&
+        proposed &&
+        proposed.start === normalized.start &&
+        proposed.end === normalized.end
+      ) {
+        return;
+      }
       valueRef.current = normalized;
       // The hidden inputs are current before the browser submits a form on Enter.
       if (startHiddenRef.current) startHiddenRef.current.value = normalized.start ?? '';
       if (endHiddenRef.current) endHiddenRef.current.value = normalized.end ?? '';
       if (!controlled) setInternal(normalized);
+      else proposedRef.current = normalized;
       onValueChangeRef.current?.(normalized);
       if (controlled) setRevision((count) => count + 1);
     },
     [controlled, startHiddenRef, endHiddenRef]
   );
+  /** Ends an edit: the next proposal of the same range is a new one. */
+  const settle = useCallback(() => {
+    proposedRef.current = null;
+  }, []);
   const setStart = useCallback(
     (start: string | null) => setValue({ start, end: valueRef.current.end }),
     [setValue]
@@ -351,7 +374,7 @@ function useDateRangeValue(
     (end: string | null) => setValue({ start: valueRef.current.start, end }),
     [setValue]
   );
-  return { value, valueRef, setValue, setStart, setEnd };
+  return { value, valueRef, setValue, setStart, setEnd, settle };
 }
 
 /** The reason a range is not allowed, or `null`. Ends are checked before their order. */
@@ -423,7 +446,7 @@ export function useDateRangePickerCore(
     []
   );
 
-  const { value, valueRef, setValue, setStart, setEnd } = useDateRangeValue(
+  const { value, valueRef, setValue, setStart, setEnd, settle } = useDateRangeValue(
     props,
     startHiddenRef,
     endHiddenRef
@@ -456,6 +479,7 @@ export function useDateRangePickerCore(
     labels,
     announce,
     onTextReject: onTextReject && ((text, reason) => onTextReject(text, reason, 'start')),
+    onSettle: settle,
   });
   const endText = useDatePickerText({
     value: value.end,
@@ -465,36 +489,73 @@ export function useDateRangePickerCore(
     labels,
     announce,
     onTextReject: onTextReject && ((text, reason) => onTextReject(text, reason, 'end')),
+    onSettle: settle,
   });
-  const { updateText: updateStartText } = startText;
-  const { updateText: updateEndText } = endText;
+  const { updateText: updateStartText, resync: resyncStart } = startText;
+  const { updateText: updateEndText, resync: resyncEnd } = endText;
   const format = startText.format;
 
   const [draft, setDraftState] = useState<string | null>(null);
+  // Counts the times the root dropped an unfinished click on its own (clear, reset, a chosen range),
+  // so a calendar that keeps the click itself, like React Aria's, can drop it too.
+  const [draftEpoch, setDraftEpoch] = useState(0);
   const clearDraft = useCallback(() => setDraftState(null), []);
+  const resetDraft = useCallback(() => {
+    setDraftState(null);
+    setDraftEpoch((count) => count + 1);
+  }, []);
   const invalidReason = getInvalidReason(value, isOutOfRange, isUnavailable);
 
   const clear = useCallback(() => {
     updateStartText('');
     updateEndText('');
+    settle();
     setValue(EMPTY_RANGE);
-    setDraftState(null);
+    // A parent that declines the change keeps its range, and both texts follow it.
+    resyncStart();
+    resyncEnd();
+    resetDraft();
     announce(labels.cleared);
     startInputRef.current?.focus();
-  }, [updateStartText, updateEndText, setValue, announce, labels]);
+  }, [
+    updateStartText,
+    updateEndText,
+    settle,
+    setValue,
+    resyncStart,
+    resyncEnd,
+    resetDraft,
+    announce,
+    labels,
+  ]);
 
   const choose = useCallback(
     (start: string, end: string, shouldAnnounce: boolean) => {
       updateStartText(formatIsoText(start, locale));
       updateEndText(formatIsoText(end, locale));
+      settle();
       setValue({ start, end });
-      setDraftState(null);
+      resyncStart();
+      resyncEnd();
+      resetDraft();
       if (shouldAnnounce) {
         announce(labels.selectedRange(formatIsoLong(start, locale), formatIsoLong(end, locale)));
       }
       setOpen(false);
     },
-    [announce, labels, locale, setOpen, setValue, updateStartText, updateEndText]
+    [
+      announce,
+      labels,
+      locale,
+      setOpen,
+      setValue,
+      settle,
+      resyncStart,
+      resyncEnd,
+      resetDraft,
+      updateStartText,
+      updateEndText,
+    ]
   );
   const selectRange = useCallback(
     (start: string, end: string) => choose(start, end, announceCalendarSelection),
@@ -512,13 +573,20 @@ export function useDateRangePickerCore(
     [announce, labels, locale]
   );
 
-  useFormReset(startInputRef, () => {
-    const initial = normalizeRange(defaultValue ?? EMPTY_RANGE);
-    updateStartText(format(initial.start));
-    updateEndText(format(initial.end));
-    setDraftState(null);
-    setValue(initial);
-  });
+  useFormReset(
+    startInputRef,
+    () => {
+      const initial = normalizeRange(defaultValue ?? EMPTY_RANGE);
+      updateStartText(format(initial.start));
+      updateEndText(format(initial.end));
+      resetDraft();
+      settle();
+      setValue(initial);
+      resyncStart();
+      resyncEnd();
+    },
+    form
+  );
 
   const hintId = `${generatedId}-hint`;
   const common = {
@@ -591,7 +659,8 @@ export function useDateRangePickerCore(
     triggerRef,
     announce,
     isUnavailable,
-    hasUnavailableRule: props.isDateDisabled !== undefined,
+    unavailableRule: props.isDateDisabled,
+    draftEpoch,
     selectRange,
     selectPreset,
     setDraft,
@@ -606,39 +675,44 @@ export function useDateRangeInputProps(field: DateRangeField, handlers: DatePick
   return useDateTextInputProps(inputs[field], handlers);
 }
 
+/** Whether a preset range can be picked: its ends are allowed and, with an unavailable-date rule, so is every day. */
+function isPresetRangeAllowed(
+  { start, end }: DateRangeIso,
+  isDisabled: (iso: string) => boolean,
+  rule: ((iso: string) => boolean) | undefined
+) {
+  if (!isIso(start) || !isIso(end) || compareIso(start, end) > 0) return false;
+  if (isDisabled(start) || isDisabled(end)) return false;
+  // Without a rule the days between the ends are inside `min` and `max` already.
+  if (!rule) return true;
+  // A range longer than the cap is refused before the rule runs on any of its days.
+  if (countRangeDays(start, end) > MAX_PRESET_DAYS) return false;
+  return !rangeHasUnavailableDay(start, end, rule);
+}
+
 /**
  * What a preset button needs: its label, whether it is allowed and what a click does. A preset is
  * disabled when an end is outside the limits or unavailable, or when an unavailable day falls inside
- * it, because the calendar cannot pick such a range either.
+ * it, because the calendar cannot pick such a range either. The days are checked again only when the
+ * preset's ends, the limits or the `isDateDisabled` function change.
  */
 export function useDateRangePreset(preset: DateRangePreset) {
   const context = useDateRangePickerContext();
-  const {
-    today,
-    locale,
-    weekStartsOn,
-    isDisabled,
-    isUnavailable,
-    hasUnavailableRule,
-    selectPreset,
-  } = context;
+  const { today, locale, weekStartsOn, isDisabled, unavailableRule, selectPreset } = context;
   const [todayAtOpen] = useState(today);
   const range = preset.value({ today: todayAtOpen, locale, weekStartsOn });
-  const allowed = ({ start, end }: DateRangeIso) => {
-    if (!isIso(start) || !isIso(end) || isDisabled(start) || isDisabled(end)) return false;
-    if (compareIso(start, end) > 0) return false;
-    // Without a rule the days between the ends are inside `min` and `max` already.
-    return (
-      !hasUnavailableRule || !rangeHasUnavailableDay(start, end, isUnavailable, MAX_PRESET_DAYS)
-    );
-  };
-  const disabled = context.disabled || context.readOnly || !allowed(range);
+  const { start, end } = range;
+  const rangeAllowed = useMemo(
+    () => isPresetRangeAllowed({ start, end }, isDisabled, unavailableRule),
+    [start, end, isDisabled, unavailableRule]
+  );
+  const disabled = context.disabled || context.readOnly || !rangeAllowed;
   return {
     label: preset.label,
     disabled,
     select() {
       const fresh = preset.value({ today: today(), locale, weekStartsOn });
-      if (allowed(fresh)) selectPreset(fresh);
+      if (isPresetRangeAllowed(fresh, isDisabled, unavailableRule)) selectPreset(fresh);
     },
   };
 }

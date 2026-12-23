@@ -5,10 +5,13 @@ import { cn } from 'cn';
 import {
   useContext,
   useEffect,
+  useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from 'react';
 import { Dialog, I18nProvider, RangeCalendarStateContext, useLocale } from 'react-aria-components';
 
@@ -339,18 +342,36 @@ function DateRangePickerPreset({ preset, onPress, ...props }: DateRangePickerPre
   );
 }
 
+const subscribeToNothing = () => () => {};
+const getPageDirection = () => (document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr');
+const getServerDirection = () => 'ltr';
+
 /**
- * Reads the anchor of the calendar, the day the user picked while the end is still to be chosen, and
- * hands it to the root as the draft. It renders inside a cell, where React Aria's state is in context.
+ * Renders inside a cell, where React Aria's calendar state is in context, and links it to the root:
+ * the anchor (the day picked while the end is still to be chosen) becomes the draft, the day that
+ * has focus is kept for Home and End, and when the root drops an unfinished click (clear, reset, a
+ * preset) the anchor goes too.
  */
-function DraftBridge() {
+function CalendarBridge({ focusedRef }: { focusedRef: RefObject<string | null> }) {
   const state = useContext(RangeCalendarStateContext);
-  const { setDraft } = useDateRangePickerContext();
+  const { setDraft, draftEpoch } = useDateRangePickerContext();
   const anchor = state?.anchorDate
     ? toCalendar(state.anchorDate, new GregorianCalendar()).toString()
     : null;
+  const focusedDay = state?.focusedDate
+    ? toCalendar(state.focusedDate, new GregorianCalendar()).toString()
+    : null;
   // The calendar already announces the anchor, so the root only tracks it.
   useEffect(() => setDraft(anchor), [anchor, setDraft]);
+  useEffect(() => {
+    focusedRef.current = focusedDay;
+  }, [focusedDay, focusedRef]);
+  const seenEpoch = useRef(draftEpoch);
+  useEffect(() => {
+    if (seenEpoch.current === draftEpoch) return;
+    seenEpoch.current = draftEpoch;
+    state?.setAnchorDate(null);
+  }, [draftEpoch, state]);
   return null;
 }
 
@@ -381,12 +402,22 @@ function DateRangePickerCalendarBody({
     announce,
     clearDraft,
     isUnavailable,
+    unavailableRule,
     selectRange,
     today,
   } = useDateRangePickerContext();
-  // React Aria takes the direction from the locale, so an app override has to be applied here.
+  // The grid is laid out with the direction of the page unless the app overrides it, while React
+  // Aria moves focus by the direction of the locale. This is the one direction both follow.
   const { direction: localeDirection } = useLocale();
-  const direction = dir ?? localeDirection;
+  const pageDirection = useSyncExternalStore(
+    subscribeToNothing,
+    getPageDirection,
+    getServerDirection
+  );
+  const direction = dir ?? pageDirection;
+  // The day React Aria has focused, which differs from `focused` when it clamps a move.
+  const focusedRef = useRef<string | null>(null);
+  const remappingRef = useRef(false);
   // Read once per open, so a page left open past midnight is right the next time it opens.
   const [todayAtOpen] = useState(today);
   const months = useDateRangeMonths(numberOfMonths);
@@ -402,8 +433,9 @@ function DateRangePickerCalendarBody({
     <div
       data-slot="date-range-picker-calendar"
       lang={locale}
-      dir={dir}
+      dir={direction}
       onKeyDownCapture={(event) => {
+        if (remappingRef.current) return;
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')) {
           return;
@@ -413,20 +445,31 @@ function DateRangePickerCalendarBody({
         if (event.key === 'Home' || event.key === 'End') {
           event.preventDefault();
           event.stopPropagation();
-          const weekStart = startOfWeek(focused, weekStartsOn);
+          const weekStart = startOfWeek(focusedRef.current ?? focused, weekStartsOn);
           setFocused(clampIso(event.key === 'Home' ? weekStart : addDays(weekStart, 6), min, max));
           return;
         }
-        // The left and right arrows follow the direction React Aria reads from the locale. When the
-        // app overrides it, the arrow that points toward the next day is the other one.
+        // React Aria reads the arrows with the direction of the locale. When the grid is laid out
+        // the other way, the arrow that points toward the next day is the other one, so React Aria
+        // gets that key and moves focus itself, skipping what it skips.
         if (
           direction !== localeDirection &&
           (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
         ) {
           event.preventDefault();
           event.stopPropagation();
-          const towardEnd = (event.key === 'ArrowRight') === (direction === 'ltr');
-          setFocused(clampIso(addDays(focused, towardEnd ? 1 : -1), min, max));
+          remappingRef.current = true;
+          try {
+            event.target.dispatchEvent(
+              new KeyboardEvent('keydown', {
+                key: event.key === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft',
+                bubbles: true,
+                cancelable: true,
+              })
+            );
+          } finally {
+            remappingRef.current = false;
+          }
         }
       }}
     >
@@ -442,7 +485,7 @@ function DateRangePickerCalendarBody({
           const to = toCalendar(next.end, new GregorianCalendar()).toString();
           // React Aria only looks for unavailable days near the first click, so a range picked
           // across months can still hold one. Refuse it and say why.
-          if (rangeHasUnavailableDay(from, to, isUnavailable)) {
+          if (unavailableRule && rangeHasUnavailableDay(from, to, unavailableRule)) {
             announce(labels.rangeUnavailable);
             return;
           }
@@ -458,7 +501,7 @@ function DateRangePickerCalendarBody({
         renderCell={({ date, defaultChildren }) => (
           <>
             {defaultChildren}
-            {toCalendar(date, new GregorianCalendar()).toString() === focused && <DraftBridge />}
+            {date.day === 15 && <CalendarBridge focusedRef={focusedRef} />}
           </>
         )}
         className={cn(

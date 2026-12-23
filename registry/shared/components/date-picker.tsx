@@ -364,16 +364,19 @@ export function useDatePickerLimits({
   const min = isIso(minProp) ? minProp : undefined;
   const max = isIso(maxProp) ? maxProp : undefined;
   const todayRef = useRef({ todayProp, timeZone });
-  const isDateDisabledRef = useRef(isDateDisabled);
   useIsomorphicLayoutEffect(() => {
     todayRef.current = { todayProp, timeZone };
-    isDateDisabledRef.current = isDateDisabled;
   });
   const today = useCallback(() => {
     const current = todayRef.current;
     return isIso(current.todayProp) ? current.todayProp : todayIso(current.timeZone);
   }, []);
-  const isUnavailable = useCallback((iso: string) => Boolean(isDateDisabledRef.current?.(iso)), []);
+  // Follows the function the app passes, so what depends on it checks again when it changes. An app
+  // that passes a new function on every render opts out of the caches built on this one.
+  const isUnavailable = useCallback(
+    (iso: string) => Boolean(isDateDisabled?.(iso)),
+    [isDateDisabled]
+  );
   const isOutOfRange = useCallback(
     (iso: string) =>
       Boolean((min && compareIso(iso, min) < 0) || (max && compareIso(iso, max) > 0)),

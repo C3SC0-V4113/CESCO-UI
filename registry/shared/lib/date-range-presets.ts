@@ -1,8 +1,11 @@
 import {
+  MAX_ISO,
+  MIN_ISO,
   addDays,
   addMonths,
   compareIso,
   endOfMonth,
+  parseIso,
   startOfMonth,
   startOfWeek,
   startOfYear,
@@ -110,44 +113,63 @@ export function sortDateRange({ start, end }: DateRangeEnds): DateRangeEnds {
 }
 
 /**
- * Longest range a preset can have when the app passes `isDateDisabled`. Every day of a preset is
- * checked against it, and a longer one is refused instead of left half checked.
+ * Longest range, in days with both ends counted, a preset can have when the app passes
+ * `isDateDisabled`. Every day of a preset is checked against it, and a longer one is refused before
+ * the rule runs, instead of left half checked.
  */
 export const MAX_PRESET_DAYS = 3660;
 
+const MS_PER_DAY = 86_400_000;
+
+function toDayNumber(iso: string): number {
+  const parts = parseIso(iso);
+  if (!parts) return Number.NaN;
+  const date = new Date(0);
+  date.setUTCFullYear(parts.year, parts.month - 1, parts.day);
+  return Math.round(date.getTime() / MS_PER_DAY);
+}
+
+const fromDayNumber = (day: number) => new Date(day * MS_PER_DAY).toISOString().slice(0, 10);
+
+/** How many days a range covers with both ends counted. A range that ends before it starts covers none. */
+export function countRangeDays(start: string, end: string) {
+  return Math.max(0, toDayNumber(end) - toDayNumber(start) + 1);
+}
+
 /**
  * True when a day from `start` to `end` is unavailable, so the calendar cannot pick that range. The
- * ends are included. Stops after `limit` days and then answers `true`: unchecked days are not trusted.
+ * ends are included. Walks day numbers, not dates, so a decade costs a few milliseconds.
  */
 export function rangeHasUnavailableDay(
   start: string,
   end: string,
-  isUnavailable: (iso: string) => boolean,
-  limit = Number.POSITIVE_INFINITY
+  isUnavailable: (iso: string) => boolean
 ) {
-  let day = start;
-  for (let step = 0; ; step += 1) {
-    if (isUnavailable(day)) return true;
-    if (compareIso(day, end) >= 0) return false;
-    if (step >= limit) return true;
-    day = addDays(day, 1);
+  const last = toDayNumber(end);
+  for (let day = toDayNumber(start); day <= last; day += 1) {
+    if (isUnavailable(fromDayNumber(day))) return true;
   }
+  return false;
 }
 
 /**
- * The nearest unavailable day on each side of `anchor`, up to `limit` days away. A day beyond one of
+ * The nearest blocked day on each side of `anchor`, up to `limit` days away. A day beyond one of
  * them cannot end a range that starts at the anchor, so the calendar disables it.
  */
 export function findBlockingDays(
   anchor: string,
-  isDisabled: (iso: string) => boolean,
+  isBlocked: (iso: string) => boolean,
   limit = MAX_PRESET_DAYS
 ) {
+  const origin = toDayNumber(anchor);
+  const first = toDayNumber(MIN_ISO);
+  const last = toDayNumber(MAX_ISO);
   const nearest = (direction: 1 | -1) => {
-    let day = anchor;
-    for (let step = 0; step < limit; step += 1) {
-      day = addDays(day, direction);
-      if (isDisabled(day)) return day;
+    for (let step = 1; step <= limit; step += 1) {
+      const day = origin + direction * step;
+      if (day < first || day > last) return null;
+      const iso = fromDayNumber(day);
+      if (isBlocked(iso)) return iso;
     }
     return null;
   };
