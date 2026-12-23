@@ -153,6 +153,11 @@
       "registryDependencies": ["input-group", "button"],
       "files": [
         {
+          "path": "registry/shared/hooks/use-default-locale.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-default-locale.ts"
+        },
+        {
           "path": "registry/shared/lib/number-format.ts",
           "type": "registry:lib",
           "target": "lib/number-format.ts"
