@@ -10,6 +10,7 @@ import {
   MultiSelectEmpty,
   MultiSelectInput,
   MultiSelectItem,
+  MultiSelectLoadMore,
   MultiSelectRoot,
   MultiSelectVirtualList,
 } from '@/registry/bases/aria/multi-select/multi-select';
@@ -19,17 +20,17 @@ interface Person {
   label: string;
 }
 
-const TOTAL = 10_000;
 const PAGE_SIZE = 50;
-const everyone: Person[] = Array.from({ length: TOTAL }, (_, index) => ({
+const everyone: Person[] = Array.from({ length: 10_000 }, (_, index) => ({
   value: `person-${index + 1}`,
   label: `Person ${String(index + 1).padStart(5, '0')}`,
 }));
 
-// Stands in for a paged server request: a search text and an offset in, a page and the total out.
-function fetchPeople(query: string, offset: number) {
-  return new Promise<{ options: Person[]; total: number }>((resolve) => {
+// Stands in for a paged server: a search text and an offset in, a page and the total out.
+function fetchPeople(query: string, offset: number, fail = false) {
+  return new Promise<{ options: Person[]; total: number }>((resolve, reject) => {
     setTimeout(() => {
+      if (fail) return reject(new Error('Network error'));
       const matches = everyone.filter((person) =>
         person.label.toLowerCase().includes(query.trim().toLowerCase())
       );
@@ -38,7 +39,7 @@ function fetchPeople(query: string, offset: number) {
   });
 }
 
-// A small debounced value. Debouncing is not built into the component: compose it where you search.
+// Compose the debounce where you search: it is not built into the component.
 function useDebouncedValue<T>(value: T, delay: number) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -48,56 +49,45 @@ function useDebouncedValue<T>(value: T, delay: number) {
   return debounced;
 }
 
-type Result = { query: string; options: Person[]; total: number; failed: boolean };
-
-// The loaded pages of one search. A newer search or a failed page never mixes with older results.
+// The loaded pages of one search. An answer to an older search is ignored.
 function usePagedPeople(query: string) {
-  const [result, setResult] = useState<Result | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const generation = useRef(0);
+  const [page, setPage] = useState({ query: '', options: [] as Person[], total: 0 });
+  const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle');
+  const latest = useRef(0);
+  const failedOnce = useRef(false);
 
   useEffect(() => {
-    const current = ++generation.current;
+    const id = ++latest.current;
     void fetchPeople(query, 0).then(({ options, total }) => {
-      if (current !== generation.current) return;
-      setLoadingMore(false);
-      setResult({ query, options, total, failed: false });
+      if (id !== latest.current) return;
+      setPage({ query, options, total });
+      setMore('idle');
     });
   }, [query]);
 
   const loadMore = () => {
-    if (!result || loadingMore) return;
-    const current = generation.current;
-    setLoadingMore(true);
-    fetchPeople(result.query, result.options.length).then(
-      (page) => {
-        if (current !== generation.current) return;
-        setLoadingMore(false);
-        setResult(
-          (current) =>
-            current && {
-              ...current,
-              options: [...current.options, ...page.options],
-              failed: false,
-            }
-        );
+    const id = latest.current;
+    const offset = page.options.length;
+    // The third page fails once, to show the Retry row.
+    const fail = offset === 100 && !failedOnce.current;
+    failedOnce.current ||= fail;
+    setMore('loading');
+    fetchPeople(page.query, offset, fail).then(
+      ({ options }) => {
+        if (id !== latest.current) return;
+        setPage((current) => ({ ...current, options: [...current.options, ...options] }));
+        setMore('idle');
       },
-      () => {
-        if (current !== generation.current) return;
-        setLoadingMore(false);
-        setResult((current) => current && { ...current, failed: true });
-      }
+      () => id === latest.current && setMore('error')
     );
   };
 
   return {
-    options: result?.options ?? [],
-    total: result?.total,
+    options: page.options,
+    total: page.total,
     // Loading until the results answer the text that is typed now.
-    loading: result === null || result.query !== query,
-    loadingMore,
-    failed: result?.failed ?? false,
-    hasMore: result !== null && result.options.length < result.total,
+    loading: page.query !== query,
+    more,
     loadMore,
   };
 }
@@ -123,16 +113,16 @@ export default function InfiniteVirtualExample() {
       </MultiSelectChips>
       <MultiSelectContent>
         <MultiSelectEmpty />
-        <MultiSelectVirtualList
-          hasSelectAll
-          total={people.total}
-          hasMore={people.hasMore}
-          loadingMore={people.loadingMore}
-          loadError={people.failed}
-          onLoadMore={people.loadMore}
-        >
+        <MultiSelectVirtualList hasSelectAll>
           {(option) => <MultiSelectItem key={option.value} option={option} />}
         </MultiSelectVirtualList>
+        <MultiSelectLoadMore
+          hasMore={people.options.length < people.total}
+          total={people.total}
+          loading={people.more === 'loading'}
+          error={people.more === 'error'}
+          onLoadMore={people.loadMore}
+        />
       </MultiSelectContent>
       <MultiSelectClear />
     </MultiSelectRoot>
