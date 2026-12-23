@@ -186,10 +186,13 @@ function buildListModel(input: ListModelInput): ListModel {
 
 function Provider({ children, presentation }: { children: ReactNode; presentation: Presentation }) {
   const state = useMultiSelect();
-  const { query, onSearchChange, selectFromList, createItem, createFromList } =
+  const { query, onSearchChange, selectFromList, createItem, createFromList, queryRevision } =
     useMultiSelectSearchOwner();
   const { contains } = useFilter({ sensitivity: 'base' });
-  const searchContext = useMemo(() => ({ query, onSearchChange }), [query, onSearchChange]);
+  const searchContext = useMemo(
+    () => ({ query, onSearchChange, queryRevision }),
+    [query, onSearchChange, queryRevision]
+  );
   const optionValuesByKey = new Map(
     [...state.options, ...state.selectedOptions].map((option) => [
       optionKey(option.value),

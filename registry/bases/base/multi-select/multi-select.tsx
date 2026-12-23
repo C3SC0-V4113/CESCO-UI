@@ -78,8 +78,21 @@ function Provider({
 }) {
   const state = useMultiSelect();
   const search = useMultiSelectSearchOwner();
-  const { query, onSearchChange, selectFromList, createItem, createFromList } = search;
-  const searchValue = useMemo(() => ({ query, onSearchChange }), [query, onSearchChange]);
+  const {
+    query,
+    onSearchChange,
+    selectFromList,
+    createItem,
+    createFromList,
+    queryRevision,
+    isStaleClear,
+    armStaleClear,
+    disarmStaleClear,
+  } = search;
+  const searchValue = useMemo(
+    () => ({ query, onSearchChange, queryRevision }),
+    [query, onSearchChange, queryRevision]
+  );
   const [open, setOpen] = useState(false);
   const selectionCommitted = useRef(false);
   const { contains } = ComboboxPrimitive.useFilter();
@@ -119,14 +132,22 @@ function Provider({
             (presentation !== 'chips' || state.keepSearchOnSelect || !selectionCommitted.current)
           )
             eventDetails.cancel();
-          else setOpen(nextOpen);
+          else {
+            if (nextOpen) disarmStaleClear();
+            setOpen(nextOpen);
+          }
         }}
         onInputValueChange={(next, eventDetails) => {
           if (eventDetails.isItemPress) {
             eventDetails.cancel();
             return;
           }
+          if (isStaleClear(next, eventDetails.reason)) return;
           onSearchChange(next);
+        }}
+        onOpenChangeComplete={() => {
+          // The primitive's own clear follows this callback synchronously, so end the guard after it.
+          queueMicrotask(disarmStaleClear);
         }}
         value={selected}
         disabled={state.disabled}
@@ -141,7 +162,10 @@ function Provider({
             selectionCommitted.current = false;
             createFromList((cleared) => {
               selectionCommitted.current = true;
-              if (presentation === 'chips' && cleared) setOpen(false);
+              if (presentation === 'chips' && cleared) {
+                armStaleClear();
+                setOpen(false);
+              }
             });
             return;
           }
@@ -160,8 +184,10 @@ function Provider({
                 presentation === 'chips' &&
                 !state.keepSearchOnSelect &&
                 queryAtSelection.trim() !== ''
-              )
+              ) {
+                armStaleClear();
                 setOpen(false);
+              }
             });
           } else state.setValue(next);
         }}
