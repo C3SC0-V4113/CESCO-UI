@@ -185,8 +185,10 @@ for (const base of bases) {
       );
       await expect(link.locator('[data-slot="truncated-text"]')).not.toHaveAttribute('tabindex');
 
+      // A key press first, so the focus counts as keyboard focus (focus-visible).
+      await page.keyboard.press('Shift');
       await link.focus();
-      const tooltip = page.getByRole('tooltip');
+      const tooltip = page.locator('[data-slot="tooltip-content"]');
       await expect(tooltip).toContainText('Open the customer record');
       await expect(tooltip).not.toContainText('Ana Torres');
       await page.keyboard.press('Escape');
