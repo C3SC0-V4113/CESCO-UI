@@ -225,7 +225,7 @@ function DatePickerContent({
         event.preventDefault();
         triggerRef.current?.focus();
       }}
-      className="w-auto max-w-[calc(100vw-1rem)] motion-reduce:animate-none! motion-reduce:transition-none!"
+      className="max-h-(--radix-popover-content-available-height) w-auto max-w-[calc(100vw-1rem)] overflow-y-auto motion-reduce:animate-none! motion-reduce:transition-none!"
     >
       <DatePickerHydrationGate>
         <div

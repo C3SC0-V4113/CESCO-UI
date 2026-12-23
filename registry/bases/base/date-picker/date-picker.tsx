@@ -220,7 +220,7 @@ function DatePickerContent({
       aria-label={ariaLabel}
       initialFocus={() => findFocusableDay(layoutRef.current)}
       finalFocus={triggerRef as RefObject<HTMLElement | null>}
-      className="w-auto max-w-[calc(100vw-1rem)] motion-reduce:animate-none! motion-reduce:transition-none!"
+      className="max-h-(--available-height) w-auto max-w-[calc(100vw-1rem)] overflow-y-auto motion-reduce:animate-none! motion-reduce:transition-none!"
     >
       <DatePickerHydrationGate>
         <div
