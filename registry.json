@@ -276,9 +276,19 @@
       "name": "truncated-text",
       "type": "registry:component",
       "title": "Truncated Text",
-      "description": "Text that is cut off with an ellipsis after a number of lines, with a hook that reports whether it is truncated right now. Shows the full text until the browser has taken over and in print.",
-      "dependencies": ["cn"],
+      "description": "Text that is cut off with an ellipsis after a number of lines. The clamp is plain CSS in the server HTML, so it works without JavaScript in any framework. Inside a root, a hook reports whether it is truncated right now.",
+      "dependencies": ["class-variance-authority", "cn"],
       "files": [
+        {
+          "path": "registry/shared/lib/truncated-text-variants.ts",
+          "type": "registry:lib",
+          "target": "lib/truncated-text-variants.ts"
+        },
+        {
+          "path": "registry/shared/components/truncated-text-static.tsx",
+          "type": "registry:component",
+          "target": "components/truncated-text-static.tsx"
+        },
         {
           "path": "registry/shared/components/truncated-text.tsx",
           "type": "registry:component",

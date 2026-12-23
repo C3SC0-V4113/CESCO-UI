@@ -1,6 +1,5 @@
 'use client';
 
-import { cn } from 'cn';
 import {
   createContext,
   useCallback,
@@ -10,38 +9,22 @@ import {
   useLayoutEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
-  type ComponentProps,
   type ReactNode,
   type Ref,
 } from 'react';
 
-export type TruncatedTextLines = 1 | 2 | 3 | 4 | 5 | 6 | 'none';
-export type TruncatedTextWidth = 'none' | 'full' | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+import { TruncatedTextStatic, type TruncatedTextStaticProps } from './truncated-text-static';
 
-/**
- * Classes per `lines` value. Every string is a static literal so Tailwind and the design
- * system linter can read it. Print always shows the full, wrapped text.
- */
-const linesClasses: Record<TruncatedTextLines, string> = {
-  1: 'block truncate print:overflow-visible print:text-clip print:whitespace-normal print:wrap-anywhere',
-  2: 'block line-clamp-2 wrap-anywhere print:line-clamp-none',
-  3: 'block line-clamp-3 wrap-anywhere print:line-clamp-none',
-  4: 'block line-clamp-4 wrap-anywhere print:line-clamp-none',
-  5: 'block line-clamp-5 wrap-anywhere print:line-clamp-none',
-  6: 'block line-clamp-6 wrap-anywhere print:line-clamp-none',
-  none: 'block wrap-anywhere',
-};
+import type { TruncatedTextLines } from '../lib/truncated-text-variants';
 
-const widthClasses: Record<TruncatedTextWidth, string> = {
-  none: '',
-  full: 'max-w-full',
-  xs: 'max-w-xs',
-  sm: 'max-w-sm',
-  md: 'max-w-md',
-  lg: 'max-w-lg',
-  xl: 'max-w-xl',
-};
+// Types only. The values live in their own server-safe files, because a value re-exported from a
+// client module cannot be called from a Server Component.
+export type {
+  TruncatedTextLines,
+  TruncatedTextVariantsOptions,
+  TruncatedTextWidth,
+} from '../lib/truncated-text-variants';
+export type { TruncatedTextStaticProps } from './truncated-text-static';
 
 type Measurement = {
   /** Reads the layout only. Never writes to the DOM, so many reads can run in one batch. */
@@ -84,13 +67,6 @@ function isOverflowing(element: HTMLElement, lines: TruncatedTextLines) {
   return element.scrollHeight > element.clientHeight;
 }
 
-// The clamp is a client-only enhancement. The server snapshot and the hydration render report
-// `false`, so the text is complete and wrapped until the browser has taken over; browsers without
-// ResizeObserver never clamp, because the overflow could not be detected.
-const subscribeNever = () => () => undefined;
-const canClamp = () => typeof ResizeObserver !== 'undefined';
-const cannotClamp = () => false;
-
 type TruncatedTextState = { isTruncated: boolean | null };
 
 const StateContext = createContext<TruncatedTextState | null>(null);
@@ -115,7 +91,7 @@ export function TruncatedText({ children }: TruncatedTextRootProps) {
 
 /**
  * Whether the text is cut off right now. `null` means it has not been measured yet: on the
- * server, on the first client render, and while the text is still shown in full.
+ * server, on the first client render, and when ResizeObserver is not available.
  */
 export function useTruncatedText(): TruncatedTextState {
   const state = useContext(StateContext);
@@ -123,12 +99,7 @@ export function useTruncatedText(): TruncatedTextState {
   return state;
 }
 
-export type TruncatedTextContentProps = Omit<ComponentProps<'span'>, 'title'> & {
-  /** Lines to show before the text is cut off. `'none'` shows all of it. */
-  lines?: TruncatedTextLines;
-  /** Maximum width of the text. Use `className` for any other layout. */
-  width?: TruncatedTextWidth;
-};
+export type TruncatedTextContentProps = TruncatedTextStaticProps;
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
   if (typeof ref === 'function') ref(value);
@@ -136,20 +107,25 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
 }
 
 /**
- * The text that is cut off. It renders the full, wrapped text on the server, on the first client
- * render, without JavaScript and in print; the clamp is switched on from an effect.
+ * The text that is cut off. The clamp is CSS and is in the server HTML, so the first paint is
+ * already final. Without a `TruncatedText` around it, it is the pure `TruncatedTextStatic`: no
+ * effects, no observers and no `data-truncated`. Inside a `TruncatedText`, it also measures the
+ * overflow and reports it through `useTruncatedText` and `data-truncated`.
  */
-export function TruncatedTextContent({
+export function TruncatedTextContent(props: TruncatedTextContentProps) {
+  const hasRoot = useContext(SetterContext) !== null;
+  return hasRoot ? <MeasuredTruncatedTextContent {...props} /> : <TruncatedTextStatic {...props} />;
+}
+
+function MeasuredTruncatedTextContent({
   lines = 1,
   width = 'full',
-  className,
   ref,
   ...props
 }: TruncatedTextContentProps) {
-  const { isTruncated } = useTruncatedText();
   const setIsTruncated = useContext(SetterContext)!;
+  const state = useContext(StateContext);
   const [element, setElement] = useState<HTMLSpanElement | null>(null);
-  const clamped = useSyncExternalStore(subscribeNever, canClamp, cannotClamp);
   const refCallback = useCallback(
     (node: HTMLSpanElement | null) => {
       setElement(node);
@@ -159,18 +135,19 @@ export function TruncatedTextContent({
   );
 
   const measure = useEffectEvent((): boolean | null => {
-    if (!element || !clamped) return null;
+    if (!element || typeof ResizeObserver === 'undefined') return null;
     return isOverflowing(element, lines);
   });
 
   // Reads the layout after every commit that can change it, before the browser paints.
   useLayoutEffect(() => {
     setIsTruncated(measure());
-  }, [element, clamped, lines, width, className, props.dir, setIsTruncated]);
+  }, [element, lines, width, props.className, props.dir, setIsTruncated]);
 
-  // Resizes of the box and changes of the font, the text or its children.
+  // Resizes of the box and changes of the font, the text or its children. Without ResizeObserver
+  // the overflow cannot be detected, so nothing is observed and the state stays `null`.
   useEffect(() => {
-    if (!element || !clamped) return;
+    if (!element || typeof ResizeObserver === 'undefined') return;
     const stopObservingSize = observeSize(element, { read: measure, publish: setIsTruncated });
 
     let frame = 0;
@@ -198,20 +175,15 @@ export function TruncatedTextContent({
       if (frame) cancelAnimationFrame(frame);
       fonts?.removeEventListener?.('loadingdone', remeasure);
     };
-  }, [element, clamped, setIsTruncated]);
+  }, [element, setIsTruncated]);
 
-  const truncated = clamped && lines !== 'none' ? isTruncated : false;
+  const truncated = lines !== 'none' && state?.isTruncated === true;
 
   return (
-    <span
-      data-slot="truncated-text"
+    <TruncatedTextStatic
+      lines={lines}
+      width={width}
       data-truncated={truncated ? '' : undefined}
-      className={cn(
-        'min-w-0',
-        linesClasses[clamped ? lines : 'none'],
-        widthClasses[width],
-        className
-      )}
       ref={refCallback}
       {...props}
     />
