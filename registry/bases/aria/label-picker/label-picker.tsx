@@ -115,7 +115,8 @@ export function LabelPickerClear() {
   return <MultiSelectClear />;
 }
 
-// The `id` is read by React Aria's collection to key the row, it is not rendered.
+// React Aria keys a collection row by its `id` prop (else by its index) and caches rows per option.
+// The `id` is read by that collection to key the row, it is not rendered.
 function CreateRow({
   item,
 }: {
@@ -165,7 +166,7 @@ export function LabelPickerList({
         ) : (
           <MultiSelectItem option={option} />
         );
-        // React Aria keys a row by its `id` prop (or else by its index), also for custom rows.
+        // Local to React Aria: give every row, also custom ones, a stable key.
         return isValidElement<{ id?: string }>(row)
           ? cloneElement(row, { id: `label-picker:${typeof option.value}:${option.value}` })
           : row;

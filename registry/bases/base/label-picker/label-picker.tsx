@@ -1,6 +1,6 @@
 'use client';
 
-import { cloneElement, isValidElement, type ComponentProps, type ReactNode } from 'react';
+import { type ComponentProps, type ReactNode } from 'react';
 
 import {
   MultiSelectChipList,
@@ -115,13 +115,7 @@ export function LabelPickerClear() {
   return <MultiSelectClear />;
 }
 
-// The `id` is read by React Aria's collection to key the row, it is not rendered.
-function CreateRow({
-  item,
-}: {
-  id: string;
-  item: Parameters<typeof MultiSelectCreate>[0]['item'];
-}) {
+function CreateRow({ item }: { item: Parameters<typeof MultiSelectCreate>[0]['item'] }) {
   const color = useNextLabelColor();
   return (
     <MultiSelectCreate item={item}>
@@ -150,9 +144,7 @@ export function LabelPickerList({
   return (
     <MultiSelectList
       hasSelectAll={hasSelectAll}
-      createItem={(item) => (
-        <CreateRow key="label-picker-create" id="label-picker-create" item={item} />
-      )}
+      createItem={(item) => <CreateRow key="label-picker-create" item={item} />}
     >
       {(option) => {
         const label = byId.get(option.value);
@@ -165,10 +157,7 @@ export function LabelPickerList({
         ) : (
           <MultiSelectItem option={option} />
         );
-        // React Aria keys a row by its `id` prop (or else by its index), also for custom rows.
-        return isValidElement<{ id?: string }>(row)
-          ? cloneElement(row, { id: `label-picker:${typeof option.value}:${option.value}` })
-          : row;
+        return row;
       }}
     </MultiSelectList>
   );
