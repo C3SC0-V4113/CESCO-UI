@@ -219,6 +219,7 @@ test.describe('with motion', () => {
     await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
     const section = page.locator('#fixture-no-toggle');
     await expect(section.locator('[data-slot="marquee"]')).toBeVisible();
+    await hydrated(page);
     await frames(page, 20);
     await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
     await expect(section.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
@@ -578,24 +579,57 @@ test.describe('the pause control is required', () => {
     page,
   }) => {
     const section = await open(page, 'default');
-    // Only this fixture is left on the page, so the huge viewport is not laid out for every other one.
-    await page.evaluate(() => {
-      document
-        .querySelectorAll('main > section:not(#fixture-default)')
-        .forEach((node) => node.remove());
-      // Something else to tab to, so Tab moves focus inside the page.
-      const next = document.createElement('button');
-      next.textContent = 'Next';
-      document.querySelector('main')!.append(next);
-    });
+    // Ten tiles wide is past the limit of eight copies, whatever the page keeps around the marquee.
+    const tile = await section
+      .locator('[data-slot="marquee-probe"]')
+      .evaluate((element) => element.getBoundingClientRect().width);
     await toggle(section).focus();
-    await page.setViewportSize({ width: 6000, height: 900 });
+    await page.setViewportSize({ width: Math.ceil(tile * 10), height: 900 });
     await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
     await expect(toggle(section)).toBeFocused();
     await expect(toggle(section)).toHaveAttribute('aria-disabled', 'true');
-    // Focus leaves the toggle for the next control, and only then is it removed.
-    await page.getByRole('button', { name: 'Next' }).focus();
+    await page.keyboard.press('Tab');
     await expect(toggle(section)).toHaveCount(0);
+  });
+
+  test('settles at the width where the copy count crosses the limit instead of flickering', async ({
+    page,
+  }) => {
+    const section = await open(page, 'default');
+    // A width at which one more pixel needs one more copy than the limit allows. The moving row
+    // must not change the width it is counted against, or this flips on every frame.
+    const tile = await section
+      .locator('[data-slot="marquee-probe"]')
+      .evaluate((element) => element.getBoundingClientRect().width);
+    for (const width of [
+      Math.floor(tile * 8) - 40,
+      Math.floor(tile * 8) + 24,
+      Math.ceil(tile * 10),
+    ]) {
+      await page.setViewportSize({ width, height: 900 });
+      await frames(page, 10);
+      const flips = await page.evaluate(
+        (count) =>
+          new Promise<number>((resolve) => {
+            const root = document.querySelector('#fixture-default [data-slot="marquee"]')!;
+            let changes = 0;
+            const observer = new MutationObserver(() => (changes += 1));
+            observer.observe(root.querySelector('[data-slot="marquee-content"]')!, {
+              attributes: true,
+              attributeFilter: ['data-enhanced'],
+            });
+            let left = count;
+            const tick = () => {
+              if (--left > 0) return requestAnimationFrame(tick);
+              observer.disconnect();
+              resolve(changes);
+            };
+            requestAnimationFrame(tick);
+          }),
+        30
+      );
+      expect(flips).toBe(0);
+    }
   });
 });
 

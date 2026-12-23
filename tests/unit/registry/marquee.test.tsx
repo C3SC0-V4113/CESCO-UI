@@ -566,7 +566,12 @@ describe('marquee registry item', () => {
     expect(rules).toContain('data-inline-direction');
     // Every rule is scoped to the part that owns the state, never to a root ancestor.
     expect(rules).not.toMatch(/\[data-slot="marquee"\]/);
-    // Only transform moves: no will-change and no layout property is declared.
-    expect(JSON.stringify(css)).not.toMatch(/"(will-change|left|top|width|margin[a-z-]*)":/);
+    // The keyframes only ever animate transform, and nothing promotes layers by hand.
+    for (const name of ['@keyframes cesco-marquee-x', '@keyframes cesco-marquee-y']) {
+      const frames = css[name] as Record<string, Record<string, string>>;
+      expect(Object.keys(frames).sort()).toEqual(['from', 'to']);
+      for (const step of Object.values(frames)) expect(Object.keys(step)).toEqual(['transform']);
+    }
+    expect(JSON.stringify(css)).not.toContain('will-change');
   });
 });
