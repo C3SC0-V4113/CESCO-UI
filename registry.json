@@ -335,6 +335,11 @@
           "target": "lib/date-picker-labels.ts"
         },
         {
+          "path": "registry/shared/lib/date-picker-utils.ts",
+          "type": "registry:lib",
+          "target": "lib/date-picker-utils.ts"
+        },
+        {
           "path": "registry/shared/components/date-picker.tsx",
           "type": "registry:component",
           "target": "components/date-picker/date-picker-core.tsx"

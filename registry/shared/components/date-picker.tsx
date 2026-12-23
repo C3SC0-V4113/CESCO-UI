@@ -28,11 +28,13 @@ import {
   getWeekStartsOn,
   parseDateText,
 } from '../lib/date-intl';
-import { compareIso, isIso, todayIso, type WeekStart } from '../lib/date-iso';
+import { compareIso, isIso, normalizeIso, todayIso, type WeekStart } from '../lib/date-iso';
 import { DEFAULT_DATE_PICKER_LABELS, type DatePickerLabels } from '../lib/date-picker-labels';
+import { assignRef, mergeIds } from '../lib/date-picker-utils';
 import { getDefaultDatePresets, type DatePreset } from '../lib/date-presets';
 
-const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+export const useIsomorphicLayoutEffect =
+  typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** Why the committed value is not allowed. The field keeps the value and lets the schema report it. */
 export type DateInvalidReason = 'out-of-range' | 'unavailable';
@@ -81,7 +83,7 @@ export type DatePickerCalendarProps = {
   className?: string;
 };
 
-type Announcement = { text: string; count: number };
+export type DatePickerAnnouncement = { text: string; count: number };
 
 /** The state `useDatePicker` returns to custom parts and to the app. */
 export type DatePickerState = {
@@ -203,7 +205,7 @@ export function useDatePicker(): DatePickerState {
 }
 
 /** Visually hidden polite live region. */
-export function DatePickerLiveRegion({ announcement }: { announcement: Announcement }) {
+export function DatePickerLiveRegion({ announcement }: { announcement: DatePickerAnnouncement }) {
   return (
     <span
       data-slot="date-picker-live-region"
@@ -245,7 +247,7 @@ export function DatePickerHiddenInput() {
 }
 
 /** The hidden form input, the format hint and the live region every root renders after its parts. */
-export function DatePickerSupport({ announcement }: { announcement: Announcement }) {
+export function DatePickerSupport({ announcement }: { announcement: DatePickerAnnouncement }) {
   return (
     <>
       <DatePickerHiddenInput />
@@ -264,24 +266,12 @@ export function DatePickerHydrationGate({ children }: { children: ReactNode }) {
   return hydrated ? <>{children}</> : null;
 }
 
-function assignRef<T>(ref: Ref<T> | undefined, node: T | null) {
-  if (typeof ref === 'function') ref(node);
-  else if (ref) ref.current = node;
-}
-
-function mergeIds(...ids: (string | undefined | false)[]): string | undefined {
-  const merged = ids.filter(Boolean).join(' ').trim();
-  return merged || undefined;
-}
-
 export type DatePickerCoreOptions = {
   /** Locale to use when the app passes none, for example the one an `I18nProvider` provides. */
   fallbackLocale?: string;
   /** False when the calendar announces the chosen date itself (React Aria). Presets always announce. */
   announceCalendarSelection?: boolean;
 };
-
-const normalizeIso = (next: string | null | undefined) => (isIso(next) ? next : null);
 
 /** The committed value, controlled or not. Anything that is not a valid ISO date is `null`. */
 function useDatePickerValue(
@@ -314,13 +304,13 @@ function useDatePickerValue(
   return { value, valueRef, setValue };
 }
 
-function useDatePickerOpen({
+export function useDatePickerOpen({
   open: openProp,
   defaultOpen = false,
   onOpenChange,
   disabled = false,
   readOnly = false,
-}: DatePickerCoreProps) {
+}: Pick<DatePickerCoreProps, 'open' | 'defaultOpen' | 'onOpenChange' | 'disabled' | 'readOnly'>) {
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const open = (openProp ?? internalOpen) && !disabled && !readOnly;
   const onOpenChangeRef = useRef(onOpenChange);
@@ -338,8 +328,8 @@ function useDatePickerOpen({
   return { open, setOpen };
 }
 
-function useAnnouncement() {
-  const [announcement, setAnnouncement] = useState<Announcement>({ text: '', count: 0 });
+export function useAnnouncement() {
+  const [announcement, setAnnouncement] = useState<DatePickerAnnouncement>({ text: '', count: 0 });
   const announce = useCallback((text: string) => {
     setAnnouncement((current) => ({ text, count: current.count + 1 }));
   }, []);
@@ -347,13 +337,13 @@ function useAnnouncement() {
 }
 
 /** Today and the rules that block a date. `min`, `max` and `isDateDisabled` are read when called. */
-function useDatePickerLimits({
+export function useDatePickerLimits({
   min: minProp,
   max: maxProp,
   isDateDisabled,
   timeZone,
   today: todayProp,
-}: DatePickerCoreProps) {
+}: Pick<DatePickerCoreProps, 'min' | 'max' | 'isDateDisabled' | 'timeZone' | 'today'>) {
   const min = isIso(minProp) ? minProp : undefined;
   const max = isIso(maxProp) ? maxProp : undefined;
   const todayRef = useRef({ todayProp, timeZone });
@@ -384,7 +374,7 @@ function useDatePickerLimits({
  * form. External value changes reach the text during render, unless the user is mid-edit and the
  * text already means the new value.
  */
-function useDatePickerText({
+export function useDatePickerText({
   value,
   valueRef,
   setValue,
@@ -397,7 +387,7 @@ function useDatePickerText({
   valueRef: RefObject<string | null>;
   setValue: (value: string | null) => void;
   locale: string;
-  labels: DatePickerLabels;
+  labels: Pick<DatePickerLabels, 'rejectUnparseable'>;
   announce: (message: string) => void;
   onTextReject: DatePickerCoreProps['onTextReject'];
 }) {
@@ -446,7 +436,7 @@ function useDatePickerText({
 }
 
 /** Calls `onReset` when the form containing the input is reset. */
-function useFormReset(inputRef: RefObject<HTMLInputElement | null>, onReset: () => void) {
+export function useFormReset(inputRef: RefObject<HTMLInputElement | null>, onReset: () => void) {
   const handleReset = useEffectEvent(onReset);
   useEffect(() => {
     const form = inputRef.current?.form;
@@ -460,7 +450,7 @@ function useFormReset(inputRef: RefObject<HTMLInputElement | null>, onReset: () 
 export function useDatePickerCore(
   props: DatePickerCoreProps,
   { fallbackLocale, announceCalendarSelection = true }: DatePickerCoreOptions = {}
-): { context: DatePickerContextValue; announcement: Announcement } {
+): { context: DatePickerContextValue; announcement: DatePickerAnnouncement } {
   const {
     locale: localeProp,
     defaultValue = null,
@@ -598,21 +588,44 @@ export type DatePickerInputHandlers = {
   'aria-describedby'?: string;
 };
 
+/** What a typed-date input needs from its picker. The single picker passes its context, the range picker one per endpoint. */
+export type DateTextInputBinding = {
+  text: string;
+  locale: string;
+  formatExample: string;
+  disabled: boolean;
+  readOnly: boolean;
+  required: boolean;
+  inputId: string;
+  hintId: string;
+  updateText: (text: string) => void;
+  commitText: () => void;
+  /** Sets the committed ISO date of this input, or `null`. */
+  setValue: (value: string | null) => void;
+  setFocused: (focused: boolean) => void;
+  setInputNode: (node: HTMLInputElement | null) => void;
+  registerExternalDescription: (hasDescription: boolean) => void;
+  triggerRef: RefObject<HTMLElement | null>;
+  setOpen: (open: boolean) => void;
+};
+
 /**
- * The props of the text input of every base: the text, the commit on blur and Enter, autofill,
+ * The props of a text input of every base: the text, the commit on blur and Enter, autofill,
  * the Alt+ArrowDown shortcut and the ARIA attributes. Spread them on the input, then the app's props.
  */
-export function useDatePickerInputProps({
-  id,
-  ref,
-  onBlur,
-  onFocus,
-  onChange,
-  onKeyDown,
-  placeholder,
-  'aria-describedby': ariaDescribedBy,
-}: DatePickerInputHandlers) {
-  const context = useDatePickerContext();
+export function useDateTextInputProps(
+  context: DateTextInputBinding,
+  {
+    id,
+    ref,
+    onBlur,
+    onFocus,
+    onChange,
+    onKeyDown,
+    placeholder,
+    'aria-describedby': ariaDescribedBy,
+  }: DatePickerInputHandlers
+) {
   const { registerExternalDescription } = context;
   const hasDescription = Boolean(ariaDescribedBy?.trim());
   useEffect(() => {
@@ -689,6 +702,11 @@ export function useDatePickerInputProps({
       }
     },
   };
+}
+
+/** The props of the text input of the single picker. */
+export function useDatePickerInputProps(handlers: DatePickerInputHandlers) {
+  return useDateTextInputProps(useDatePickerContext(), handlers);
 }
 
 /** What a preset button needs: its label, whether it is allowed and what a click does. */
