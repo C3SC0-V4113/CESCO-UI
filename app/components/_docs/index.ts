@@ -6,6 +6,7 @@ export const componentDocs = {
   'copy-button': () => import('./copy-button').then((module) => module.CopyButtonDocsPage),
   'multi-select': () => import('./multi-select').then((module) => module.MultiSelectDocsPage),
   'number-field': () => import('./number-field').then((module) => module.NumberFieldDocsPage),
+  'date-picker': () => import('./date-picker').then((module) => module.DatePickerDocsPage),
   'password-input': () => import('./password-input').then((module) => module.PasswordInputDocsPage),
   'phone-input': () => import('./phone-input').then((module) => module.PhoneInputDocsPage),
   toggletip: () => import('./toggletip').then((module) => module.ToggletipDocsPage),
