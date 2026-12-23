@@ -50,7 +50,7 @@ function Basic({ parts }: { parts: Parts }) {
   const { RichTextEditorRoot, RichTextEditorContent } = parts;
   return (
     <section aria-label="Basic" className="space-y-1">
-      <button type="button">Before basic</button>
+      <Button type="button">Before basic</Button>
       <Field>
         <FieldLabel id="basic-label">Basic</FieldLabel>
         <RichTextEditorRoot features={ALL}>
@@ -59,7 +59,7 @@ function Basic({ parts }: { parts: Parts }) {
           <Value parts={parts} id="basic" />
         </RichTextEditorRoot>
       </Field>
-      <button type="button">After basic</button>
+      <Button type="button">After basic</Button>
     </section>
   );
 }
@@ -268,7 +268,7 @@ function Blur({ parts }: { parts: Parts }) {
         </RichTextEditorRoot>
       </Field>
       <output data-testid="blur-count">{blurs}</output>
-      <button type="button">Outside blur</button>
+      <Button type="button">Outside blur</Button>
     </section>
   );
 }

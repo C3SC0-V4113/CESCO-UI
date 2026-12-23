@@ -65,6 +65,7 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
     { id: 'installation', title: 'Installation' },
     { id: 'usage', title: 'Usage' },
     { id: 'behavior', title: 'Behavior' },
+    { id: 'cache-components', title: 'Cache Components' },
     { id: 'html-output', title: 'HTML output' },
     { id: 'keyboard', title: 'Keyboard' },
     { id: 'examples', title: 'Examples' },
@@ -83,25 +84,8 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
     >
       <ComponentPreview example={examples[0]} />
       <InstallationSection name="rich-text-editor" />
-      <section
-        id="cache-components"
-        aria-labelledby="cache-components-heading"
-        className="min-w-0 space-y-3"
-      >
-        <h2 id="cache-components-heading" className="text-xl font-semibold tracking-tight">
-          Cache Components
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Tiptap calls <code>Math.random()</code> when it creates the editor. With Cache Components,
-          render the editor inside <code>Suspense</code> below a dynamic boundary, or the prerender
-          fails with &quot;blocking-prerender-random-client&quot;.
-        </p>
-        <pre className="overflow-x-auto rounded-lg border bg-card p-4 text-xs">
-          <code>{CACHE_COMPONENTS_SNIPPET}</code>
-        </pre>
-      </section>
       <UsageSection
-        usage={`import {\n  RichTextEditorBold,\n  RichTextEditorContent,\n  RichTextEditorItalic,\n  RichTextEditorRoot,\n  RichTextEditorToolbar,\n  RichTextEditorUndo,\n} from '@/components/rich-text-editor';\n\n<label id="notes-label">Notes</label>\n<RichTextEditorRoot\n  features={['bold', 'italic', 'history']}\n  value={value}\n  onValueChange={setValue}\n>\n  <RichTextEditorToolbar>\n    <RichTextEditorBold />\n    <RichTextEditorItalic />\n    <RichTextEditorUndo />\n  </RichTextEditorToolbar>\n  <RichTextEditorContent aria-labelledby="notes-label" />\n</RichTextEditorRoot>`}
+        usage={`import { Field, FieldLabel } from '@/components/ui/field';\nimport {\n  RichTextEditorBold,\n  RichTextEditorContent,\n  RichTextEditorItalic,\n  RichTextEditorRoot,\n  RichTextEditorToolbar,\n  RichTextEditorUndo,\n} from '@/components/rich-text-editor';\n\n<Field>\n  <FieldLabel id="notes-label">Notes</FieldLabel>\n  <RichTextEditorRoot\n    features={['bold', 'italic', 'history']}\n    value={value}\n    onValueChange={setValue}\n  >\n    <RichTextEditorToolbar>\n      <RichTextEditorBold />\n      <RichTextEditorItalic />\n      <RichTextEditorUndo />\n    </RichTextEditorToolbar>\n    <RichTextEditorContent aria-labelledby="notes-label" />\n  </RichTextEditorRoot>\n</Field>`}
       />
       <section id="behavior" aria-labelledby="behavior-heading" className="min-w-0 space-y-4">
         <h2 id="behavior-heading" className="text-xl font-semibold tracking-tight">
@@ -154,6 +138,23 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             animates.
           </li>
         </ul>
+      </section>
+      <section
+        id="cache-components"
+        aria-labelledby="cache-components-heading"
+        className="min-w-0 space-y-3"
+      >
+        <h2 id="cache-components-heading" className="text-xl font-semibold tracking-tight">
+          Cache Components
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Tiptap calls <code>Math.random()</code> when it creates the editor. With Cache Components,
+          render the editor inside <code>Suspense</code> below a dynamic boundary, or the prerender
+          fails with &quot;blocking-prerender-random-client&quot;.
+        </p>
+        <pre className="overflow-x-auto rounded-lg border bg-card p-4 text-xs">
+          <code>{CACHE_COMPONENTS_SNIPPET}</code>
+        </pre>
       </section>
       <section id="html-output" aria-labelledby="html-output-heading" className="min-w-0 space-y-4">
         <h2 id="html-output-heading" className="text-xl font-semibold tracking-tight">

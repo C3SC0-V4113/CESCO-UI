@@ -1,6 +1,6 @@
 'use client';
 
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 
 import type { ComponentBase } from '@/app/components/_components/types';
 
@@ -27,9 +27,6 @@ export function RichTextEditorPreview({
   example: keyof typeof previews;
 }) {
   const Preview = previews[example][base];
-  return (
-    <Suspense>
-      <Preview />
-    </Suspense>
-  );
+  // ExamplePreview supplies the Suspense boundary and its skeleton while the chunk loads.
+  return <Preview />;
 }

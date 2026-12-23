@@ -412,3 +412,42 @@ for (const base of bases) {
     await expect(textbox.locator('strong')).toHaveCount(1);
   });
 }
+
+test.describe('the editor chunk', () => {
+  // Bodies of the scripts a page loads that contain the editor's engine.
+  async function engineScripts(page: Page, path: string, hasEditor: boolean) {
+    const found: string[] = [];
+    const pending: Promise<void>[] = [];
+    page.on('response', (response) => {
+      if (!/\/_next\/static\/.*\.js/.test(response.url())) return;
+      pending.push(
+        response
+          .text()
+          .then((body) => {
+            if (body.includes('ProseMirror')) found.push(response.url());
+          })
+          .catch(() => {})
+      );
+    });
+    await page.goto(path, { waitUntil: 'load' });
+    await expect(page.locator('#preview [data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    // The lazy chunk is requested while the preview renders, so wait for the editor itself.
+    if (hasEditor) await expect(page.locator('#preview').getByRole('textbox')).toBeVisible();
+    await Promise.all(pending);
+    return found;
+  }
+
+  test('loads on its own docs page', async ({ page }) => {
+    // The positive control: without it a renamed or minified chunk would pass the next test.
+    expect(
+      (await engineScripts(page, '/components/base/rich-text-editor', true)).length
+    ).toBeGreaterThan(0);
+  });
+
+  test('does not load on the docs page of another component', async ({ page }) => {
+    expect(await engineScripts(page, '/components/base/copy-button', false)).toEqual([]);
+  });
+});
