@@ -358,6 +358,9 @@ for (const base of ['base', 'radix', 'aria'] as const) {
 
 for (const theme of ['light', 'dark'] as const) {
   for (const base of ['base', 'radix', 'aria'] as const) {
+    // React Aria moves focus one day on after the start.
+    const stepsToEnd = base === 'aria' ? 2 : 3;
+
     test(`date range picker keeps visible focus and a readable range on ${base} in ${theme} theme`, async ({
       page,
     }) => {
@@ -400,7 +403,7 @@ for (const theme of ['light', 'dark'] as const) {
 
       // Pick a four day range, then reopen to measure how it is painted (1.4.11).
       await page.keyboard.press('Enter');
-      for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowRight');
+      for (let step = 0; step < stepsToEnd; step += 1) await page.keyboard.press('ArrowRight');
       await page.keyboard.press('Enter');
       await expect(dialog).toBeHidden();
       await trigger.click();
