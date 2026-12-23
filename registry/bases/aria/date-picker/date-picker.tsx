@@ -225,7 +225,7 @@ function DatePickerContent({
       isOpen={open}
       onOpenChange={setOpen}
       placement="bottom end"
-      className="w-auto max-w-[calc(100vw-1rem)] motion-reduce:animate-none"
+      className="w-auto max-w-[calc(100vw-1rem)] motion-reduce:animate-none! motion-reduce:transition-none!"
     >
       <Dialog aria-label={ariaLabel} className="flex flex-col gap-2.5 outline-hidden">
         <DatePickerHydrationGate>
@@ -236,7 +236,7 @@ function DatePickerContent({
           >
             {children}
           </div>
-          <Button slot="close" variant="ghost" size="sm">
+          <Button variant="ghost" size="sm" onPress={() => setOpen(false)}>
             {labels.close}
           </Button>
         </DatePickerHydrationGate>
@@ -332,7 +332,10 @@ function DatePickerCalendar({
           captionLayout={captionLayout}
           numberOfMonths={numberOfMonths}
           showWeekNumber={showWeekNumber}
-          className={cn('pointer-coarse:[--cell-size:--spacing(10)]', className)}
+          className={cn(
+            'pointer-coarse:[--cell-size:min(--spacing(10),calc((100vw_-_4rem)/7))]',
+            className
+          )}
         />
       </div>
     </I18nProvider>

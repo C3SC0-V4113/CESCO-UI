@@ -220,7 +220,7 @@ function DatePickerContent({
       aria-label={ariaLabel}
       initialFocus={() => findFocusableDay(layoutRef.current)}
       finalFocus={triggerRef as RefObject<HTMLElement | null>}
-      className="w-auto max-w-[calc(100vw-1rem)] motion-reduce:animate-none"
+      className="w-auto max-w-[calc(100vw-1rem)] motion-reduce:animate-none! motion-reduce:transition-none!"
     >
       <DatePickerHydrationGate>
         <div
@@ -326,7 +326,10 @@ function DatePickerCalendar({
         numberOfMonths={numberOfMonths}
         showWeekNumber={showWeekNumber}
         components={calendarComponents}
-        className={cn('pointer-coarse:[--cell-size:--spacing(10)]', className)}
+        className={cn(
+          'pointer-coarse:[--cell-size:min(--spacing(10),calc((100vw_-_4rem)/7))]',
+          className
+        )}
       />
     </div>
   );
