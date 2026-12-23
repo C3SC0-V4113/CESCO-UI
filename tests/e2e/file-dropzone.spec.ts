@@ -149,7 +149,7 @@ for (const base of bases) {
       await expect(errors).toContainText('notes.txt was not added: the file type is not allowed');
       await expect(errors).toContainText('big.pdf was not added: the file is larger than 2 MB');
       await expect(errors).toContainText('extra.pdf was not added: only 3 files can be added');
-      await expect(status(section)).toContainText('ok.pdf, two.pdf, three.pdf added');
+      await expect(status(section)).toContainText('3 files added: ok.pdf, two.pdf, three.pdf');
       await expect(status(section)).toContainText('notes.txt was not added');
       const trigger = section.getByRole('button', { name: 'Browse files' });
       await expect(trigger).toHaveAttribute(
