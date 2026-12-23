@@ -328,6 +328,8 @@ interface MultiSelectContextValue {
   loadMore: () => void;
   /** True the first time a page is asked for; kept with the root across closing the list. */
   claimRequest: (key: string) => boolean;
+  /** Counts the searches that took over the options: a page asked for before one is abandoned. */
+  searchEpoch: number;
   /** Internal: scrolls a row of the mounted virtual list into view. */
   scrollToVirtualIndex: (index: number) => void;
   /** Index of the highlighted row of a virtual list, or -1. */
@@ -1497,8 +1499,8 @@ function usePagingClaim(rootLoading: boolean) {
     if (!busy) handler.current?.();
   }, [busy]);
   return useMemo(
-    () => ({ paging, setPaging, setLoadMoreHandler, loadMore, claimRequest }),
-    [paging, setPaging, setLoadMoreHandler, loadMore, claimRequest]
+    () => ({ paging, setPaging, setLoadMoreHandler, loadMore, claimRequest, searchEpoch: epoch }),
+    [paging, setPaging, setLoadMoreHandler, loadMore, claimRequest, epoch]
   );
 }
 
@@ -1532,6 +1534,58 @@ function useDelayedFlag(flag: boolean, delay: number) {
   return flag && delayed;
 }
 
+interface PageTracking {
+  count: number;
+  loading: boolean;
+  /** The page was abandoned: ignore its loading flag until it clears. */
+  skip: boolean;
+  epoch: number;
+  message: string;
+}
+
+// The next tracking state for a render, or null when nothing changes. A page that was abandoned
+// because a search took over the options announces nothing, a new attempt clears the last outcome
+// (so the next one is announced again), and every page ends here: an empty one announces nothing.
+function trackPage(
+  tracked: PageTracking,
+  now: { count: number; loading: boolean; error: boolean; epoch: number },
+  labels: MultiSelectLabels
+): PageTracking | null {
+  const { count, loading, error, epoch } = now;
+  if (tracked.loading && tracked.epoch !== epoch)
+    return { count, loading: false, skip: loading, epoch, message: '' };
+  if (tracked.skip && !loading) return { ...tracked, skip: false, count };
+  if (loading && !error && !tracked.loading && !tracked.skip)
+    return { ...tracked, count, loading: true, epoch, message: '' };
+  if (error && tracked.message !== labels.loadMoreFailed)
+    return { ...tracked, count, loading: false, message: labels.loadMoreFailed };
+  if (tracked.loading && !loading && !error)
+    return {
+      ...tracked,
+      count,
+      loading: false,
+      message: count > tracked.count ? labels.loadedMore(count) : '',
+    };
+  if (!tracked.loading && count !== tracked.count) return { ...tracked, count };
+  return null;
+}
+
+// The polite message of the page: "Loading more…" when it is slow, "N options loaded", or the failure.
+function usePageMessage(now: { count: number; loading: boolean; error: boolean; epoch: number }) {
+  const { labels } = useMultiSelect();
+  const slow = useDelayedFlag(now.loading, 1000);
+  const [tracked, setTracked] = useState<PageTracking>({
+    count: now.count,
+    loading: false,
+    skip: false,
+    epoch: now.epoch,
+    message: '',
+  });
+  const next = trackPage(tracked, now, labels);
+  if (next) setTracked(next);
+  return slow && !tracked.skip ? labels.loadingMore : tracked.message;
+}
+
 /**
  * Infinite loading for `MultiSelectList` and `MultiSelectVirtualList`: put it in the content next to
  * the list. It tells the list whether more pages exist, shows the loading row or the error, and
@@ -1552,7 +1606,7 @@ export function MultiSelectLoadMore({
   /** Called once per loaded page when the end of the list is near, and by Retry. */
   onLoadMore: () => void;
 }) {
-  const { labels, options, setPaging, setLoadMoreHandler } = useMultiSelect();
+  const { labels, options, setPaging, setLoadMoreHandler, searchEpoch } = useMultiSelect();
   useEffect(() => {
     setLoadMoreHandler(onLoadMore);
   });
@@ -1560,22 +1614,7 @@ export function MultiSelectLoadMore({
     setPaging({ hasMore, loading, error, total });
   }, [setPaging, hasMore, loading, error, total]);
   useEffect(() => () => setPaging(null), [setPaging]);
-  const count = options.length;
-  const slow = useDelayedFlag(loading, 1000);
-  // The polite message is derived while rendering: a page arrived, or failed.
-  const [tracked, setTracked] = useState({ count, loading: false, message: '' });
-  if (loading && !tracked.loading) setTracked({ ...tracked, count, loading: true });
-  else if (error && tracked.message !== labels.loadMoreFailed)
-    setTracked({ count, loading: false, message: labels.loadMoreFailed });
-  else if (tracked.loading && !loading && !error)
-    // Every page ends here: an empty one announces nothing, and a later search starts clean.
-    setTracked({
-      count,
-      loading: false,
-      message: count > tracked.count ? labels.loadedMore(count) : '',
-    });
-  else if (!tracked.loading && count !== tracked.count) setTracked({ ...tracked, count });
-  const message = slow ? labels.loadingMore : tracked.message;
+  const message = usePageMessage({ count: options.length, loading, error, epoch: searchEpoch });
   return (
     <>
       <span

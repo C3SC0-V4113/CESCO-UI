@@ -741,9 +741,9 @@ export function MultiSelectContent({ children, ...props }: ComponentProps<'div'>
   const { contains } = useFilter({ sensitivity: 'base' });
   const search = useSearch();
   const model = useListModel();
-  const { virtualized } = useMultiSelect();
-  // A virtual list takes the room the search field and the loading row leave.
-  const className = cn(virtualized && 'flex flex-col', props.className);
+  const { virtualized, paging } = useMultiSelect();
+  // A virtual or paged list takes the room the search field and the loading row leave.
+  const className = cn((virtualized || paging) && 'flex flex-col', props.className);
   if (presentation === 'trigger')
     return (
       <SelectPopover {...props} className={className} data-slot="multi-select-content">
@@ -816,46 +816,53 @@ interface RowRenderers {
 }
 
 // One entry renderer for the plain and the virtual list: sections, options and action rows.
-function useEntryRenderer({ children, createItem, selectAllItem, groupToggleItem }: RowRenderers) {
-  const renderItem = (item: Option) =>
-    isBulkItem(item) ? (
-      bulkItemTarget(item)?.kind === 'group' ? (
-        (groupToggleItem?.(item) ?? <MultiSelectGroupToggle key={bulkKeyOf(item)} item={item} />)
-      ) : (
-        (selectAllItem?.(item) ?? <MultiSelectSelectAll key={bulkKeyOf(item)} item={item} />)
-      )
-    ) : isRetryItem(item) ? (
-      <MultiSelectRetry key={RETRY_KEY} item={item} />
-    ) : isCreateItem(item) ? (
-      (createItem?.(item) ?? <MultiSelectCreate key={CREATE_KEY} item={item} />)
-    ) : (
-      children(originalOf(item))
-    );
-  const renderEntry = (item: ListItem) =>
-    'children' in item ? (
-      <ListBoxSection
-        key={item.id}
-        id={item.id}
-        items={item.children}
-        data-slot="multi-select-group"
-      >
-        <Header
-          className={
-            item.actions || item.children.some(isBulkItem)
-              ? 'sr-only'
-              : 'px-2 py-1.5 text-xs text-muted-foreground'
-          }
-          data-slot="multi-select-label"
-        >
-          {item.label}
-        </Header>
-        <Collection items={item.children}>{renderItem}</Collection>
-      </ListBoxSection>
-    ) : (
-      renderItem(item)
-    );
-  return renderEntry;
+// React Aria caches the rows it built for each option object, so a row asks for the latest
+// renderers through context: a closure that changed reaches the mounted rows, and a stable one
+// (declared outside the component, or in `useCallback`) renders nothing again for a paging update.
+const RowRenderersContext = createContext<RowRenderers | null>(null);
+function useRowRenderers({ children, createItem, selectAllItem, groupToggleItem }: RowRenderers) {
+  return useMemo(
+    () => ({ children, createItem, selectAllItem, groupToggleItem }),
+    [children, createItem, selectAllItem, groupToggleItem]
+  );
 }
+function EntryRow({ item }: { item: Option }) {
+  const renderers = useContext(RowRenderersContext);
+  if (!renderers) throw new Error('Multi-select rows require a multi-select list');
+  const { children, createItem, selectAllItem, groupToggleItem } = renderers;
+  return isBulkItem(item) ? (
+    bulkItemTarget(item)?.kind === 'group' ? (
+      (groupToggleItem?.(item) ?? <MultiSelectGroupToggle key={bulkKeyOf(item)} item={item} />)
+    ) : (
+      (selectAllItem?.(item) ?? <MultiSelectSelectAll key={bulkKeyOf(item)} item={item} />)
+    )
+  ) : isRetryItem(item) ? (
+    <MultiSelectRetry key={RETRY_KEY} item={item} />
+  ) : isCreateItem(item) ? (
+    (createItem?.(item) ?? <MultiSelectCreate key={CREATE_KEY} item={item} />)
+  ) : (
+    children(originalOf(item))
+  );
+}
+const renderRow = (item: Option) => <EntryRow item={item} />;
+const renderEntry = (item: ListItem) =>
+  'children' in item ? (
+    <ListBoxSection key={item.id} id={item.id} items={item.children} data-slot="multi-select-group">
+      <Header
+        className={
+          item.actions || item.children.some(isBulkItem)
+            ? 'sr-only'
+            : 'px-2 py-1.5 text-xs text-muted-foreground'
+        }
+        data-slot="multi-select-label"
+      >
+        {item.label}
+      </Header>
+      <Collection items={item.children}>{renderRow}</Collection>
+    </ListBoxSection>
+  ) : (
+    renderRow(item)
+  );
 
 export function MultiSelectList({
   children,
@@ -881,8 +888,8 @@ export function MultiSelectList({
   useEffect(() => {
     return registerBulkParts({ selectAll: hasSelectAll, groupSelect: hasGroupToggle });
   }, [registerBulkParts, hasSelectAll, hasGroupToggle]);
-  const renderEntry = useEntryRenderer({ children, createItem, selectAllItem, groupToggleItem });
-  return <ListBody renderEntry={renderEntry} />;
+  const renderers = useRowRenderers({ children, createItem, selectAllItem, groupToggleItem });
+  return <ListBody renderers={renderers} />;
 }
 
 const optionId = (item: Option) =>
@@ -927,35 +934,33 @@ function LoadMoreSentinel() {
 }
 
 // The list of the plain and the virtual part: the rows, then the load-more sentinel.
-function ListBody({
-  renderEntry,
-  maxHeight,
-}: {
-  renderEntry: (item: ListItem) => ReactNode;
-  maxHeight?: number;
-}) {
+function ListBody({ renderers, maxHeight }: { renderers: RowRenderers; maxHeight?: number }) {
   const presentation = usePresentation();
   const model = useListModel();
   const { value, maxSelected, creating } = useMultiSelect();
   const items = useMemo(() => model.items.map(identify), [model.items]);
   const List = presentation === 'trigger' ? SelectList : ComboboxList;
   return (
-    <List
-      data-slot="multi-select-list"
-      className={
-        maxHeight === undefined ? undefined : 'max-h-(--list-max-height) min-h-0 p-0 data-empty:p-0'
-      }
-      style={
-        maxHeight === undefined
-          ? undefined
-          : ({ '--list-max-height': `${maxHeight}px` } as CSSProperties)
-      }
-    >
-      <Collection items={items} dependencies={[value, maxSelected, creating]}>
-        {renderEntry}
-      </Collection>
-      <LoadMoreSentinel />
-    </List>
+    <RowRenderersContext value={renderers}>
+      <List
+        data-slot="multi-select-list"
+        className={
+          maxHeight === undefined
+            ? 'min-h-0'
+            : 'max-h-(--list-max-height) min-h-0 p-0 data-empty:p-0'
+        }
+        style={
+          maxHeight === undefined
+            ? undefined
+            : ({ '--list-max-height': `${maxHeight}px` } as CSSProperties)
+        }
+      >
+        <Collection items={items} dependencies={[value, maxSelected, creating]}>
+          {renderEntry}
+        </Collection>
+        <LoadMoreSentinel />
+      </List>
+    </RowRenderersContext>
   );
 }
 
@@ -992,14 +997,14 @@ export function MultiSelectVirtualList({
   // would still take a row of height.
   useEffect(() => registerVirtual(), [registerVirtual]);
   const scale = useRemScale();
-  const renderEntry = useEntryRenderer({ children, createItem, selectAllItem });
+  const renderers = useRowRenderers({ children, createItem, selectAllItem });
   const size = itemSize * scale;
   return (
     <Virtualizer
       layout={ListLayout}
       layoutOptions={{ rowSize: size, headingSize: size, loaderSize: 1, padding: 4 }}
     >
-      <ListBody renderEntry={renderEntry} maxHeight={maxHeight * scale} />
+      <ListBody renderers={renderers} maxHeight={maxHeight * scale} />
     </Virtualizer>
   );
 }

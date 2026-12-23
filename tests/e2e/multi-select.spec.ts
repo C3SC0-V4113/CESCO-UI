@@ -1059,6 +1059,29 @@ for (const base of bases) {
       expect(clipped).toBeLessThanOrEqual(1);
     });
 
+    for (const spacing of ['0.25rem', '4px']) {
+      test(`follows a larger default text size while open (spacing ${spacing})`, async ({
+        page,
+      }) => {
+        await openList(page);
+        await page.evaluate((unit) => {
+          document.documentElement.style.setProperty('--spacing', unit);
+          document.documentElement.style.fontSize = '32px';
+        }, spacing);
+        // Two neighbouring rows are one scaled row apart: 32px at 16px text, 64px at 32px.
+        await expect
+          .poll(
+            () =>
+              page.getByRole('option').evaluateAll((rows) => {
+                const [first, second] = rows.map((row) => row.getBoundingClientRect().top);
+                return Math.round(second! - first!);
+              }),
+            { timeout: 10_000 }
+          )
+          .toBe(64);
+      });
+    }
+
     test('keeps the list open on PageDown and End', async ({ page }) => {
       const { input } = await openList(page);
       for (let step = 0; step < 12; step += 1) await input.press('ArrowDown');
@@ -1125,4 +1148,67 @@ for (const base of bases) {
       ).toBeAttached();
     });
   });
+}
+
+for (const base of bases) {
+  for (const list of ['plain', 'virtual'] as const) {
+    test.describe(`${base.label} paged trigger select, ${list} list`, () => {
+      const listScroller = (page: Page) =>
+        page.evaluate(() => {
+          const scroller =
+            document.querySelector('[data-slot="multi-select-virtual-scroller"]') ??
+            document.querySelector('[role="listbox"]');
+          if (scroller) scroller.scrollTop = scroller.scrollHeight;
+        });
+      // Feedback is useless when the popup clips it: it must end inside the popup.
+      const insidePopup = (row: Locator) =>
+        row.evaluate((element) => {
+          const popup = element
+            .closest('[data-slot="multi-select-content"]')!
+            .getBoundingClientRect();
+          const box = element.getBoundingClientRect();
+          return box.top >= popup.top - 1 && box.bottom <= popup.bottom + 1;
+        });
+
+      test('keeps loading, the failure and a keyboard Retry inside a short popup', async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 640, height: 260 });
+        await page.goto(`/e2e/multi-select-paging/${base.id}/${list}`);
+        await waitForHydration(page);
+        await page.locator('[data-slot="multi-select-trigger"]').click();
+        const search = page.getByLabel('Search options', { exact: true });
+        await expect(search).toBeVisible();
+        const loading = page.locator('[data-slot="multi-select-loading-more"]');
+        await expect(async () => {
+          await listScroller(page);
+          await expect(loading).toBeVisible({ timeout: 500 });
+        }).toPass({ timeout: 15_000 });
+        await expect.poll(() => insidePopup(loading)).toBe(true);
+        // The first continuation fails.
+        const failure = page.locator('[data-slot="multi-select-load-error"]');
+        await expect(failure).toBeVisible();
+        await expect.poll(() => insidePopup(failure)).toBe(true);
+        // The keyboard reaches Retry: the row exists and becomes the active one.
+        await search.focus();
+        await expect
+          .poll(
+            async () => {
+              await search.press('ArrowDown');
+              const id = await search.getAttribute('aria-activedescendant');
+              return (await page.locator(`[id="${id}"]`).textContent({ timeout: 1000 }))?.trim();
+            },
+            { timeout: 30_000, intervals: [30] }
+          )
+          .toBe('Retry');
+        await search.press('Enter');
+        await expect(page.getByRole('option', { name: 'Retry' })).toBeHidden();
+        await expect(loading).toBeVisible();
+        await expect.poll(() => insidePopup(loading)).toBe(true);
+        await expect(page.getByRole('option', { name: 'Option 21' })).toBeAttached({
+          timeout: 15_000,
+        });
+      });
+    });
+  }
 }

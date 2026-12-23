@@ -5,7 +5,7 @@ import {
 } from '@formisch/react';
 import { useForm as useTanStack } from '@tanstack/react-form';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Controller, useForm as useReactHookForm } from 'react-hook-form';
 import * as v from 'valibot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -118,6 +118,8 @@ interface CaseProps {
   extra?: Record<string, unknown>;
   /** Called with every option the row renderer is asked to render. */
   onRow?: (option: { value: string | number; label: string }) => void;
+  /** Text the row renderers close over, to see that a changed closure reaches mounted rows. */
+  caption?: string;
 }
 function Case({
   api,
@@ -132,18 +134,43 @@ function Case({
   plain,
   extra,
   onRow,
+  caption,
 }: CaseProps) {
   const A = api;
-  const render = (option: { value: string | number; label: string }) => {
-    onRow?.(option);
-    return <A.MultiSelectItem key={option.value} option={option} />;
-  };
+  // A renderer that only changes with its inputs, like a consumer that cares about large lists.
+  const render = useCallback(
+    (option: { value: string | number; label: string }) => {
+      onRow?.(option);
+      return (
+        <A.MultiSelectItem key={option.value} option={option}>
+          {caption ? `${caption} ${option.label}` : undefined}
+        </A.MultiSelectItem>
+      );
+    },
+    [A, onRow, caption]
+  );
+  const selectAll = useCallback(
+    (item: { value: string | number; label: string }) => (
+      <A.MultiSelectSelectAll item={item}>{`${caption} all`}</A.MultiSelectSelectAll>
+    ),
+    [A, caption]
+  );
   const virtual = (
     <>
       {plain ? (
-        <A.MultiSelectList hasSelectAll={hasSelectAll}>{render}</A.MultiSelectList>
+        <A.MultiSelectList
+          hasSelectAll={hasSelectAll}
+          selectAllItem={caption ? selectAll : undefined}
+        >
+          {render}
+        </A.MultiSelectList>
       ) : (
-        <A.MultiSelectVirtualList hasSelectAll={hasSelectAll}>{render}</A.MultiSelectVirtualList>
+        <A.MultiSelectVirtualList
+          hasSelectAll={hasSelectAll}
+          selectAllItem={caption ? selectAll : undefined}
+        >
+          {render}
+        </A.MultiSelectVirtualList>
       )}
       {onLoadMore && (
         <A.MultiSelectLoadMore
@@ -406,6 +433,48 @@ describe.each([
     rerender(<Case {...props} options={pages(1).slice(0, 20)} loadingMore />);
     rerender(<Case {...props} options={pages(1).slice(0, 30)} />);
     expect(pageStatus().textContent).toBe('30 options loaded');
+  });
+
+  it.each([false, true])(
+    'shows what a changed row renderer renders, with the same options (plain list: %s)',
+    async (plain) => {
+      const list = pages(1).slice(0, 12);
+      const props = { api: A, options: list, hasSelectAll: true, plain };
+      const { rerender } = render(<Case {...props} caption="original" />);
+      const input = screen.getByRole('combobox', { name: 'People' });
+      act(() => input.focus());
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      await screen.findByRole('option', { name: 'original Person 1' });
+      expect(screen.getByRole('option', { name: /original all/ })).toBeTruthy();
+      rerender(<Case {...props} caption="updated" />);
+      await screen.findByRole('option', { name: 'updated Person 1' });
+      // The custom Select all row follows its renderer too.
+      expect(screen.getByRole('option', { name: /updated all/ })).toBeTruthy();
+      expect(screen.queryByRole('option', { name: 'original Person 1' })).toBeNull();
+    }
+  );
+
+  it('does not announce a page that a new search abandoned, and announces a repeated failure', async () => {
+    const props = { api: A, hasMore: true, onLoadMore: vi.fn() };
+    const fifteen = pages(1).slice(0, 15);
+    const twenty = pages(1).slice(0, 20);
+    const { rerender } = render(<Case {...props} options={fifteen} />);
+    const input = screen.getByRole('combobox', { name: 'People' });
+    act(() => input.focus());
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await screen.findAllByRole('option');
+    // A continuation is pending when a new search takes over the options.
+    rerender(<Case {...props} options={fifteen} loadingMore />);
+    rerender(<Case {...props} options={fifteen} loadingMore extra={{ loading: true }} />);
+    rerender(<Case {...props} options={twenty} />);
+    expect(pageStatus().textContent).toBe('');
+    // A failure, then a Retry that fails quickly again: each outcome is announced anew.
+    rerender(<Case {...props} options={twenty} loadError />);
+    expect(pageStatus().textContent).toBe('Could not load more options');
+    rerender(<Case {...props} options={twenty} loadingMore />);
+    expect(pageStatus().textContent).toBe('');
+    rerender(<Case {...props} options={twenty} loadError />);
+    expect(pageStatus().textContent).toBe('Could not load more options');
   });
 
   it('keeps the rows it rendered when only the page loading state changes', async () => {

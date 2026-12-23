@@ -194,7 +194,9 @@ const subscribeRootFontSize = (notify: () => void) => {
   const probe = document.createElement('div');
   probe.setAttribute('aria-hidden', 'true');
   probe.setAttribute('data-slot', 'multi-select-rem-probe');
-  probe.className = 'pointer-events-none invisible fixed top-0 left-0 h-px w-4';
+  // A real rem, not a utility class: a theme may define its spacing unit in px.
+  probe.style.cssText =
+    'position:fixed;top:0;left:0;width:1rem;height:1px;visibility:hidden;pointer-events:none';
   document.body.append(probe);
   const observer = new ResizeObserver(notify);
   observer.observe(probe);

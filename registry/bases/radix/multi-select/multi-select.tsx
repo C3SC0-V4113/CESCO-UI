@@ -462,12 +462,12 @@ export function MultiSelectValue({ children }: { children?: (option: Option) => 
 }
 export function MultiSelectContent({ children, className, ...props }: ComponentProps<'div'>) {
   const presentation = useContext(PresentationContext);
-  const { virtualized } = useMultiSelect();
+  const { virtualized, paging } = useMultiSelect();
   return (
     <ComboboxContent
       {...props}
-      // A virtual list takes the room the search field and the loading row leave.
-      className={cn(virtualized && 'flex flex-col', className)}
+      // A virtual or paged list takes the room the search field and the loading row leave.
+      className={cn((virtualized || paging) && 'flex flex-col', className)}
       data-slot="multi-select-content"
     >
       {presentation === 'chips' && <MultiSelectLoadingRow />}
@@ -588,7 +588,7 @@ export function MultiSelectList({
           ? ACTIONS_GROUP_KEY
           : group.value;
   return (
-    <ComboboxList data-slot="multi-select-list">
+    <ComboboxList data-slot="multi-select-list" className="min-h-0">
       <ComboboxCollection>
         {grouped
           ? (group: OptionGroup) => (
