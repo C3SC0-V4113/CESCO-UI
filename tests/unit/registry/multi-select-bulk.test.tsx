@@ -64,9 +64,9 @@ function Helpers({ api }: { api: Api }) {
       <button type="button" onClick={() => ms.clearAll()}>
         hook clear all
       </button>
-      <output>
+      <span>
         {ms.getGroupState(ms.options).state}:{ms.getGroupState(ms.options).selected}
-      </output>
+      </span>
     </>
   );
 }
