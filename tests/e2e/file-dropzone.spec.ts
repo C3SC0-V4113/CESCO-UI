@@ -91,21 +91,20 @@ for (const base of bases) {
       const area = section.locator('[data-slot="file-dropzone-area"]');
       // Walk the tab order from the top of the page. React Aria adds one labelled, visually hidden
       // button before Browse, and no other base adds a stop.
+      // Playwright turns file chooser interception on with an asynchronous browser command, and key
+      // presses travel on another path. Waiting for the event before walking the tab order keeps
+      // the interception in place well before Enter, so the first chooser cannot open natively.
+      const firstChooser = page.waitForEvent('filechooser');
       const stopsInArea = await tabToBrowse(page, area, trigger);
       await expect(trigger).toBeFocused();
       expect(stopsInArea).toBe(base.id === 'aria' ? 1 : 0);
-      const [first] = await Promise.all([
-        page.waitForEvent('filechooser'),
-        page.keyboard.press('Enter'),
-      ]);
-      await first.setFiles([pdf('keyboard.pdf')]);
+      await page.keyboard.press('Enter');
+      await (await firstChooser).setFiles([pdf('keyboard.pdf')]);
       await expect(files(section)).toHaveCount(1);
       await expect(trigger).toBeFocused();
-      const [second] = await Promise.all([
-        page.waitForEvent('filechooser'),
-        page.keyboard.press('Space'),
-      ]);
-      await second.setFiles([pdf('space.pdf')]);
+      const secondChooser = page.waitForEvent('filechooser');
+      await page.keyboard.press('Space');
+      await (await secondChooser).setFiles([pdf('space.pdf')]);
       await expect(files(section)).toHaveCount(2);
     });
 
@@ -182,6 +181,27 @@ for (const base of bases) {
       );
     });
 
+    test('serializes and resets through a form that owns the input by id', async ({ page }) => {
+      await page.goto(`/e2e/file-dropzone/${base.id}`);
+      const section = page.getByRole('region', { name: 'External form' });
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        section.getByRole('button', { name: 'Browse files' }).click(),
+      ]);
+      await chooser.setFiles([pdf('far.pdf', 6)]);
+      await expect(files(section)).toHaveCount(1);
+      const body = await page.locator('#external-form').evaluate(async (form) => {
+        const request = new Request('http://localhost/upload', {
+          method: 'POST',
+          body: new FormData(form as HTMLFormElement),
+        });
+        return request.text();
+      });
+      expect(body).toContain('name="far"; filename="far.pdf"');
+      await section.getByRole('button', { name: 'Reset external' }).click();
+      await expect(files(section)).toHaveCount(0);
+    });
+
     test('ignores paste and drops on a disabled dropzone', async ({ page }) => {
       await page.goto(`/e2e/file-dropzone/${base.id}`);
       const area = page.locator('[data-slot="file-dropzone-area"]').first();
@@ -197,6 +217,8 @@ for (const base of bases) {
           new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
         );
       });
+      // React Aria reads pasted files asynchronously, so let that path finish before asserting.
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
       await expect(page.locator('[data-slot="file-dropzone-item"]')).toHaveCount(0);
 
       const disabled = page.locator('[data-slot="file-dropzone-area"]').last();

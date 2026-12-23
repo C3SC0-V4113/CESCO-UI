@@ -4,6 +4,8 @@ import FileDropzoneDefaultExample from '@/app/components/_examples/base/file-dro
 import {
   FileDropzone,
   FileDropzoneArea,
+  FileDropzoneInput,
+  FileDropzoneList,
   FileDropzonePrompt,
   FileDropzoneTrigger,
 } from '@/registry/bases/base/file-dropzone/file-dropzone';
@@ -20,6 +22,20 @@ export default function FileDropzoneE2EPage() {
           <FileDropzoneTrigger />
         </FileDropzoneArea>
       </FileDropzone>
+      <section aria-label="External form" className="flex max-w-md flex-col gap-3">
+        <FileDropzone multiple>
+          <FileDropzoneArea aria-label="External upload">
+            <FileDropzonePrompt />
+            <FileDropzoneTrigger />
+          </FileDropzoneArea>
+          {/* The input belongs to a form elsewhere on the page through its id. */}
+          <FileDropzoneInput name="far" form="external-form" />
+          <FileDropzoneList />
+        </FileDropzone>
+        <form id="external-form">
+          <button type="reset">Reset external</button>
+        </form>
+      </section>
     </main>
   );
 }
