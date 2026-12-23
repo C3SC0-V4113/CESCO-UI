@@ -144,6 +144,12 @@ const chooser = () => {
     spy.mockRestore();
   }
 };
+// The description a screen reader builds: every id it names must be the id of a rendered part.
+const description = (element: HTMLElement, ...parts: HTMLElement[]) => {
+  const ids = (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
+  expect(ids).toEqual(parts.map((part) => part.id));
+  return parts.map((part) => part.textContent).join(' ');
+};
 const mirror = () => screen.getByTestId<HTMLInputElement>('file-dropzone-input');
 const choose = (...files: File[]) => fireEvent.change(chooser(), { target: { files } });
 const drop = (...files: File[]) => fireEvent.drop(area(), { dataTransfer: transfer(files) });
@@ -455,7 +461,7 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     expect(mirror().form).toBe(screen.getByTestId('outside-form'));
   });
 
-  it('resets through a form that owns the input by id, and follows a changed form prop', async () => {
+  it('resets only through the live owner of the input, and the old owner does nothing', async () => {
     const { FileDropzone, FileDropzoneInput } = parts;
     const onValueChange = vi.fn();
     function Page({ target }: { target: string }) {
@@ -474,8 +480,63 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(1));
     rerender(<Page target="second" />);
     fireEvent.reset(screen.getByTestId('first-form'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
     fireEvent.reset(screen.getByTestId('second-form'));
     await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(2));
+  });
+
+  it('follows an owner that is replaced or mounted later without a render', async () => {
+    const { FileDropzone, FileDropzoneInput } = parts;
+    const onValueChange = vi.fn();
+    render(
+      <FileDropzone defaultValue={[file('kept.pdf')]} onValueChange={onValueChange}>
+        <FileDropzoneInput name="far" form="late" />
+      </FileDropzone>
+    );
+    // No form owns the input yet.
+    expect(mirror().form).toBeNull();
+    const mount = (slot: string) => {
+      const form = document.createElement('form');
+      form.id = 'late';
+      form.dataset.slot = slot;
+      document.body.append(form);
+      return form;
+    };
+    const first = mount('late-first');
+    expect(mirror().form).toBe(first);
+    fireEvent.reset(first);
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(1));
+    // A new form with the same id takes the input over, and the replaced one is gone.
+    first.remove();
+    const second = mount('late-second');
+    expect(mirror().form).toBe(second);
+    fireEvent.reset(first);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    fireEvent.reset(second);
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(2));
+    second.remove();
+  });
+
+  it('ignores the enclosing form when the input belongs to another one', async () => {
+    const { FileDropzone, FileDropzoneInput } = parts;
+    const onValueChange = vi.fn();
+    render(
+      <>
+        <form id="owner" data-slot="owner-form" />
+        <form data-slot="enclosing-form">
+          <FileDropzone defaultValue={[file('kept.pdf')]} onValueChange={onValueChange}>
+            <FileDropzoneInput name="far" form="owner" />
+          </FileDropzone>
+        </form>
+      </>
+    );
+    fireEvent.reset(screen.getByTestId('enclosing-form'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onValueChange).not.toHaveBeenCalled();
+    fireEvent.reset(screen.getByTestId('owner-form'));
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(1));
   });
 
   it('flags the mirror as unsupported when DataTransfer is missing', () => {
@@ -556,6 +617,118 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     const clipboardData = transfer([file('shot.png', 'image/png')]);
     fireEvent.paste(hidden, { clipboardData });
     // React Aria reads pasted files asynchronously, so let that path finish before asserting.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(probe().files).toEqual([]);
+  });
+
+  it('points Browse at the ids the hint and errors actually render', () => {
+    const { FileDropzone, FileDropzoneArea, FileDropzoneErrors, FileDropzoneHint } = parts;
+    render(
+      <FileDropzone accept=".pdf">
+        <FileDropzoneArea aria-label="Attachments">
+          <parts.FileDropzoneTrigger />
+          <FileDropzoneHint id="my-limits" />
+        </FileDropzoneArea>
+        <FileDropzoneErrors id="my-errors" />
+      </FileDropzone>
+    );
+    const trigger = screen.getByRole('button', { name: 'Browse files' });
+    const hint = screen.getByTestId('file-dropzone-hint').textContent!;
+    expect(trigger.getAttribute('aria-describedby')).toBe('my-limits');
+    expect(description(trigger, screen.getByTestId('file-dropzone-hint'))).toBe(hint);
+    choose(file('bad.exe', 'application/x-msdownload'));
+    expect(trigger.getAttribute('aria-describedby')).toBe('my-limits my-errors');
+    const errors = screen.getByTestId('file-dropzone-errors');
+    expect(description(trigger, screen.getByTestId('file-dropzone-hint'), errors)).toBe(
+      `${hint} ${errors.textContent}`
+    );
+  });
+
+  it('does not move focus when a refusing parent rerenders with inline Remove refs', () => {
+    const { FileDropzone, FileDropzoneItem, FileDropzoneList, FileDropzoneRemove } = parts;
+    const files = [file('a.pdf'), file('b.pdf'), file('c.pdf')];
+    function Refusing() {
+      const [, setTick] = useState(0);
+      return (
+        <FileDropzone multiple value={files} onValueChange={() => setTick((tick) => tick + 1)}>
+          <FileDropzoneList>
+            {(entry) => (
+              <FileDropzoneItem entry={entry}>
+                <FileDropzoneRemove ref={() => undefined} />
+              </FileDropzoneItem>
+            )}
+          </FileDropzoneList>
+        </FileDropzone>
+      );
+    }
+    render(<Refusing />);
+    const focused: string[] = [];
+    const record = (event: FocusEvent) =>
+      focused.push((event.target as HTMLElement).getAttribute('aria-label') ?? '');
+    document.addEventListener('focusin', record);
+    const remove = screen.getByRole('button', { name: 'Remove b.pdf' });
+    act(() => remove.focus());
+    fireEvent.click(remove);
+    document.removeEventListener('focusin', record);
+    expect(screen.getAllByTestId('file-dropzone-item')).toHaveLength(3);
+    expect(focused).toEqual(['Remove b.pdf']);
+    expect(remove).toHaveFocus();
+  });
+
+  it('forwards a Remove ref, runs its cleanup and follows a changed ref', () => {
+    const { FileDropzone, FileDropzoneItem, FileDropzoneList, FileDropzoneRemove } = parts;
+    const cleanup = vi.fn();
+    const first = vi.fn(() => cleanup);
+    const second = vi.fn();
+    const objectRef = createRef<HTMLButtonElement>();
+    const files = [file('a.pdf')];
+    const page = (ref: Parameters<typeof FileDropzoneRemove>[0]['ref']) => (
+      <FileDropzone multiple value={files}>
+        <FileDropzoneList>
+          {(entry) => (
+            <FileDropzoneItem entry={entry}>
+              <FileDropzoneRemove ref={ref} />
+            </FileDropzoneItem>
+          )}
+        </FileDropzoneList>
+      </FileDropzone>
+    );
+    const { rerender, unmount } = render(page(first));
+    const button = screen.getByRole('button', { name: 'Remove a.pdf' });
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledWith(button);
+    rerender(page(objectRef));
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(objectRef.current).toBe(button);
+    rerender(page(second));
+    expect(objectRef.current).toBeNull();
+    expect(second).toHaveBeenCalledWith(button);
+    unmount();
+    expect(second).toHaveBeenLastCalledWith(null);
+  });
+
+  it('forwards a ref on the area and keeps the paste guard', async () => {
+    const ref = createRef<HTMLDivElement>();
+    const { FileDropzone, FileDropzoneArea, FileDropzoneTrigger } = parts;
+    render(
+      <FileDropzone multiple>
+        <FileDropzoneArea ref={ref} aria-label="Attachments">
+          <FileDropzoneTrigger />
+        </FileDropzoneArea>
+        <Probe parts={parts} />
+      </FileDropzone>
+    );
+    expect(ref.current).toBe(area());
+    const hidden =
+      within(area())
+        .getAllByRole('button')
+        .find((button) => !button.hasAttribute('data-slot')) ??
+      screen.getByTestId('file-dropzone-trigger');
+    act(() => hidden.focus());
+    fireEvent.paste(hidden, { clipboardData: transfer([file('shot.png', 'image/png')]) });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type FileChooser, type Locator, type Page } from '@playwright/test';
 
 // Dispatches a drag event whose DataTransfer keeps effectAllowed, which React Aria needs and
 // Playwright's own dataTransfer serialization drops.
@@ -92,19 +92,21 @@ for (const base of bases) {
       // Walk the tab order from the top of the page. React Aria adds one labelled, visually hidden
       // button before Browse, and no other base adds a stop.
       // Playwright turns file chooser interception on with an asynchronous browser command, and key
-      // presses travel on another path. Waiting for the event before walking the tab order keeps
-      // the interception in place well before Enter, so the first chooser cannot open natively.
-      const firstChooser = page.waitForEvent('filechooser');
+      // presses travel on another path. One listener installed before the tab walk keeps the
+      // interception in place for both keys, so neither chooser can open natively.
+      const choosers: FileChooser[] = [];
+      page.on('filechooser', (chooser) => choosers.push(chooser));
       const stopsInArea = await tabToBrowse(page, area, trigger);
       await expect(trigger).toBeFocused();
       expect(stopsInArea).toBe(base.id === 'aria' ? 1 : 0);
       await page.keyboard.press('Enter');
-      await (await firstChooser).setFiles([pdf('keyboard.pdf')]);
+      await expect.poll(() => choosers.length).toBe(1);
+      await choosers[0].setFiles([pdf('keyboard.pdf')]);
       await expect(files(section)).toHaveCount(1);
       await expect(trigger).toBeFocused();
-      const secondChooser = page.waitForEvent('filechooser');
       await page.keyboard.press('Space');
-      await (await secondChooser).setFiles([pdf('space.pdf')]);
+      await expect.poll(() => choosers.length).toBe(2);
+      await choosers[1].setFiles([pdf('space.pdf')]);
       await expect(files(section)).toHaveCount(2);
     });
 
@@ -136,13 +138,19 @@ for (const base of bases) {
         section,
         pdf('ok.pdf'),
         { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') },
-        pdf('big.pdf', 2_100_000)
+        pdf('big.pdf', 2_100_000),
+        pdf('two.pdf'),
+        pdf('three.pdf'),
+        pdf('extra.pdf')
       );
-      await expect(files(section)).toHaveCount(1);
+      // The limit is three files, so the fourth valid one is the count rejection.
+      await expect(files(section)).toHaveCount(3);
       const errors = section.locator('[data-slot="file-dropzone-errors"]');
       await expect(errors).toContainText('notes.txt was not added: the file type is not allowed');
       await expect(errors).toContainText('big.pdf was not added: the file is larger than 2 MB');
-      await expect(status(section)).toContainText('ok.pdf added. notes.txt was not added');
+      await expect(errors).toContainText('extra.pdf was not added: only 3 files can be added');
+      await expect(status(section)).toContainText('ok.pdf, two.pdf, three.pdf added');
+      await expect(status(section)).toContainText('notes.txt was not added');
       const trigger = section.getByRole('button', { name: 'Browse files' });
       await expect(trigger).toHaveAttribute(
         'aria-describedby',
@@ -207,15 +215,47 @@ for (const base of bases) {
       const area = page.locator('[data-slot="file-dropzone-area"]').first();
       const trigger = area.getByRole('button', { name: 'Browse files' });
       await expect(trigger).toBeEnabled();
-      // Focus whatever takes paste in this base, then paste a file.
-      await page.keyboard.press('Tab');
-      await page.evaluate(() => {
-        const transfer = new DataTransfer();
-        transfer.items.add(new File(['x'], 'shot.png', { type: 'image/png' }));
-        const target = document.activeElement ?? document.body;
-        target.dispatchEvent(
-          new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
-        );
+      // Focus what takes paste in this base: React Aria's hidden drop button, or Browse.
+      const target = area.locator('button:not([data-slot])').or(trigger).first();
+      await target.focus();
+      await expect(target).toBeFocused();
+      const result = await page.evaluate(() => {
+        // Chromium only gives React Aria an entry for a file item when it can read one.
+        DataTransferItem.prototype.webkitGetAsEntry = function () {
+          return { isFile: true, isDirectory: false, name: 'shot.png' } as FileSystemEntry;
+        };
+        let reached = 0;
+        const count = () => (reached += 1);
+        document.addEventListener('paste', count);
+        const paste = (element: Element) => {
+          const transfer = new DataTransfer();
+          transfer.items.add(new File(['x'], 'shot.png', { type: 'image/png' }));
+          element.dispatchEvent(
+            new ClipboardEvent('paste', {
+              clipboardData: transfer,
+              bubbles: true,
+              cancelable: true,
+            })
+          );
+        };
+        const inArea = document.activeElement!;
+        paste(inArea);
+        const reachedFromArea = reached;
+        // A paste outside the dropzone does reach the document, so the count above means something.
+        paste(document.body);
+        document.removeEventListener('paste', count);
+        return {
+          inArea: inArea.closest('[data-slot="file-dropzone-area"]') !== null,
+          reachedFromArea,
+          reached,
+        };
+      });
+      // React Aria's drop zone listens for paste on the document, so its area stops the event there.
+      // The other bases have nothing that listens, so the event is simply left alone.
+      expect(result).toEqual({
+        inArea: true,
+        reachedFromArea: base.id === 'aria' ? 0 : 1,
+        reached: base.id === 'aria' ? 1 : 2,
       });
       // React Aria reads pasted files asynchronously, so let that path finish before asserting.
       await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
