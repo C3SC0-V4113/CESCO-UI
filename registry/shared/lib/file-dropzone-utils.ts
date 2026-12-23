@@ -31,7 +31,7 @@ export const defaultFileDropzoneLabels: FileDropzoneLabels = {
     tooMany: ({ maxFiles, multiple }) =>
       multiple && maxFiles !== undefined
         ? `only ${maxFiles} ${plural(maxFiles, 'file', 'files')} can be added`
-        : 'only one file can be added, so remove the current one first',
+        : 'only one file can be chosen at a time',
     tooLarge: ({ maxSize, formatSize }) =>
       `the file is larger than ${formatSize(maxSize ?? 0)}, so choose a smaller one`,
     invalidType: ({ accept }) =>

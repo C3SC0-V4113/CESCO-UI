@@ -294,7 +294,7 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     choose(file('a.pdf'), file('b.pdf'));
     expect(probe().files).toEqual(['a.pdf']);
     expect(screen.getByTestId('file-dropzone-errors').textContent).toContain(
-      'b.pdf was not added: only one file can be added'
+      'b.pdf was not added: only one file can be chosen at a time'
     );
   });
 
@@ -455,6 +455,29 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     expect(mirror().form).toBe(screen.getByTestId('outside-form'));
   });
 
+  it('resets through a form that owns the input by id, and follows a changed form prop', async () => {
+    const { FileDropzone, FileDropzoneInput } = parts;
+    const onValueChange = vi.fn();
+    function Page({ target }: { target: string }) {
+      return (
+        <>
+          <form id="first" data-slot="first-form" />
+          <form id="second" data-slot="second-form" />
+          <FileDropzone defaultValue={[file('kept.pdf')]} onValueChange={onValueChange}>
+            <FileDropzoneInput name="far" form={target} />
+          </FileDropzone>
+        </>
+      );
+    }
+    const { rerender } = render(<Page target="first" />);
+    fireEvent.reset(screen.getByTestId('first-form'));
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(1));
+    rerender(<Page target="second" />);
+    fireEvent.reset(screen.getByTestId('first-form'));
+    fireEvent.reset(screen.getByTestId('second-form'));
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(2));
+  });
+
   it('flags the mirror as unsupported when DataTransfer is missing', () => {
     Object.defineProperty(globalThis, 'DataTransfer', { configurable: true, value: undefined });
     try {
@@ -493,7 +516,35 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     expect(probe().files).toEqual(['a.pdf']);
   });
 
-  it('does not add files from a paste', () => {
+  it('only points at the hint and errors while they are rendered', () => {
+    const { FileDropzone, FileDropzoneArea, FileDropzoneHint, FileDropzoneTrigger } = parts;
+    render(
+      <FileDropzone accept=".pdf">
+        <FileDropzoneArea aria-label="Attachments">
+          <FileDropzoneTrigger />
+          <FileDropzoneHint>{''}</FileDropzoneHint>
+        </FileDropzoneArea>
+      </FileDropzone>
+    );
+    const trigger = screen.getByTestId('file-dropzone-trigger');
+    expect(trigger.getAttribute('aria-describedby')).toBeNull();
+    choose(file('bad.exe', 'application/x-msdownload'));
+    // There is no Errors part, so the Browse button must not point at one.
+    expect(trigger.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('renders rejection text with the labels of the current render', () => {
+    const rejected = (language: string) => (name: string) => `${language}: ${name}`;
+    const { rerender } = render(
+      <Harness parts={parts} accept=".pdf" labels={{ rejected: rejected('en') }} />
+    );
+    choose(file('bad.exe', 'application/x-msdownload'));
+    expect(screen.getByTestId('file-dropzone-errors').textContent).toBe('en: bad.exe');
+    rerender(<Harness parts={parts} accept=".pdf" labels={{ rejected: rejected('es') }} />);
+    expect(screen.getByTestId('file-dropzone-errors').textContent).toBe('es: bad.exe');
+  });
+
+  it('does not add files from a paste', async () => {
     render(<Harness parts={parts} multiple />);
     const trigger = screen.getByRole('button', { name: 'Browse files' });
     // React Aria's drop zone has a hidden button that takes paste when focused.
@@ -504,7 +555,10 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     act(() => hidden.focus());
     const clipboardData = transfer([file('shot.png', 'image/png')]);
     fireEvent.paste(hidden, { clipboardData });
-    fireEvent.paste(document.body, { clipboardData });
+    // React Aria reads pasted files asynchronously, so let that path finish before asserting.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     expect(probe().files).toEqual([]);
   });
 

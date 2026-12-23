@@ -60,6 +60,7 @@ function FileDropzoneTrigger({
     labels,
     hintId,
     hasHint,
+    hasErrors,
     errorsId,
     rejections,
     add,
@@ -85,7 +86,7 @@ function FileDropzoneTrigger({
         aria-describedby={mergeDescribedBy(
           describedBy,
           hasHint && hintId,
-          rejections.length > 0 && errorsId
+          hasErrors && rejections.length > 0 && errorsId
         )}
         ref={setRef}
         onClick={(event) => {
@@ -137,13 +138,18 @@ function FileDropzoneRemove({
   onClick,
   disabled: isDisabledProp,
   'aria-label': ariaLabel,
+  ref,
   ...props
 }: ComponentProps<typeof AttachmentAction>) {
   const entry = useFileDropzoneItem();
   const { disabled, labels, registerRemove, removeWithFocus } = useFileDropzoneInternal();
   const setRemoveRef = useCallback(
-    (element: HTMLButtonElement | null) => registerRemove(entry.id, element),
-    [registerRemove, entry.id]
+    (element: HTMLButtonElement | null) => {
+      registerRemove(entry.id, element);
+      if (typeof ref === 'function') ref(element);
+      else if (ref) ref.current = element;
+    },
+    [registerRemove, entry.id, ref]
   );
   return (
     <AttachmentActions>

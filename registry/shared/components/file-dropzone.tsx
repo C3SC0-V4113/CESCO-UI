@@ -134,6 +134,8 @@ interface InternalContext extends FileDropzoneState {
   errorsId: string;
   hasHint: boolean;
   setHasHint: (value: boolean) => void;
+  hasErrors: boolean;
+  setHasErrors: (value: boolean) => void;
   setDragging: (value: boolean) => void;
   /** Returns a check that turns false when the intake was cancelled by a reset, a clear, unmount or disabling. */
   beginIntake: () => () => boolean;
@@ -351,6 +353,13 @@ function useRootForm(ref: Ref<HTMLDivElement> | undefined) {
   return { ownForm, setRoot };
 }
 
+/** Which optional text parts are mounted, so the Browse button only points at what exists. */
+function useRegisteredParts() {
+  const [hasHint, setHasHint] = useState(false);
+  const [hasErrors, setHasErrors] = useState(false);
+  return useMemo(() => ({ hasHint, setHasHint, hasErrors, setHasErrors }), [hasHint, hasErrors]);
+}
+
 function FileDropzone({
   value,
   defaultValue,
@@ -376,7 +385,7 @@ function FileDropzone({
   const files = useMemo(() => entries.map((entry) => entry.file), [entries]);
   const [rejections, setRejections] = useState<FileRejection[]>([]);
   const [isDragging, setDragging] = useState(false);
-  const [hasHint, setHasHint] = useState(false);
+  const registered = useRegisteredParts();
   const [syncVersion, setSyncVersion] = useState(0);
   const [externalForm, setExternalForm] = useState<HTMLFormElement | null>(null);
   const { ownForm, setRoot } = useRootForm(ref);
@@ -454,9 +463,8 @@ function FileDropzone({
   );
 
   const describeRejection = useCallback(
-    (rejection: FileRejection) =>
-      describeFileRejection(rejection, latest.current.labels, latest.current.constraints),
-    [latest]
+    (rejection: FileRejection) => describeFileRejection(rejection, labels, constraints),
+    [labels, constraints]
   );
 
   const add = useCallback(
@@ -562,7 +570,8 @@ function FileDropzone({
   }, []);
 
   // A native form reset restores the default value.
-  useFormReset([ownForm, externalForm], () => {
+  // The hidden input's own form wins, so a form it opted out of through `form` is left alone.
+  useFormReset([externalForm ?? ownForm], () => {
     if (!isMounted.current) return;
     const current = latest.current;
     generation.current += 1;
@@ -599,8 +608,7 @@ function FileDropzone({
       announcement,
       hintId: `${baseId}-hint`,
       errorsId: `${baseId}-errors`,
-      hasHint,
-      setHasHint,
+      ...registered,
       setDragging,
       beginIntake,
       syncVersion,
@@ -627,7 +635,7 @@ function FileDropzone({
       describeRejection,
       announcement,
       baseId,
-      hasHint,
+      registered,
       beginIntake,
       syncVersion,
       setTrigger,
@@ -754,12 +762,14 @@ function FileDropzonePrompt({ className, children, ...props }: ComponentProps<'p
 /** Visible limits. Children replace the generated text. */
 function FileDropzoneHint({ className, children, ...props }: ComponentProps<'p'>) {
   const { hintId, labels, constraints, setHasHint } = useFileDropzoneInternal();
-  useEffect(() => {
-    setHasHint(true);
-    return () => setHasHint(false);
-  }, [setHasHint]);
   const text = children ?? labels.hint(constraints);
-  if (!text) return null;
+  const hasText = Boolean(text);
+  // The Browse button only points at the hint while it is rendered.
+  useEffect(() => {
+    setHasHint(hasText);
+    return () => setHasHint(false);
+  }, [hasText, setHasHint]);
+  if (!hasText) return null;
   return (
     <p
       id={hintId}
@@ -774,7 +784,12 @@ function FileDropzoneHint({ className, children, ...props }: ComponentProps<'p'>
 
 /** Visible, persistent rejection text for the last batch. */
 function FileDropzoneErrors({ className, ...props }: ComponentProps<'ul'>) {
-  const { rejections, errorsId, describeRejection } = useFileDropzoneInternal();
+  const { rejections, errorsId, describeRejection, setHasErrors } = useFileDropzoneInternal();
+  // The Browse button only points at the errors while this part is mounted.
+  useEffect(() => {
+    setHasErrors(true);
+    return () => setHasErrors(false);
+  }, [setHasErrors]);
   if (rejections.length === 0) return null;
   return (
     <ul
@@ -827,12 +842,16 @@ function FileDropzoneInput({
   const setElement = useCallback(
     (input: HTMLInputElement | null) => {
       element.current = input;
-      setExternalForm(input?.form ?? null);
       if (typeof ref === 'function') ref(input);
       else if (ref) ref.current = input;
     },
-    [ref, setExternalForm]
+    [ref]
   );
+  // The form follows the `form` prop, not only the first render.
+  useEffect(() => {
+    setExternalForm(element.current?.form ?? null);
+    return () => setExternalForm(null);
+  }, [form, setExternalForm]);
   useEffect(() => {
     const input = element.current;
     if (!input) return;
