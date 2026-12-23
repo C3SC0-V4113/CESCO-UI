@@ -746,6 +746,21 @@ describe.each(bases)('%s DateRangePicker', (name, parts) => {
       expect(isDisabled('Broken')).toBe(true);
     });
 
+    it('disables a preset with an unavailable day inside, as the calendar cannot pick it', async () => {
+      render(
+        <Harness parts={parts} locale="en-US" isDateDisabled={(iso) => iso === '2026-06-12'} />
+      );
+      const dialog = await openCalendar();
+      const button = (label: string) => within(dialog).getByRole('button', { name: label });
+      const blocked = (label: string) =>
+        button(label).hasAttribute('disabled') ||
+        button(label).getAttribute('aria-disabled') === 'true' ||
+        button(label).hasAttribute('data-disabled');
+      // Last 7 days is June 9 to 15, so it crosses June 12. Today does not.
+      expect(blocked('Last 7 days')).toBe(true);
+      expect(blocked('Today')).toBe(false);
+    });
+
     it('overrides the default preset labels', async () => {
       render(<Harness parts={parts} labels={{ today: 'Hoy', yearToDate: 'Este año' }} />);
       const dialog = await openCalendar();

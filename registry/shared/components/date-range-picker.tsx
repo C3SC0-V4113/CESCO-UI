@@ -30,7 +30,7 @@ import {
 import { useDefaultLocale } from '../hooks/use-default-locale';
 import { useMediaQuery } from '../hooks/use-media-query';
 import { formatExampleText, formatIsoLong, formatIsoText, getWeekStartsOn } from '../lib/date-intl';
-import { compareIso, isIso, normalizeIso, type WeekStart } from '../lib/date-iso';
+import { addDays, compareIso, isIso, normalizeIso, type WeekStart } from '../lib/date-iso';
 import {
   DEFAULT_DATE_RANGE_PICKER_LABELS,
   type DateRangePickerLabels,
@@ -67,7 +67,7 @@ export type DateRangePickerCoreProps = {
   max?: string;
   /**
    * Marks a date as unavailable. It is disabled in the calendar, and a range with an unavailable
-   * day in the middle cannot be picked there. Presets are disabled when an end is unavailable.
+   * day in the middle cannot be picked there. A preset is disabled when an end is outside the limits or an unavailable day falls inside it.
    */
   isDateDisabled?: (iso: string) => boolean;
   /** BCP 47 locale. Defaults to the runtime locale after hydration and `en-US` while server rendering. */
@@ -594,14 +594,29 @@ export function useDateRangeInputProps(field: DateRangeField, handlers: DatePick
   return useDateTextInputProps(inputs[field], handlers);
 }
 
-/** What a preset button needs: its label, whether it is allowed and what a click does. */
+/** Longest range checked day by day for unavailable days. Longer ranges only check their ends. */
+const MAX_SCANNED_DAYS = 366;
+
+/**
+ * What a preset button needs: its label, whether it is allowed and what a click does. A preset is
+ * disabled when an end is outside the limits or unavailable, or when an unavailable day falls inside
+ * it (ranges up to a year), because the calendar cannot pick such a range either.
+ */
 export function useDateRangePreset(preset: DateRangePreset) {
   const context = useDateRangePickerContext();
   const { today, locale, weekStartsOn, isDisabled, selectPreset } = context;
   const [todayAtOpen] = useState(today);
   const range = preset.value({ today: todayAtOpen, locale, weekStartsOn });
-  const allowed = (next: DateRangeIso) =>
-    isIso(next.start) && isIso(next.end) && !isDisabled(next.start) && !isDisabled(next.end);
+  const allowed = ({ start, end }: DateRangeIso) => {
+    if (!isIso(start) || !isIso(end) || isDisabled(start) || isDisabled(end)) return false;
+    if (compareIso(start, end) > 0) return false;
+    let day = start;
+    for (let step = 0; step < MAX_SCANNED_DAYS && compareIso(day, end) < 0; step += 1) {
+      day = addDays(day, 1);
+      if (isDisabled(day)) return false;
+    }
+    return true;
+  };
   const disabled = context.disabled || context.readOnly || !allowed(range);
   return {
     label: preset.label,
