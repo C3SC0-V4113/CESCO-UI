@@ -120,6 +120,8 @@ interface CaseProps {
   onRow?: (option: { value: string | number; label: string }) => void;
   /** Text the row renderers close over, to see that a changed closure reaches mounted rows. */
   caption?: string;
+  /** Pass a new row renderer on every render, like an inline arrow function. */
+  inline?: BooleanProp;
 }
 function Case({
   api,
@@ -135,6 +137,7 @@ function Case({
   extra,
   onRow,
   caption,
+  inline,
 }: CaseProps) {
   const A = api;
   // A renderer that only changes with its inputs, like a consumer that cares about large lists.
@@ -149,6 +152,7 @@ function Case({
     },
     [A, onRow, caption]
   );
+  const inlineRender = (option: { value: string | number; label: string }) => render(option);
   const selectAll = useCallback(
     (item: { value: string | number; label: string }) => (
       <A.MultiSelectSelectAll item={item}>{`${caption} all`}</A.MultiSelectSelectAll>
@@ -162,14 +166,14 @@ function Case({
           hasSelectAll={hasSelectAll}
           selectAllItem={caption ? selectAll : undefined}
         >
-          {render}
+          {inline ? inlineRender : render}
         </A.MultiSelectList>
       ) : (
         <A.MultiSelectVirtualList
           hasSelectAll={hasSelectAll}
           selectAllItem={caption ? selectAll : undefined}
         >
-          {render}
+          {inline ? inlineRender : render}
         </A.MultiSelectVirtualList>
       )}
       {onLoadMore && (
@@ -450,6 +454,21 @@ describe.each([
       await screen.findByRole('option', { name: 'updated Person 1' });
       // The custom Select all row follows its renderer too.
       expect(screen.getByRole('option', { name: /updated all/ })).toBeTruthy();
+      expect(screen.queryByRole('option', { name: 'original Person 1' })).toBeNull();
+    }
+  );
+
+  it.each([false, true])(
+    'shows what an inline row renderer renders, with the same options (plain list: %s)',
+    async (plain) => {
+      const props = { api: A, options: pages(1).slice(0, 12), plain, inline: true };
+      const { rerender } = render(<Case {...props} caption="original" />);
+      const input = screen.getByRole('combobox', { name: 'People' });
+      act(() => input.focus());
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      await screen.findByRole('option', { name: 'original Person 1' });
+      rerender(<Case {...props} caption="updated" />);
+      expect(await screen.findByRole('option', { name: 'updated Person 1' })).toBeTruthy();
       expect(screen.queryByRole('option', { name: 'original Person 1' })).toBeNull();
     }
   );

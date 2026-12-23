@@ -1088,6 +1088,14 @@ for (const base of bases) {
       const { example, input } = await openList(page);
       await page.getByRole('option', { name: 'Select all' }).click();
       await expect(removeButtons(example)).toHaveCount(3);
+      // Base UI and Radix hide the field and take its controls out of the tab order; React Aria keeps
+      // the chips exposed. Either way nothing focusable may sit under aria-hidden.
+      await expect(removeButtons(example).first()).toBeAttached();
+      expect(
+        await removeButtons(example)
+          .first()
+          .evaluate((button) => button.closest('[aria-hidden="true"]') !== null)
+      ).toBe(base.id !== 'aria');
       // The rule axe calls aria-hidden-focus: nothing tabbable under aria-hidden content.
       const offenders = await example.evaluate((root) =>
         [
@@ -1098,8 +1106,6 @@ for (const base of bases) {
           .filter(
             (element) =>
               element.closest('[aria-hidden="true"]') !== null &&
-              // React Aria's tag group keeps its own roving tab stop: the buttons are what is checked.
-              element.closest('[role="grid"]') === null &&
               (element.closest('[data-slot^="multi-select-"]') !== null ||
                 element.dataset.slot === 'combobox-chip-remove') &&
               element.matches('button, input, select, textarea, a[href], [tabindex]') &&
@@ -1239,9 +1245,9 @@ for (const base of bases) {
         page,
       }) => {
         await page.setViewportSize({ width: 640, height: 260 });
-        await page.goto(`/e2e/multi-select-paging/${base.id}/${list}`);
+        await page.goto('/e2e/multi-select-paging');
         await waitForHydration(page);
-        await page.locator('[data-slot="multi-select-trigger"]').click();
+        await page.locator(`#${base.id}-${list} [data-slot="multi-select-trigger"]`).click();
         const search = page.getByLabel('Search options', { exact: true });
         await expect(search).toBeVisible();
         const loading = page.locator('[data-slot="multi-select-loading-more"]');
