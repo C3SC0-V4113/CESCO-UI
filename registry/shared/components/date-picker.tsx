@@ -645,11 +645,20 @@ export function useDatePickerInputProps({
     onChange(event: ChangeEvent<HTMLInputElement>) {
       onChange?.(event);
       if (event.defaultPrevented || context.readOnly) return;
-      context.updateText(event.currentTarget.value);
+      const text = event.currentTarget.value;
+      context.updateText(text);
       // Browser autofill changes the value while the input is not focused, so it commits at once.
       if (!composingRef.current && document.activeElement !== event.currentTarget) {
         context.commitText();
+        return;
       }
+      // A complete date, or an empty field, reaches the form as it is typed, like number-field. The
+      // text stays as typed until blur. Half-typed text and unreadable text leave the value alone, so
+      // the form never moves under the pointer when blur commits.
+      if (composingRef.current) return;
+      const parsed = parseDateText(text, context.locale);
+      if (parsed.kind === 'value') context.setValue(parsed.iso);
+      else if (parsed.kind === 'empty') context.setValue(null);
     },
     onCompositionStart() {
       composingRef.current = true;
@@ -674,6 +683,8 @@ export function useDatePickerInputProps({
         context.commitText();
       } else if (event.key === 'ArrowDown' && event.altKey) {
         event.preventDefault();
+        // The trigger gets focus first, so Escape or a chosen day returns there on every base.
+        context.triggerRef.current?.focus();
         context.setOpen(true);
       }
     },

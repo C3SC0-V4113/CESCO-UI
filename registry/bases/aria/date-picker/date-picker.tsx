@@ -27,7 +27,7 @@ import {
   type DatePickerCoreProps,
 } from '@/registry/shared/components/date-picker';
 import { withGregory, WEEK_START_NAMES } from '@/registry/shared/lib/date-intl';
-import { clampIso } from '@/registry/shared/lib/date-iso';
+import { addDays, clampIso, startOfWeek } from '@/registry/shared/lib/date-iso';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 
 import type { DatePreset } from '@/registry/shared/lib/date-presets';
@@ -313,15 +313,36 @@ function DatePickerCalendar({
     useDatePickerContext();
   // Read once per open, so a page left open past midnight is right the next time it opens.
   const [todayAtOpen] = useState(today);
+  // The focused day is controlled so Home and End can follow the WAI-ARIA grid pattern.
+  const [focused, setFocused] = useState(() => clampIso(value ?? todayAtOpen, min, max));
 
   return (
     // React Aria reads the calendar system from the locale and the app may use another, so force Gregorian.
     <I18nProvider locale={withGregory(locale)}>
-      <div data-slot="date-picker-calendar" lang={locale}>
+      <div
+        data-slot="date-picker-calendar"
+        lang={locale}
+        onKeyDownCapture={(event) => {
+          // React Aria moves Home and End to the first and last day of the month. The other bases
+          // move to the start and end of the week, so do the same here.
+          if (event.key !== 'Home' && event.key !== 'End') return;
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          const weekStart = startOfWeek(focused, weekStartsOn);
+          setFocused(clampIso(event.key === 'Home' ? weekStart : addDays(weekStart, 6), min, max));
+        }}
+      >
         <Calendar
           autoFocus
+          focusedValue={parseDate(focused)}
+          onFocusChange={(next: DateValue) =>
+            setFocused(toCalendar(next, new GregorianCalendar()).toString())
+          }
           value={value ? parseDate(value) : null}
-          defaultFocusedValue={parseDate(clampIso(value ?? todayAtOpen, min, max))}
           onChange={(next: DateValue) =>
             selectDate(toCalendar(next, new GregorianCalendar()).toString())
           }
