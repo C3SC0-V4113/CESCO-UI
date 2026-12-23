@@ -40,7 +40,7 @@ export const defaultFileDropzoneLabels: FileDropzoneLabels = {
 };
 
 /** Joins `aria-describedby` ids, skipping empty ones. */
-export const mergeDescribedBy = (...ids: (string | undefined | false)[]) =>
+export const mergeDescribedBy = (...ids: (string | null | undefined | false)[]) =>
   ids.filter(Boolean).join(' ') || undefined;
 
 /** The shared look of the drop surface. */

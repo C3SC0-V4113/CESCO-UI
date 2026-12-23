@@ -19,6 +19,7 @@ import {
   type FileDropzoneItemProps,
   useFileDropzoneInternal,
   useFileDropzoneItem,
+  useRemoveRef,
   type FileEntry,
 } from '@/registry/shared/components/file-dropzone';
 import { mergeDescribedBy } from '@/registry/shared/lib/file-dropzone-utils';
@@ -58,10 +59,8 @@ function FileDropzoneTrigger({
     accept,
     multiple,
     labels,
-    hintId,
-    hasHint,
-    hasErrors,
-    errorsId,
+    registeredHintId,
+    registeredErrorsId,
     rejections,
     add,
     setTrigger,
@@ -85,8 +84,8 @@ function FileDropzoneTrigger({
         disabled={isDisabled}
         aria-describedby={mergeDescribedBy(
           describedBy,
-          hasHint && hintId,
-          hasErrors && rejections.length > 0 && errorsId
+          registeredHintId,
+          rejections.length > 0 && registeredErrorsId
         )}
         ref={setRef}
         onClick={(event) => {
@@ -142,15 +141,8 @@ function FileDropzoneRemove({
   ...props
 }: ComponentProps<typeof AttachmentAction>) {
   const entry = useFileDropzoneItem();
-  const { disabled, labels, registerRemove, removeWithFocus } = useFileDropzoneInternal();
-  const setRemoveRef = useCallback(
-    (element: HTMLButtonElement | null) => {
-      registerRemove(entry.id, element);
-      if (typeof ref === 'function') ref(element);
-      else if (ref) ref.current = element;
-    },
-    [registerRemove, entry.id, ref]
-  );
+  const { disabled, labels, removeWithFocus } = useFileDropzoneInternal();
+  const setRemoveRef = useRemoveRef(ref, entry.id);
   return (
     <AttachmentActions>
       <AttachmentAction

@@ -28,6 +28,7 @@ import {
   type FileDropzoneItemProps,
   useFileDropzoneInternal,
   useFileDropzoneItem,
+  useRemoveRef,
   type FileEntry,
 } from '@/registry/shared/components/file-dropzone';
 import {
@@ -74,10 +75,8 @@ function FileDropzoneTrigger({
     accept,
     multiple,
     labels,
-    hintId,
-    hasHint,
-    hasErrors,
-    errorsId,
+    registeredHintId,
+    registeredErrorsId,
     rejections,
     add,
     setTrigger,
@@ -112,8 +111,8 @@ function FileDropzoneTrigger({
         isDisabled={disabled || isDisabledProp}
         aria-describedby={mergeDescribedBy(
           describedBy,
-          hasHint && hintId,
-          hasErrors && rejections.length > 0 && errorsId
+          registeredHintId,
+          rejections.length > 0 && registeredErrorsId
         )}
         ref={setRef}
         onPress={onPress}
@@ -138,10 +137,20 @@ function FileDropzoneArea({
   children,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledby,
+  ref,
   ...props
 }: Omit<ComponentProps<'div'>, 'onDrop' | 'onDragEnter' | 'onDragLeave' | 'onDragOver'>) {
   const { disabled, isDragging, setDragging, add, beginIntake, labels } = useFileDropzoneInternal();
-  const area = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLDivElement | null>(null);
+  // The listeners below belong to the component, so a consumer ref is forwarded, never swapped in.
+  const setArea = useCallback(
+    (node: HTMLDivElement | null) => {
+      area.current = node;
+      if (typeof ref === 'function') ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref]
+  );
   // The files of the native drop being dispatched, for browsers that give React Aria no entry for them.
   const nativeDrop = useRef<File[] | null>(null);
 
@@ -191,7 +200,7 @@ function FileDropzoneArea({
 
   return (
     <DropZone
-      ref={area}
+      ref={setArea}
       isDisabled={disabled}
       getDropOperation={() => 'copy'}
       onDropEnter={() => setDragging(true)}
@@ -231,15 +240,8 @@ function FileDropzoneRemove({
   ...props
 }: ComponentProps<typeof AttachmentAction>) {
   const entry = useFileDropzoneItem();
-  const { disabled, labels, registerRemove, removeWithFocus } = useFileDropzoneInternal();
-  const setRemoveRef = useCallback(
-    (element: HTMLButtonElement | null) => {
-      registerRemove(entry.id, element);
-      if (typeof ref === 'function') ref(element);
-      else if (ref) ref.current = element;
-    },
-    [registerRemove, entry.id, ref]
-  );
+  const { disabled, labels, removeWithFocus } = useFileDropzoneInternal();
+  const setRemoveRef = useRemoveRef(ref, entry.id);
   return (
     <AttachmentActions>
       <AttachmentAction

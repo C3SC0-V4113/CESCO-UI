@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -132,15 +133,17 @@ interface InternalContext extends FileDropzoneState {
   announcement: { id: number; message: string } | null;
   hintId: string;
   errorsId: string;
-  hasHint: boolean;
-  setHasHint: (value: boolean) => void;
-  hasErrors: boolean;
-  setHasErrors: (value: boolean) => void;
+  /** The id the rendered Hint carries, or null while no Hint is rendered. */
+  registeredHintId: string | null;
+  setHint: (id: string | null) => void;
+  /** The id the mounted Errors part carries, or null while it is not mounted. */
+  registeredErrorsId: string | null;
+  setErrors: (id: string | null) => void;
   setDragging: (value: boolean) => void;
   /** Returns a check that turns false when the intake was cancelled by a reset, a clear, unmount or disabling. */
   beginIntake: () => () => boolean;
   syncVersion: number;
-  setExternalForm: (form: HTMLFormElement | null) => void;
+  setMirror: (input: HTMLInputElement | null) => void;
   setTrigger: (element: HTMLElement | null) => void;
   registerRemove: (id: string, element: HTMLElement | null) => void;
   removeWithFocus: (id: string) => void;
@@ -233,6 +236,53 @@ export function useFileDropzone(): FileDropzoneState {
   return { files, entries, rejections, isDragging, add, remove, clear };
 }
 
+/**
+ * The ref of a Remove button: it registers the button for the focus handover and forwards the
+ * consumer's ref, object or callback with an optional cleanup. The registration callback stays
+ * the same when the consumer's ref changes identity, so React does not detach it, and a detach
+ * is only ever the button leaving the page.
+ */
+export function useRemoveRef<T extends HTMLElement>(ref: Ref<T> | undefined, id: string) {
+  const { registerRemove } = useFileDropzoneInternal();
+  const node = useRef<T | null>(null);
+  const forwarded = useRef<{ ref: Ref<T> | undefined; cleanup: unknown }>({
+    ref,
+    cleanup: undefined,
+  });
+  const give = (element: T) => {
+    const held = forwarded.current;
+    if (typeof held.ref === 'function') held.cleanup = held.ref(element);
+    else if (held.ref) held.ref.current = element;
+  };
+  const take = () => {
+    const held = forwarded.current;
+    if (typeof held.ref === 'function') {
+      if (typeof held.cleanup === 'function') held.cleanup();
+      else held.ref(null);
+      held.cleanup = undefined;
+    } else if (held.ref) held.ref.current = null;
+  };
+  useLayoutEffect(() => {
+    if (forwarded.current.ref === ref) return;
+    if (node.current) take();
+    forwarded.current.ref = ref;
+    if (node.current) give(node.current);
+    // `give` and `take` only read the forwarded ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ref]);
+  return useCallback(
+    (element: T | null) => {
+      registerRemove(id, element);
+      node.current = element;
+      if (element) give(element);
+      else take();
+    },
+    // `give` and `take` only read the forwarded ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [registerRemove, id]
+  );
+}
+
 export function useFileDropzoneItem(): FileEntry {
   const entry = useContext(FileDropzoneItemContext);
   if (!entry) throw new Error('This part must be used inside <FileDropzoneItem>.');
@@ -271,16 +321,24 @@ function useAnnouncer() {
   return { announcement, announce };
 }
 
-/** Runs `onReset` after a native reset of any of the forms, unless a listener cancelled the reset. */
-function useFormReset(forms: (HTMLFormElement | null)[], onReset: () => void) {
+/**
+ * Runs `onReset` after a native reset of the form that owns the dropzone, unless a listener
+ * cancelled the reset. The owner is resolved when the reset is dispatched, because the browser
+ * can change it without a render: a form mounted later, or replaced by one with the same id.
+ */
+function useFormReset(resolveOwner: () => HTMLFormElement | null, onReset: () => void) {
   const latestReset = useRef(onReset);
+  const latestOwner = useRef(resolveOwner);
   useEffect(() => {
     latestReset.current = onReset;
+    latestOwner.current = resolveOwner;
   });
-  const [first, second] = forms;
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   // Other listeners run after this one, so the outcome of the reset is read on the next task.
   const schedule = useCallback((event: Event) => {
+    if (!(event.target instanceof HTMLFormElement) || event.target !== latestOwner.current()) {
+      return;
+    }
     const timer = setTimeout(() => {
       timers.current.delete(timer);
       if (!event.defaultPrevented) latestReset.current();
@@ -290,15 +348,44 @@ function useFormReset(forms: (HTMLFormElement | null)[], onReset: () => void) {
   useEffect(() => {
     const controller = new AbortController();
     const pending = timers.current;
-    for (const form of new Set([first, second])) {
-      form?.addEventListener('reset', schedule, { signal: controller.signal });
-    }
+    document.addEventListener('reset', schedule, { capture: true, signal: controller.signal });
     return () => {
       controller.abort();
       for (const timer of pending) clearTimeout(timer);
       pending.clear();
     };
-  }, [first, second, schedule]);
+  }, [schedule]);
+}
+
+/** Where focus goes when a Remove button leaves the page: the next Remove, the previous one or Browse. */
+function useFocusHandover() {
+  const pendingFocus = useRef<{ removedId: string; candidates: string[] } | null>(null);
+  const triggerElement = useRef<HTMLElement | null>(null);
+  const removeButtons = useRef(new Map<string, HTMLElement>());
+  const setTrigger = useCallback((element: HTMLElement | null) => {
+    triggerElement.current = element;
+  }, []);
+  // A removed row detaches its Remove button, which confirms the removal: focus moves on then. A
+  // controlled parent that refuses the removal keeps the row, so focus stays where it is.
+  const registerRemove = useCallback((id: string, element: HTMLElement | null) => {
+    if (element) {
+      removeButtons.current.set(id, element);
+      return;
+    }
+    removeButtons.current.delete(id);
+    const focus = pendingFocus.current;
+    if (focus?.removedId !== id) return;
+    pendingFocus.current = null;
+    const targetId = focus.candidates.find((candidate) => removeButtons.current.has(candidate));
+    (targetId ? removeButtons.current.get(targetId) : triggerElement.current)?.focus();
+  }, []);
+  const expectFocus = useCallback((removedId: string, candidates: string[]) => {
+    pendingFocus.current = { removedId, candidates };
+  }, []);
+  const cancelFocus = useCallback(() => {
+    pendingFocus.current = null;
+  }, []);
+  return { expectFocus, cancelFocus, setTrigger, registerRemove };
 }
 
 /** The labels with the consumer's overrides applied, and the limits their messages refer to. */
@@ -340,24 +427,31 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
   else if (ref) ref.current = value;
 }
 
-/** Tracks the form the root sits in, and forwards the root ref. */
-function useRootForm(ref: Ref<HTMLDivElement> | undefined) {
-  const [ownForm, setOwnForm] = useState<HTMLFormElement | null>(null);
+/** Tracks the root element and the hidden mirror input, and forwards the root ref. */
+function useRoot(ref: Ref<HTMLDivElement> | undefined) {
+  const root = useRef<HTMLDivElement | null>(null);
+  const mirror = useRef<HTMLInputElement | null>(null);
+  const setMirror = useCallback((input: HTMLInputElement | null) => {
+    mirror.current = input;
+  }, []);
   const setRoot = useCallback(
     (element: HTMLDivElement | null) => {
-      setOwnForm(element?.closest('form') ?? null);
+      root.current = element;
       assignRef(ref, element);
     },
     [ref]
   );
-  return { ownForm, setRoot };
+  return { root, setRoot, mirror, setMirror };
 }
 
-/** Which optional text parts are mounted, so the Browse button only points at what exists. */
+/** The ids of the optional text parts that are mounted, so Browse only points at what exists. */
 function useRegisteredParts() {
-  const [hasHint, setHasHint] = useState(false);
-  const [hasErrors, setHasErrors] = useState(false);
-  return useMemo(() => ({ hasHint, setHasHint, hasErrors, setHasErrors }), [hasHint, hasErrors]);
+  const [registeredHintId, setHint] = useState<string | null>(null);
+  const [registeredErrorsId, setErrors] = useState<string | null>(null);
+  return useMemo(
+    () => ({ registeredHintId, setHint, registeredErrorsId, setErrors }),
+    [registeredHintId, registeredErrorsId]
+  );
 }
 
 function FileDropzone({
@@ -387,8 +481,7 @@ function FileDropzone({
   const [isDragging, setDragging] = useState(false);
   const registered = useRegisteredParts();
   const [syncVersion, setSyncVersion] = useState(0);
-  const [externalForm, setExternalForm] = useState<HTMLFormElement | null>(null);
-  const { ownForm, setRoot } = useRootForm(ref);
+  const { root, setRoot, mirror, setMirror } = useRoot(ref);
   const baseId = useId();
 
   const { labels, constraints } = useResolvedLabels(labelOverrides, {
@@ -427,9 +520,7 @@ function FileDropzone({
     message: string;
     isCommitted: (entries: readonly FileEntry[]) => boolean;
   } | null>(null);
-  const pendingFocus = useRef<{ removedId: string; candidates: string[] } | null>(null);
-  const triggerElement = useRef<HTMLElement | null>(null);
-  const removeButtons = useRef(new Map<string, HTMLElement>());
+  const { expectFocus, cancelFocus, setTrigger, registerRemove } = useFocusHandover();
   const { announcement, announce } = useAnnouncer();
 
   // Entries reach this effect after a commit, which is when announcements and focus can follow.
@@ -479,7 +570,9 @@ function FileDropzone({
       );
       setRejections(intake.rejections);
       if (intake.rejections.length > 0) current.onReject?.(intake.rejections);
-      const rejectedText = intake.rejections.map(describeRejection);
+      const rejectedText = intake.rejections.map((rejection) =>
+        describeFileRejection(rejection, current.labels, current.constraints)
+      );
       if (intake.accepted.length === 0) {
         if (rejectedText.length > 0) announce(rejectedText.join(' '));
         return;
@@ -497,7 +590,7 @@ function FileDropzone({
         added.every((entry) => entries.some((candidate) => candidate.file === entry.file))
       );
     },
-    [announce, commit, describeRejection]
+    [announce, commit]
   );
 
   const removeEntry = useCallback(
@@ -516,34 +609,34 @@ function FileDropzone({
 
   const remove = useCallback(
     (id: string) => {
-      pendingFocus.current = null;
+      cancelFocus();
       removeEntry(id);
     },
-    [removeEntry]
+    [cancelFocus, removeEntry]
   );
 
   const clear = useCallback(() => {
     if (latest.current.disabled) return;
-    pendingFocus.current = null;
+    cancelFocus();
     generation.current += 1;
     setRejections([]);
     commit([], null, () => false);
-  }, [commit]);
+  }, [cancelFocus, commit]);
 
   const removeWithFocus = useCallback(
     (id: string) => {
       const previous = entriesRef.current;
       const index = previous.findIndex((entry) => entry.id === id);
       if (index === -1) return;
-      pendingFocus.current = {
-        removedId: id,
-        candidates: [previous[index + 1]?.id, previous[index - 1]?.id].filter(
+      expectFocus(
+        id,
+        [previous[index + 1]?.id, previous[index - 1]?.id].filter(
           (candidate): candidate is string => candidate !== undefined
-        ),
-      };
+        )
+      );
       removeEntry(id);
     },
-    [removeEntry]
+    [expectFocus, removeEntry]
   );
 
   const beginIntake = useCallback(() => {
@@ -551,42 +644,27 @@ function FileDropzone({
     return () => isMounted.current && started === generation.current && !latest.current.disabled;
   }, []);
 
-  const setTrigger = useCallback((element: HTMLElement | null) => {
-    triggerElement.current = element;
-  }, []);
-  // A removed row detaches its Remove button, which confirms the removal: focus moves on then. A
-  // controlled parent that refuses the removal keeps the row, so focus stays where it is.
-  const registerRemove = useCallback((id: string, element: HTMLElement | null) => {
-    if (element) {
-      removeButtons.current.set(id, element);
-      return;
+  // A native form reset restores the default value. The owner is the hidden input's own form, which
+  // may sit outside the root, and the enclosing form only when there is no hidden input.
+  useFormReset(
+    () => (mirror.current ? mirror.current.form : (root.current?.closest('form') ?? null)),
+    () => {
+      if (!isMounted.current) return;
+      const current = latest.current;
+      generation.current += 1;
+      pendingAnnouncement.current = null;
+      cancelFocus();
+      setRejections([]);
+      const restored = reconcile([], current.defaultValue ?? emptyFiles);
+      if (!current.isControlled) {
+        entriesRef.current = restored;
+        setEntries(restored);
+      }
+      current.onValueChange?.(restored.map((entry) => entry.file));
+      // The browser emptied the hidden mirror, so it must be filled again.
+      setSyncVersion((version) => version + 1);
     }
-    removeButtons.current.delete(id);
-    const focus = pendingFocus.current;
-    if (focus?.removedId !== id) return;
-    pendingFocus.current = null;
-    const targetId = focus.candidates.find((candidate) => removeButtons.current.has(candidate));
-    (targetId ? removeButtons.current.get(targetId) : triggerElement.current)?.focus();
-  }, []);
-
-  // A native form reset restores the default value.
-  // The hidden input's own form wins, so a form it opted out of through `form` is left alone.
-  useFormReset([externalForm ?? ownForm], () => {
-    if (!isMounted.current) return;
-    const current = latest.current;
-    generation.current += 1;
-    pendingAnnouncement.current = null;
-    pendingFocus.current = null;
-    setRejections([]);
-    const restored = reconcile([], current.defaultValue ?? emptyFiles);
-    if (!current.isControlled) {
-      entriesRef.current = restored;
-      setEntries(restored);
-    }
-    current.onValueChange?.(restored.map((entry) => entry.file));
-    // The browser emptied the hidden mirror, so it must be filled again.
-    setSyncVersion((version) => version + 1);
-  });
+  );
 
   const context = useMemo<InternalContext>(
     () => ({
@@ -612,7 +690,7 @@ function FileDropzone({
       setDragging,
       beginIntake,
       syncVersion,
-      setExternalForm,
+      setMirror,
       setTrigger,
       registerRemove,
       removeWithFocus,
@@ -641,6 +719,7 @@ function FileDropzone({
       setTrigger,
       registerRemove,
       removeWithFocus,
+      setMirror,
     ]
   );
 
@@ -760,19 +839,20 @@ function FileDropzonePrompt({ className, children, ...props }: ComponentProps<'p
 }
 
 /** Visible limits. Children replace the generated text. */
-function FileDropzoneHint({ className, children, ...props }: ComponentProps<'p'>) {
-  const { hintId, labels, constraints, setHasHint } = useFileDropzoneInternal();
+function FileDropzoneHint({ className, children, id, ...props }: ComponentProps<'p'>) {
+  const { hintId, labels, constraints, setHint } = useFileDropzoneInternal();
+  const renderedId = id ?? hintId;
   const text = children ?? labels.hint(constraints);
   const hasText = Boolean(text);
   // The Browse button only points at the hint while it is rendered.
   useEffect(() => {
-    setHasHint(hasText);
-    return () => setHasHint(false);
-  }, [hasText, setHasHint]);
+    setHint(hasText ? renderedId : null);
+    return () => setHint(null);
+  }, [hasText, renderedId, setHint]);
   if (!hasText) return null;
   return (
     <p
-      id={hintId}
+      id={renderedId}
       data-slot="file-dropzone-hint"
       className={cn('text-xs text-muted-foreground', className)}
       {...props}
@@ -783,17 +863,18 @@ function FileDropzoneHint({ className, children, ...props }: ComponentProps<'p'>
 }
 
 /** Visible, persistent rejection text for the last batch. */
-function FileDropzoneErrors({ className, ...props }: ComponentProps<'ul'>) {
-  const { rejections, errorsId, describeRejection, setHasErrors } = useFileDropzoneInternal();
+function FileDropzoneErrors({ className, id, ...props }: ComponentProps<'ul'>) {
+  const { rejections, errorsId, describeRejection, setErrors } = useFileDropzoneInternal();
+  const renderedId = id ?? errorsId;
   // The Browse button only points at the errors while this part is mounted.
   useEffect(() => {
-    setHasErrors(true);
-    return () => setHasErrors(false);
-  }, [setHasErrors]);
+    setErrors(renderedId);
+    return () => setErrors(null);
+  }, [renderedId, setErrors]);
   if (rejections.length === 0) return null;
   return (
     <ul
-      id={errorsId}
+      id={renderedId}
       data-slot="file-dropzone-errors"
       className={cn('flex flex-col gap-1 text-xs text-destructive', className)}
       {...props}
@@ -837,21 +918,16 @@ function FileDropzoneInput({
   form?: string;
   ref?: Ref<HTMLInputElement>;
 }) {
-  const { files, disabled, multiple, syncVersion, setExternalForm } = useFileDropzoneInternal();
+  const { files, disabled, multiple, syncVersion, setMirror } = useFileDropzoneInternal();
   const element = useRef<HTMLInputElement | null>(null);
   const setElement = useCallback(
     (input: HTMLInputElement | null) => {
       element.current = input;
-      if (typeof ref === 'function') ref(input);
-      else if (ref) ref.current = input;
+      setMirror(input);
+      assignRef(ref, input);
     },
-    [ref]
+    [ref, setMirror]
   );
-  // The form follows the `form` prop, not only the first render.
-  useEffect(() => {
-    setExternalForm(element.current?.form ?? null);
-    return () => setExternalForm(null);
-  }, [form, setExternalForm]);
   useEffect(() => {
     const input = element.current;
     if (!input) return;
