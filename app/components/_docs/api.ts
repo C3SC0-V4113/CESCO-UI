@@ -788,7 +788,7 @@ export const labelPickerApi: ApiProp[] = [
   {
     name: 'palette',
     type: 'readonly PaletteEntry[]',
-    defaultValue: 'the ten --label-* colors',
+    defaultValue: 'chart-1 to chart-5, primary, destructive',
     description:
       'The colors a token resolves to, and the colors new labels cycle through: the first one no label uses, then round-robin.',
   },

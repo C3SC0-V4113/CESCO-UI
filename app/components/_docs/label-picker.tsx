@@ -75,8 +75,8 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
       <InstallationSection name="label-picker" />
       <p className="text-sm text-muted-foreground">
         Label Picker depends on <code>@cesco/multi-select</code>, so the <code>@cesco</code>{' '}
-        registry must be configured in <code>components.json</code> even when you install by URL.
-        The install also adds the <code>--label-*</code> color custom properties to your CSS.
+        registry must be configured in <code>components.json</code> even when you install by URL. It
+        adds no CSS: the default palette only uses the semantic tokens of your theme.
       </p>
       <UsageSection
         usage={`import {
@@ -119,17 +119,23 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
         </h2>
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
           <li>
-            A color is <code>{'{ token }'}</code> (one of blue, green, orange, purple, red, teal,
-            yellow, pink, indigo, gray) or <code>{'{ hex }'}</code> from your own data.
+            A color is <code>{'{ token }'}</code> (one of chart-1 to chart-5, primary, destructive)
+            or <code>{'{ hex }'}</code> from your own data. Pass <code>palette</code> to the root to
+            offer other entries.
           </li>
           <li>
-            Tokens read <code>--label-&lt;name&gt;</code> and{' '}
-            <code>--label-&lt;name&gt;-foreground</code>, defined for light and dark. Every pair
-            keeps at least 4.5:1 contrast.
+            The default palette follows your theme. It reads <code>--chart-1</code> to{' '}
+            <code>--chart-5</code>, <code>--primary</code> and <code>--destructive</code>, so a
+            colorful theme gives colorful swatches and a grayscale theme (like this site) gives
+            shades. Nothing is added to your CSS.
           </li>
           <li>
             The swatch is decorative and the name is always text, so color is never the only signal.
             Chips stay neutral; only the dot carries the color.
+          </li>
+          <li>
+            A hex color gets a derived black or white foreground. Palette entries have a foreground
+            only where the theme tokens guarantee 4.5:1 in light and dark (primary, destructive).
           </li>
           <li>New labels get the first palette color that no label uses, then go round-robin.</li>
         </ul>

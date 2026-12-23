@@ -22,10 +22,10 @@ import {
 import type { FormEvent } from 'react';
 
 const initialLabels: Label[] = [
-  { id: 'bug', name: 'Bug', color: { token: 'red' } },
-  { id: 'feature', name: 'Feature', color: { token: 'blue' } },
-  { id: 'docs', name: 'Documentation', color: { token: 'teal' } },
-  { id: 'chore', name: 'Chore', color: { token: 'gray' } },
+  { id: 'bug', name: 'Bug', color: { token: 'destructive' } },
+  { id: 'feature', name: 'Feature', color: { token: 'chart-2' } },
+  { id: 'docs', name: 'Documentation', color: { token: 'chart-4' } },
+  { id: 'chore', name: 'Chore', color: { token: 'chart-5' } },
 ];
 
 const schema = z.object({

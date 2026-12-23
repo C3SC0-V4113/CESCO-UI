@@ -14,8 +14,8 @@ import {
 } from '@/registry/bases/aria/label-picker/label-picker';
 
 const initialLabels: Label[] = [
-  { id: 'bug', name: 'Bug', color: { token: 'red' } },
-  { id: 'feature', name: 'Feature', color: { token: 'blue' } },
+  { id: 'bug', name: 'Bug', color: { token: 'destructive' } },
+  { id: 'feature', name: 'Feature', color: { token: 'chart-2' } },
 ];
 
 export default function CreatableExample() {

@@ -14,10 +14,15 @@ import {
 } from '@/registry/bases/base/label-picker/label-picker';
 
 const labels: Label[] = [
-  { id: 'bug', name: 'Bug', color: { token: 'red' }, description: 'Something is not working' },
-  { id: 'feature', name: 'Feature', color: { token: 'blue' }, description: 'A new capability' },
-  { id: 'docs', name: 'Documentation', color: { token: 'teal' } },
-  { id: 'chore', name: 'Chore', color: { token: 'gray' } },
+  {
+    id: 'bug',
+    name: 'Bug',
+    color: { token: 'destructive' },
+    description: 'Something is not working',
+  },
+  { id: 'feature', name: 'Feature', color: { token: 'chart-2' }, description: 'A new capability' },
+  { id: 'docs', name: 'Documentation', color: { token: 'chart-4' } },
+  { id: 'chore', name: 'Chore', color: { token: 'chart-5' } },
 ];
 
 export default function DefaultExample() {
