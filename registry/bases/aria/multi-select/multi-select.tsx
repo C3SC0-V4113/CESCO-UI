@@ -624,7 +624,7 @@ export function MultiSelectChipList({
           <span
             key={optionKey(option.value)}
             data-slot="combobox-chip"
-            // Keeps focus in the input while Remove is pressed, so the list stays open.
+            // Keeps focus in the input when the chip is pressed (label or Remove), so the list stays open.
             onMouseDownCapture={(event) => event.preventDefault()}
             className="flex h-[calc(--spacing(5.25))] w-fit max-w-full min-w-0 items-center justify-center gap-1 rounded-sm bg-muted px-1.5 text-xs font-medium whitespace-nowrap text-foreground has-disabled:pointer-events-none has-disabled:cursor-not-allowed has-disabled:opacity-50 has-data-[slot=combobox-chip-remove]:pr-0"
           >
