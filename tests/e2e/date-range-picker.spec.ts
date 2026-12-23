@@ -525,28 +525,44 @@ for (const base of bases) {
 }
 
 /**
- * Where the focused element is inside its grid, to tell which way an arrow key moved focus without
- * reading dates. It is relative to the grid, so the popover entrance does not change it.
+ * Where the focused element is inside its grid, with the width of its cell. It is relative to the
+ * grid, so the popover entrance does not change it, and it does not depend on the locale's digits.
  */
 async function focusPosition(page: Page) {
   return page.evaluate(() => {
     const element = document.activeElement!;
     const origin = element.closest('[role="grid"]')!.getBoundingClientRect();
     const box = element.getBoundingClientRect();
-    return { x: Math.round(box.x - origin.x), y: Math.round(box.y - origin.y) };
+    return { x: box.x - origin.x, y: Math.round(box.y - origin.y), width: box.width };
   });
 }
 
-/** True when `after` is the next day of `before` in a grid laid out in `direction`: beside it or on a later row. */
-function isNextDay(
-  before: { x: number; y: number },
-  after: { x: number; y: number },
-  direction: 'ltr' | 'rtl'
-) {
-  const rowHeight = 12;
-  if (after.y - before.y > rowHeight) return true;
-  if (before.y - after.y > rowHeight) return false;
-  return direction === 'ltr' ? after.x > before.x : after.x < before.x;
+/** Adds days to an ISO date. */
+function shiftIso(iso: string, days: number) {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Records the arrow keydowns the document sees, with whether the browser sent them. */
+async function recordArrows(page: Page) {
+  await page.evaluate(() => {
+    const seen: Array<{ key: string; trusted: boolean }> = [];
+    (window as unknown as { __arrows: typeof seen }).__arrows = seen;
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key.startsWith('Arrow')) seen.push({ key: event.key, trusted: event.isTrusted });
+      },
+      true
+    );
+  });
+}
+
+async function readArrows(page: Page) {
+  return page.evaluate(
+    () => (window as unknown as { __arrows: Array<{ key: string; trusted: boolean }> }).__arrows
+  );
 }
 
 for (const base of bases) {
@@ -560,12 +576,18 @@ for (const base of bases) {
       await section.getByRole('button', { name: 'Choose dates' }).click();
       await expect(page.getByRole('dialog', { name: 'Choose dates' })).toBeVisible();
       await expectFocusInGrid(page);
-      const before = await focusPosition(page);
+      const start = (await focusedDay(page))!;
+      await recordArrows(page);
+      // In a right to left grid the next day is on the left.
       await page.keyboard.press('ArrowLeft');
-      await expect.poll(async () => isNextDay(before, await focusPosition(page), 'rtl')).toBe(true);
-      const next = await focusPosition(page);
+      await expectFocusedDay(page, shiftIso(start, 1));
       await page.keyboard.press('ArrowRight');
-      await expect.poll(async () => isNextDay(await focusPosition(page), next, 'rtl')).toBe(true);
+      await expectFocusedDay(page, start);
+      // The document saw the two presses and nothing else.
+      expect(await readArrows(page)).toEqual([
+        { key: 'ArrowLeft', trusted: true },
+        { key: 'ArrowRight', trusted: true },
+      ]);
     });
 
     test.describe('with an Arabic locale on a left to right page', () => {
@@ -577,18 +599,37 @@ for (const base of bases) {
         await section.locator('button[aria-haspopup="dialog"]').click();
         await expect(page.getByRole('dialog')).toBeVisible();
         await expectFocusInGrid(page);
-        const before = await focusPosition(page);
+        const start = await focusPosition(page);
+        await recordArrows(page);
+        // Exactly the next cell on the same row, one cell width to the right, then back.
         await page.keyboard.press('ArrowRight');
         await expect
-          .poll(async () => isNextDay(before, await focusPosition(page), 'ltr'))
-          .toBe(true);
-        const next = await focusPosition(page);
+          .poll(async () => {
+            const now = await focusPosition(page);
+            return {
+              dy: Math.abs(now.y - start.y) < 12 ? 0 : now.y - start.y,
+              dx: Math.round((now.x - start.x) / start.width),
+            };
+          })
+          .toEqual({ dy: 0, dx: 1 });
         await page.keyboard.press('ArrowLeft');
-        await expect.poll(async () => isNextDay(await focusPosition(page), next, 'ltr')).toBe(true);
+        await expect
+          .poll(async () => {
+            const now = await focusPosition(page);
+            return {
+              dy: Math.abs(now.y - start.y) < 12 ? 0 : now.y - start.y,
+              dx: Math.round((now.x - start.x) / start.width),
+            };
+          })
+          .toEqual({ dy: 0, dx: 0 });
+        expect(await readArrows(page)).toEqual([
+          { key: 'ArrowRight', trusted: true },
+          { key: 'ArrowLeft', trusted: true },
+        ]);
       });
     });
 
-    test('one arrow leads back from a blocked day on a right to left page', async ({ page }) => {
+    test('a blocked day holds the focus in a draft and one arrow leads back', async ({ page }) => {
       await page.clock.setFixedTime(new Date('2026-06-15T12:00:00'));
       const section = await openExample(page, base.id, 'min-max');
       await page.evaluate(() => {
@@ -597,14 +638,28 @@ for (const base of bases) {
       await section.getByRole('button', { name: 'Choose dates' }).click();
       await expect(page.getByRole('dialog', { name: 'Choose dates' })).toBeVisible();
       await expectFocusedDay(page, '2026-06-15');
-      // June 19 is unavailable. The left arrow moves toward the end of the month in this layout.
-      for (const iso of ['2026-06-16', '2026-06-17', '2026-06-18']) {
+      // The first Enter picks the start. June 19 is unavailable.
+      await page.keyboard.press('Enter');
+      // React Aria moves on to the next day after the start, the others stay on it.
+      const anchored = (await focusedDay(page))!;
+      await recordArrows(page);
+      const ladder: string[] = [];
+      for (let day = shiftIso(anchored, 1); day <= '2026-06-18'; day = shiftIso(day, 1)) {
         await page.keyboard.press('ArrowLeft');
-        await expectFocusedDay(page, iso);
+        await expectFocusedDay(page, day);
+        ladder.push(day);
       }
+      expect(ladder.at(-1)).toBe('2026-06-18');
+      // Past the blocked day the draft clamps: two more presses leave the focus on June 18.
       await page.keyboard.press('ArrowLeft');
-      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowLeft');
       await expectFocusedDay(page, '2026-06-18');
+      // One arrow the other way is exactly one day back.
+      await page.keyboard.press('ArrowRight');
+      await expectFocusedDay(page, '2026-06-17');
+      const arrows = await readArrows(page);
+      expect(arrows).toHaveLength(ladder.length + 3);
+      expect(arrows.every((arrow) => arrow.trusted)).toBe(true);
     });
   });
 }

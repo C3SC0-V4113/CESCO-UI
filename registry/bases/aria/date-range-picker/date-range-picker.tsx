@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type ContextType,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -342,6 +343,8 @@ function DateRangePickerPreset({ preset, onPress, ...props }: DateRangePickerPre
   );
 }
 
+type RangeCalendarState = NonNullable<ContextType<typeof RangeCalendarStateContext>>;
+
 const subscribeToNothing = () => () => {};
 const getPageDirection = () => (document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr');
 const getServerDirection = () => 'ltr';
@@ -352,7 +355,13 @@ const getServerDirection = () => 'ltr';
  * has focus is kept for Home and End, and when the root drops an unfinished click (clear, reset, a
  * preset) the anchor goes too.
  */
-function CalendarBridge({ focusedRef }: { focusedRef: RefObject<string | null> }) {
+function CalendarBridge({
+  focusedRef,
+  stateRef,
+}: {
+  focusedRef: RefObject<string | null>;
+  stateRef: RefObject<RangeCalendarState | null>;
+}) {
   const state = useContext(RangeCalendarStateContext);
   const { setDraft, draftEpoch } = useDateRangePickerContext();
   const anchor = state?.anchorDate
@@ -366,6 +375,9 @@ function CalendarBridge({ focusedRef }: { focusedRef: RefObject<string | null> }
   useEffect(() => {
     focusedRef.current = focusedDay;
   }, [focusedDay, focusedRef]);
+  useEffect(() => {
+    stateRef.current = state ?? null;
+  });
   const seenEpoch = useRef(draftEpoch);
   useEffect(() => {
     if (seenEpoch.current === draftEpoch) return;
@@ -417,7 +429,7 @@ function DateRangePickerCalendarBody({
   const direction = dir ?? pageDirection;
   // The day React Aria has focused, which differs from `focused` when it clamps a move.
   const focusedRef = useRef<string | null>(null);
-  const remappingRef = useRef(false);
+  const stateRef = useRef<RangeCalendarState | null>(null);
   // Read once per open, so a page left open past midnight is right the next time it opens.
   const [todayAtOpen] = useState(today);
   const months = useDateRangeMonths(numberOfMonths);
@@ -435,7 +447,6 @@ function DateRangePickerCalendarBody({
       lang={locale}
       dir={direction}
       onKeyDownCapture={(event) => {
-        if (remappingRef.current) return;
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')) {
           return;
@@ -450,26 +461,19 @@ function DateRangePickerCalendarBody({
           return;
         }
         // React Aria reads the arrows with the direction of the locale. When the grid is laid out
-        // the other way, the arrow that points toward the next day is the other one, so React Aria
-        // gets that key and moves focus itself, skipping what it skips.
+        // the other way, the arrow that points toward the next day is the other one. React Aria's own
+        // move is used, on this same event, so it keeps its handling of days it cannot focus.
         if (
           direction !== localeDirection &&
           (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
         ) {
+          const state = stateRef.current;
+          if (!state) return;
           event.preventDefault();
           event.stopPropagation();
-          remappingRef.current = true;
-          try {
-            event.target.dispatchEvent(
-              new KeyboardEvent('keydown', {
-                key: event.key === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft',
-                bubbles: true,
-                cancelable: true,
-              })
-            );
-          } finally {
-            remappingRef.current = false;
-          }
+          const towardEnd = (event.key === 'ArrowRight') === (direction === 'ltr');
+          if (towardEnd) state.focusNextDay();
+          else state.focusPreviousDay();
         }
       }}
     >
@@ -501,7 +505,7 @@ function DateRangePickerCalendarBody({
         renderCell={({ date, defaultChildren }) => (
           <>
             {defaultChildren}
-            {date.day === 15 && <CalendarBridge focusedRef={focusedRef} />}
+            {date.day === 15 && <CalendarBridge focusedRef={focusedRef} stateRef={stateRef} />}
           </>
         )}
         className={cn(
