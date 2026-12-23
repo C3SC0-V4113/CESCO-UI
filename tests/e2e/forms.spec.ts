@@ -231,8 +231,12 @@ for (const component of [
     await expect(page.locator('[id="form"]')).toHaveCount(1);
     // Wait for hydration so the click is handled by the router instead of racing it.
     await expect(page.locator('[data-preview-hydrated="true"]').first()).toBeAttached();
-    await page.getByRole('link', { name: 'Read the Forms guide' }).click();
-    await expect(page).toHaveURL(/\/forms$/);
+    // Wait for the navigation itself: on a loaded machine the route payload can take longer than
+    // an assertion timeout, and the link is below the fold, so it is not prefetched on load.
+    await Promise.all([
+      page.waitForURL(/\/forms$/),
+      page.getByRole('link', { name: 'Read the Forms guide' }).click(),
+    ]);
   });
 }
 
