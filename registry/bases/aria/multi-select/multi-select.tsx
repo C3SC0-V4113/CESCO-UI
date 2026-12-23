@@ -564,9 +564,12 @@ function Remove({ option, slot }: { option: Option; slot?: string | null }) {
   const { removeValue, labels, disabled } = useMultiSelect();
   const presentation = usePresentation();
   const id = useId();
+  // Hidden with the rest of the field while the popup is open: not focusable either.
+  const popupOpen = useContext(ComboBoxStateContext)?.isOpen ?? false;
   const button = (
     <Button
       id={id}
+      excludeFromTabOrder={popupOpen}
       slot={slot}
       type="button"
       variant="ghost"
@@ -599,8 +602,11 @@ export function MultiSelectChipList({
 }) {
   const { value, labels, selectedOptions: selected, removeValue } = useMultiSelect();
   const visible = max === undefined ? value.length : Math.min(value.length, Math.max(0, max));
+  // The field is hidden from assistive technology while the popup is open, so nothing in it may be
+  // focusable either (the chips of a tag group keep a tab stop of their own).
+  const popupOpen = useContext(ComboBoxStateContext)?.isOpen ?? false;
   return (
-    <div data-slot="multi-select-chip-list" className="contents">
+    <div data-slot="multi-select-chip-list" className="contents" inert={popupOpen}>
       <ComboboxValue<Option> className="contents">
         {() => (
           <TagGroup
@@ -1170,10 +1176,13 @@ export function MultiSelectLabel(props: ComponentProps<'div'>) {
 }
 export function MultiSelectClear() {
   const { value, setValue, labels, disabled } = useMultiSelect();
+  // Hidden with the rest of the field while the popup is open: not focusable either.
+  const popupOpen = useContext(ComboBoxStateContext)?.isOpen ?? false;
   return (
     <ButtonContext.Provider value={null}>
       <Button
         data-slot="multi-select-clear"
+        excludeFromTabOrder={popupOpen}
         type="button"
         variant="ghost"
         isDisabled={disabled || !value.length}

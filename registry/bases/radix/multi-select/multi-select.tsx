@@ -86,6 +86,8 @@ const ACTIONS_GROUP_KEY = '\u0000multi-select-actions';
 const BULK_GROUP_KEY = '\u0000multi-select-bulk-actions';
 const RETRY_GROUP_KEY = '\u0000multi-select-retry-actions';
 const PresentationContext = createContext<Presentation>('chips');
+// While the popup is open everything outside it is hidden from assistive technology.
+const PopupOpenContext = createContext(false);
 interface OptionGroup {
   value: string;
   items: Option[];
@@ -302,7 +304,7 @@ function Provider({
             } else state.setValue(next);
           }}
         >
-          {children}
+          <PopupOpenContext value={open}>{children}</PopupOpenContext>
         </Combobox>
       </VisibleOptionsProvider>
     </MultiSelectSearchProvider>
@@ -335,12 +337,15 @@ export function MultiSelectChips(props: ComponentProps<'div'>) {
 
 function Remove({ option }: { option: Option }) {
   const { removeValue, labels, disabled } = useMultiSelect();
+  const popupOpen = useContext(PopupOpenContext);
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon-xs"
       disabled={disabled}
+      // Hidden with the rest of the field while the popup is open: not focusable either.
+      tabIndex={popupOpen ? -1 : undefined}
       aria-label={labels.remove(option.label)}
       data-slot="combobox-chip-remove"
       data-multi-select-value={`${typeof option.value}:${option.value}`}
@@ -950,11 +955,14 @@ export function MultiSelectLabel(props: ComponentProps<'div'>) {
 }
 export function MultiSelectClear() {
   const { value, setValue, labels, disabled } = useMultiSelect();
+  const popupOpen = useContext(PopupOpenContext);
   return (
     <Button
       data-slot="multi-select-clear"
       type="button"
       variant="ghost"
+      // Hidden with the rest of the field while the popup is open: not focusable either.
+      tabIndex={popupOpen ? -1 : undefined}
       disabled={disabled || !value.length}
       onClick={() => setValue([])}
     >
