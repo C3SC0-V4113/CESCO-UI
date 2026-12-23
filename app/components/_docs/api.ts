@@ -1016,7 +1016,7 @@ export const dateRangePickerApi: ApiProp[] = [
     type: '(iso: string) => boolean',
     defaultValue: 'undefined',
     description:
-      'Marks a date as unavailable. It is disabled in the calendar, and a range that would cross it cannot be picked there (the days past it are disabled while the first click is open, and React Aria also refuses a range picked across months with an announcement). Presets with an unavailable end, or an unavailable day inside (up to 3660 days with both ends counted, longer ones are refused), are disabled. The days are checked again when the function changes, so define it outside the component or memoize it with useCallback. A typed unavailable end is committed and reported as "unavailable".',
+      'Marks a date as unavailable. It is disabled in the calendar, and a range that would cross it cannot be picked there (the days past it are disabled while the first click is open, and React Aria also refuses a range picked across months with an announcement). Presets with an unavailable end, or an unavailable day inside (up to 3660 days with both ends counted, longer ones are refused), are disabled. The identity of the function is the cache key: the days are checked again only when you pass a different function. Keep it pure for a given identity, and when the availability data changes, pass a new function (a useCallback whose dependencies include that data). A stable function that reads a mutable ref is not checked again. Memoizing is optional for speed, but replacing the function on a rule change is required. A typed unavailable end is committed and reported as "unavailable".',
   },
   {
     name: 'locale',

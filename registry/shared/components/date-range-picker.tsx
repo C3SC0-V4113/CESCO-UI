@@ -573,20 +573,16 @@ export function useDateRangePickerCore(
     [announce, labels, locale]
   );
 
-  useFormReset(
-    startInputRef,
-    () => {
-      const initial = normalizeRange(defaultValue ?? EMPTY_RANGE);
-      updateStartText(format(initial.start));
-      updateEndText(format(initial.end));
-      resetDraft();
-      settle();
-      setValue(initial);
-      resyncStart();
-      resyncEnd();
-    },
-    form
-  );
+  useFormReset(startInputRef, () => {
+    const initial = normalizeRange(defaultValue ?? EMPTY_RANGE);
+    updateStartText(format(initial.start));
+    updateEndText(format(initial.end));
+    resetDraft();
+    settle();
+    setValue(initial);
+    resyncStart();
+    resyncEnd();
+  });
 
   const hintId = `${generatedId}-hint`;
   const common = {
@@ -682,11 +678,11 @@ function isPresetRangeAllowed(
   rule: ((iso: string) => boolean) | undefined
 ) {
   if (!isIso(start) || !isIso(end) || compareIso(start, end) > 0) return false;
+  // With a rule, a range longer than the cap is refused before the rule runs on any day.
+  if (rule && countRangeDays(start, end) > MAX_PRESET_DAYS) return false;
   if (isDisabled(start) || isDisabled(end)) return false;
   // Without a rule the days between the ends are inside `min` and `max` already.
   if (!rule) return true;
-  // A range longer than the cap is refused before the rule runs on any of its days.
-  if (countRangeDays(start, end) > MAX_PRESET_DAYS) return false;
   return !rangeHasUnavailableDay(start, end, rule);
 }
 

@@ -37,8 +37,9 @@ function toDayPickerRange(
  *
  * - `resetOnSelect`: with a complete range, a click starts a new one instead of extending it, as in
  *   React Aria. The first click is a draft held by the root. Only the second click commits.
- * - `excludeDisabled`: a range cannot cross an unavailable day. react-day-picker would restart at the
- *   clicked day, so `onSelect` ignores that click instead, as React Aria disables the days past it.
+ * - `excludeDisabled`: with an `isDateDisabled` rule, a range cannot cross an unavailable day.
+ *   react-day-picker would restart at the clicked day, so `onSelect` ignores that click instead, as
+ *   React Aria disables the days past it. Without a rule the ends are enough, and nothing is scanned.
  * - `required`: a click never clears the range. Clearing goes through the clear button.
  * - The calendar gets a copy with its ends in order, so a typed end before the start still shows.
  */
@@ -91,7 +92,8 @@ export function useDateRangePickerDayPicker() {
       else setDraft(dateToIso(range.from), true);
     },
     resetOnSelect: true as const,
-    excludeDisabled: true as const,
+    // Only a rule can block a day inside a range, and the check walks every day of it.
+    excludeDisabled: unavailableRule !== undefined,
     required: true as const,
     today: isoToDate(todayAtOpen) ?? undefined,
     defaultMonth: isoToDate(clampIso(start ?? end ?? todayAtOpen, min, max)) ?? undefined,

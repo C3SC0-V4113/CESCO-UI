@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as AriaPicker from '@/registry/bases/aria/date-range-picker/date-range-picker';
 import * as BasePicker from '@/registry/bases/base/date-range-picker/date-range-picker';
 import * as RadixPicker from '@/registry/bases/radix/date-range-picker/date-range-picker';
+import { useDateRangePickerDayPicker } from '@/registry/shared/components/date-range-picker-rdp';
 
 configure({ testIdAttribute: 'data-slot' });
 
@@ -1021,6 +1022,7 @@ describe.each(bases)('%s DateRangePicker', (name, parts) => {
             startName="a"
             endName="b"
             value={{ start, end }}
+            defaultValue={{ start: '2026-12-01', end: '2026-12-31' }}
             onValueChange={onValueChange}
             presets={[
               {
@@ -1055,6 +1057,8 @@ describe.each(bases)('%s DateRangePicker', (name, parts) => {
       expect(onValueChange).toHaveBeenLastCalledWith({ start: null, end: null });
       expectUnchanged();
       act(() => form.reset());
+      // The reset proposes the default, a new proposal, and the declined texts stay on the parent's.
+      expect(onValueChange).toHaveBeenLastCalledWith({ start: '2026-12-01', end: '2026-12-31' });
       expectUnchanged();
     });
 
@@ -1120,6 +1124,74 @@ describe.each(bases)('%s DateRangePicker', (name, parts) => {
       expect(new FormData(other).get('b')).toBe('2026-12-31');
     });
 
+    it('resets the form that owns the picker now, even when its element is replaced or its id changes', () => {
+      const props = {
+        parts,
+        locale: 'en-US',
+        startName: 'a',
+        endName: 'b',
+        form: 'outside',
+        defaultValue: { start: '2026-12-01', end: '2026-12-31' },
+      };
+      const { rerender } = render(
+        <>
+          <form key="one" id="outside" data-slot="form" />
+          <Harness {...props} />
+        </>
+      );
+      // A new element with the same id takes over the picker.
+      rerender(
+        <>
+          <form key="two" id="outside" data-slot="form" />
+          <Harness {...props} />
+        </>
+      );
+      let owner = screen.getByTestId('form') as HTMLFormElement;
+      expect(startInput().form).toBe(owner);
+      type(startInput(), '01/01/2027');
+      commitByBlur(startInput());
+      expect(new FormData(owner).get('a')).toBe('2027-01-01');
+      act(() => owner.reset());
+      expect(startInput().value).toBe('12/01/2026');
+      expect(new FormData(owner).get('a')).toBe('2026-12-01');
+      // Another id moves the owner again.
+      rerender(
+        <>
+          <form key="two" id="outside" data-slot="form" />
+          <form key="three" id="third" data-slot="third" />
+          <Harness {...props} form="third" />
+        </>
+      );
+      owner = screen.getByTestId('third') as HTMLFormElement;
+      type(endInput(), '01/10/2027');
+      commitByBlur(endInput());
+      expect(new FormData(owner).get('b')).toBe('2027-01-10');
+      act(() => owner.reset());
+      expect(endInput().value).toBe('12/31/2026');
+      expect(new FormData(owner).get('b')).toBe('2026-12-31');
+    });
+
+    it('tells react-day-picker to scan for blocked days only when the app passes a rule', () => {
+      if (name === 'aria') return;
+      const seen: Array<boolean | undefined> = [];
+      function Spy() {
+        seen.push(useDateRangePickerDayPicker().excludeDisabled);
+        return null;
+      }
+      const { rerender } = render(
+        <Harness parts={parts} locale="en-US">
+          <Spy />
+        </Harness>
+      );
+      expect(seen.at(-1)).toBe(false);
+      rerender(
+        <Harness parts={parts} locale="en-US" isDateDisabled={() => false}>
+          <Spy />
+        </Harness>
+      );
+      expect(seen.at(-1)).toBe(true);
+    });
+
     it('checks the days again when the isDateDisabled function changes with the calendar open', async () => {
       const onValueChange = vi.fn();
       const blackout = (iso: string) => iso === '2026-06-17';
@@ -1178,6 +1250,9 @@ describe.each(bases)('%s DateRangePicker', (name, parts) => {
       expect(blocked('3662 days')).toBe(true);
       // Two scans of about 3,660 days, plus the days the calendar draws. The longer ones add no scan.
       expect(rule.mock.calls.length).toBeLessThan(2 * 3660 + 400);
+      // An oversize preset does not even reach the rule with its ends.
+      expect(rule.mock.calls.flat()).not.toContain(addDaysIso(start, 3660));
+      expect(rule.mock.calls.flat()).not.toContain(addDaysIso(start, 3661));
     });
 
     it('does not run the rule again on a render that changes nothing for the presets', async () => {

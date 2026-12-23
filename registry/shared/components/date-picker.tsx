@@ -467,21 +467,20 @@ export function useDatePickerText({
 }
 
 /**
- * Calls `onReset` when the form containing the input is reset. The listener follows the form owner,
- * so it moves when the `form` prop points at another form.
+ * Calls `onReset` when the form that owns the input is reset. It listens where the form's events
+ * end up, and reads the owner when the event arrives, so a `form` prop that points at another form,
+ * or a form element that is replaced, is followed.
  */
-export function useFormReset(
-  inputRef: RefObject<HTMLInputElement | null>,
-  onReset: () => void,
-  form?: string
-) {
-  const handleReset = useEffectEvent(onReset);
+export function useFormReset(inputRef: RefObject<HTMLInputElement | null>, onReset: () => void) {
+  const handleReset = useEffectEvent((event: Event) => {
+    const form = inputRef.current?.form;
+    if (form && event.target === form) onReset();
+  });
   useEffect(() => {
-    const owner = inputRef.current?.form;
-    if (!owner) return undefined;
-    owner.addEventListener('reset', handleReset);
-    return () => owner.removeEventListener('reset', handleReset);
-  }, [inputRef, form]);
+    const root = inputRef.current?.getRootNode() ?? document;
+    root.addEventListener('reset', handleReset);
+    return () => root.removeEventListener('reset', handleReset);
+  }, [inputRef]);
 }
 
 /** State and helpers shared by every base: the value, the text, the open state and the live region. */
@@ -571,16 +570,12 @@ export function useDatePickerCore(
   );
   const selectPreset = useCallback((iso: string) => choose(iso, true), [choose]);
 
-  useFormReset(
-    inputRef,
-    () => {
-      updateText(format(normalizeIso(defaultValue)));
-      settle();
-      setValue(normalizeIso(defaultValue));
-      resync();
-    },
-    form
-  );
+  useFormReset(inputRef, () => {
+    updateText(format(normalizeIso(defaultValue)));
+    settle();
+    setValue(normalizeIso(defaultValue));
+    resync();
+  });
 
   const context: DatePickerContextValue = {
     value,

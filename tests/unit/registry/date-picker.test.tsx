@@ -740,6 +740,7 @@ describe.each(bases)('%s DatePicker', (name, parts) => {
             locale="en-US"
             name="due"
             value="2027-01-02"
+            defaultValue="2026-12-01"
             onValueChange={onValueChange}
           />
         </form>
@@ -764,7 +765,51 @@ describe.each(bases)('%s DatePicker', (name, parts) => {
       expect(onValueChange).toHaveBeenLastCalledWith(null);
       expectUnchanged();
       act(() => form.reset());
+      // The reset proposes the default, a new proposal, and the declined text stays on the parent's.
+      expect(onValueChange).toHaveBeenLastCalledWith('2026-12-01');
       expectUnchanged();
+    });
+
+    it('resets the form that owns the picker now, even when its element is replaced or its id changes', () => {
+      const props = {
+        parts,
+        locale: 'en-US',
+        name: 'due',
+        form: 'outside',
+        defaultValue: '2026-12-01',
+      };
+      const { rerender } = render(
+        <>
+          <form key="one" id="outside" data-slot="form" />
+          <Harness {...props} />
+        </>
+      );
+      rerender(
+        <>
+          <form key="two" id="outside" data-slot="form" />
+          <Harness {...props} />
+        </>
+      );
+      let owner = screen.getByTestId('form') as HTMLFormElement;
+      expect(input().form).toBe(owner);
+      type('01/01/2027');
+      commitByBlur();
+      act(() => owner.reset());
+      expect(input().value).toBe('12/01/2026');
+      expect(new FormData(owner).get('due')).toBe('2026-12-01');
+      rerender(
+        <>
+          <form key="two" id="outside" data-slot="form" />
+          <form key="three" id="third" data-slot="third" />
+          <Harness {...props} form="third" />
+        </>
+      );
+      owner = screen.getByTestId('third') as HTMLFormElement;
+      type('01/02/2027');
+      commitByBlur();
+      act(() => owner.reset());
+      expect(input().value).toBe('12/01/2026');
+      expect(new FormData(owner).get('due')).toBe('2026-12-01');
     });
 
     it('follows the form prop: a reset of the new owner restores the default', () => {
