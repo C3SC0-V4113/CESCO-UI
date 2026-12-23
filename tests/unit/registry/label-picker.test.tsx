@@ -183,18 +183,75 @@ describe.each([
     expect(input().getAttribute('aria-invalid')).toBe('true');
   });
 
-  it('keeps a label disabled and honors maxSelected', async () => {
+  it('keeps a disabled label disabled below the limit', async () => {
+    render(<Picker api={api} defaultValue={['bug']} maxSelected={3} />);
+    act(() => input().focus());
+    type(apiName, input(), 'Cho');
+    const option = await screen.findByRole('option', { name: /^Chore/ });
+    expect(option.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('stops selecting enabled labels at the limit', async () => {
     const onValueChange = vi.fn();
     render(
       <Picker api={api} defaultValue={['bug']} maxSelected={1} onValueChange={onValueChange} />
     );
     act(() => input().focus());
-    type(apiName, input(), 'Cho');
-    const option = await screen.findByRole('option', { name: /^Chore/ });
-    expect(option.getAttribute('aria-disabled')).toBe('true');
+    type(apiName, input(), 'Fea');
+    const option = await screen.findByRole('option', { name: /^Feature/ });
     fireEvent.click(option);
     expect(onValueChange).not.toHaveBeenCalled();
+    expect(removeButtons()).toEqual(['Bug']);
   });
+
+  it('keeps each row bound to its label when the search is filtered and cleared', async () => {
+    const onValueChange = vi.fn();
+    render(<Picker api={api} onValueChange={onValueChange} />);
+    act(() => input().focus());
+    type(apiName, input(), 'Fea');
+    await screen.findByRole('option', { name: /^Feature/ });
+    type(apiName, input(), 'Bu');
+    await waitFor(() => expect(screen.queryByRole('option', { name: /^Feature/ })).toBeNull());
+    type(apiName, input(), '');
+    const after = await screen.findByRole('option', { name: /^Feature/ });
+    expect(screen.getAllByRole('option')).toHaveLength(labels.length);
+    fireEvent.click(after);
+    expect(onValueChange).toHaveBeenCalledWith(['feature']);
+  });
+
+  // Depends on the multi-select fix for stale React Aria renderers (virtualization branch).
+  it.skipIf(apiName === 'aria')(
+    'shows the current text of a custom row when its renderer input changes',
+    async () => {
+      function Custom({ text }: { text: string }) {
+        return (
+          <api.LabelPickerRoot options={labels}>
+            <api.LabelPickerChips>
+              <api.LabelPickerChipList />
+              <api.LabelPickerInput aria-label="Labels" />
+            </api.LabelPickerChips>
+            <api.LabelPickerContent>
+              <api.LabelPickerList>
+                {(label) => (
+                  <api.LabelPickerItem key={label.id} label={label}>
+                    <span>
+                      {text} {label.name}
+                    </span>
+                  </api.LabelPickerItem>
+                )}
+              </api.LabelPickerList>
+            </api.LabelPickerContent>
+          </api.LabelPickerRoot>
+        );
+      }
+      const { rerender } = render(<Custom text="original" />);
+      act(() => input().focus());
+      type(apiName, input(), 'Bu');
+      await screen.findByRole('option', { name: 'original Bug' });
+      rerender(<Custom text="changed" />);
+      expect(await screen.findByRole('option', { name: 'changed Bug' })).toBeTruthy();
+    }
+  );
 
   it('submits the selected ids with name', () => {
     render(
@@ -345,9 +402,9 @@ describe.each([
     expect(within(option).getByText('Custom Bug')).toBeTruthy();
   });
 
-  it('supports the trigger presentation', async () => {
+  it('shows the count in the trigger and updates it after a keyboard selection', async () => {
     render(
-      <api.LabelPickerRoot options={labels} presentation="trigger" defaultValue={['bug', 'docs']}>
+      <api.LabelPickerRoot options={labels} presentation="trigger" defaultValue={['bug']}>
         <api.LabelPickerTrigger aria-label="Labels">
           <api.LabelPickerValue />
         </api.LabelPickerTrigger>
@@ -357,7 +414,28 @@ describe.each([
         </api.LabelPickerContent>
       </api.LabelPickerRoot>
     );
-    expect(screen.getAllByText('2 selected').length).toBeGreaterThan(0);
+    const triggerRole = apiName === 'aria' ? 'button' : 'combobox';
+    const trigger = screen.getByRole(triggerRole, { name: /Labels/ });
+    expect(within(trigger).getByText('1 selected')).toBeTruthy();
+    act(() => trigger.focus());
+    if (apiName !== 'aria') fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(trigger, { key: 'Enter', code: 'Enter' });
+    fireEvent.keyUp(trigger, { key: 'Enter', code: 'Enter' });
+    await screen.findByRole('listbox');
+    const search = screen.getByRole(apiName === 'aria' ? 'searchbox' : 'combobox', {
+      name: 'Search labels',
+    });
+    type(apiName, search, 'Fea');
+    await screen.findByRole('option', { name: /^Feature/ });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole(triggerRole, { name: /Labels/, hidden: true })).getByText(
+          '2 selected'
+        )
+      ).toBeTruthy()
+    );
   });
 
   it('clears the selection', () => {

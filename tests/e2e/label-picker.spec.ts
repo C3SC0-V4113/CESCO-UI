@@ -91,6 +91,7 @@ for (const base of bases) {
       await expect(example.getByRole('button', { name: 'Remove Perf' })).toBeVisible();
       await input.focus();
       await input.pressSequentially('Perf');
+      await expect(page.getByRole('option', { name: 'Perf', exact: true })).toBeVisible();
       await expect(page.getByRole('option', { name: /Create label/ })).toHaveCount(0);
     });
   });
