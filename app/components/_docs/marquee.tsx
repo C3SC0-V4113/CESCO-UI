@@ -126,6 +126,13 @@ export function MarqueeDocsPage({ base }: { base: ComponentBase }) {
             query is picked up at the next resize.
           </li>
           <li>
+            The marquee fills the width of its container, so the container needs a definite width,
+            for example <code>w-full</code> on a block or <code>flex-1 min-w-0</code> on a flex
+            item. In a container that shrinks to fit its content (an auto-width flex item,{' '}
+            <code>inline-block</code> or <code>w-fit</code>) there is no width to move through, so
+            the list stays static.
+          </li>
+          <li>
             Resizing adds or removes copies without restarting the motion. Changing the items, the
             direction or the orientation may restart it.
           </li>

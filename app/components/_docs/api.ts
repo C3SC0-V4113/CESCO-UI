@@ -1027,6 +1027,13 @@ export const marqueeApi: ApiProp[] = [
     description: 'Clips the moving content. Accepts the native div props.',
   },
   {
+    name: 'Width',
+    type: 'none',
+    defaultValue: '-',
+    description:
+      'A horizontal MarqueeViewport fills the width of its container and needs a definite one, such as w-full or flex-1 min-w-0 on the parent. In an auto-width flex item, inline-block or w-fit parent it has nothing to move through and stays a static list.',
+  },
+  {
     name: 'shouldFade',
     type: 'boolean',
     defaultValue: 'false',
