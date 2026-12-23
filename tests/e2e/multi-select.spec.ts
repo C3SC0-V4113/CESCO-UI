@@ -944,3 +944,112 @@ for (const base of bases) {
     });
   });
 }
+
+for (const base of bases) {
+  test.describe(`${base.label} infinite scroll and virtualization`, () => {
+    const removeButtons = (example: Locator) =>
+      example.getByRole('button', { name: /^Remove /, includeHidden: true });
+    async function openList(page: Page) {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-infinite-virtual');
+      const input = example.getByRole('combobox', { name: 'People' });
+      // React Aria closes its popover on a page scroll, so start with the list fully on screen.
+      await input.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+      await input.click();
+      await input.press('ArrowDown');
+      await expect(page.getByRole('option', { name: 'Person 00001' })).toBeVisible();
+      return { example, input };
+    }
+    // Scrolls the list that owns the scrollbar to its end.
+    const scrollToEnd = (page: Page) =>
+      page.evaluate(() => {
+        const scroller =
+          document.querySelector('[data-slot="multi-select-virtual-scroller"]') ??
+          document.querySelector('[role="listbox"]');
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      });
+    const optionCount = (page: Page) => page.getByRole('option').count();
+    const activeLabel = async (input: Locator) => {
+      const id = await input.getAttribute('aria-activedescendant');
+      if (!id) return null;
+      return input
+        .page()
+        .locator(`[id="${id}"]`)
+        .textContent({ timeout: 1000 })
+        .catch(() => null);
+    };
+
+    test('renders a bounded number of options and loads the next page on scroll', async ({
+      page,
+    }) => {
+      await openList(page);
+      expect(await optionCount(page)).toBeLessThan(100);
+      await scrollToEnd(page);
+      // The page arrives below the old end: scroll again to render it.
+      await expect(page.getByRole('option', { name: 'Person 00050' })).toBeAttached();
+      await expect(async () => {
+        await scrollToEnd(page);
+        await expect(page.getByRole('option', { name: 'Person 00100' })).toBeAttached({
+          timeout: 1000,
+        });
+      }).toPass({ timeout: 15_000 });
+      expect(await optionCount(page)).toBeLessThan(100);
+      // Several pages later the DOM is still small.
+      await expect(async () => {
+        await scrollToEnd(page);
+        await expect(page.getByRole('option', { name: 'Person 00250' })).toBeAttached({
+          timeout: 1000,
+        });
+      }).toPass({ timeout: 30_000 });
+      expect(await optionCount(page)).toBeLessThan(100);
+    });
+
+    test('keeps aria-activedescendant on a rendered option across pages', async ({ page }) => {
+      const { input } = await openList(page);
+      // Pressing past the loaded rows waits for the next page, so poll the key press itself.
+      await expect
+        .poll(
+          async () => {
+            await input.press('ArrowDown');
+            return (await activeLabel(input))?.trim();
+          },
+          { timeout: 60_000, intervals: [30] }
+        )
+        .toBe('Person 00075');
+      await expect(page.getByRole('option', { name: 'Person 00075' })).toBeVisible();
+      expect(await optionCount(page)).toBeLessThan(100);
+      const posinset = await page
+        .getByRole('option', { name: 'Person 00075' })
+        .getAttribute('aria-posinset');
+      expect(Number(posinset)).toBeGreaterThan(50);
+    });
+
+    test('selects options, Select all counts loaded ones, and chips keep their labels', async ({
+      page,
+    }) => {
+      const { example, input } = await openList(page);
+      await page.getByRole('option', { name: 'Select all' }).click();
+      // Only the first page is loaded: 50 options, none of the other 9,950.
+      await expect(example.locator('[data-slot="multi-select-live-region"]')).toHaveText(
+        '50 selected'
+      );
+      await expect(removeButtons(example)).toHaveCount(3);
+      await page.keyboard.press('Escape');
+      await example.getByRole('button', { name: 'Clear selection' }).click();
+      await expect(removeButtons(example)).toHaveCount(0);
+      // Pick one option from a search, then search for something else: the chip keeps its label.
+      await input.click();
+      await input.fill('Person 00900');
+      await expect(page.getByRole('option', { name: 'Person 00900' })).toBeVisible();
+      await page.getByRole('option', { name: 'Person 00900' }).click();
+      await expect(
+        example.getByRole('button', { name: 'Remove Person 00900', includeHidden: true })
+      ).toBeAttached();
+      await input.fill('Person 0123');
+      await expect(page.getByRole('option', { name: 'Person 01230' })).toBeVisible();
+      await expect(
+        example.getByRole('button', { name: 'Remove Person 00900', includeHidden: true })
+      ).toBeAttached();
+    });
+  });
+}
