@@ -119,6 +119,13 @@ export function MarqueeDocsPage({ base }: { base: ComponentBase }) {
             list stays static.
           </li>
           <li>
+            The direction is read from the row itself, so <code>dir</code>,{' '}
+            <code>dir=&quot;auto&quot;</code> and CSS <code>direction</code> all work, including a
+            change made to <code>dir</code>, <code>class</code>, <code>style</code> or{' '}
+            <code>lang</code> while it runs. A flip that comes only from a stylesheet or a media
+            query is picked up at the next resize.
+          </li>
+          <li>
             Resizing adds or removes copies without restarting the motion. Changing the items, the
             direction or the orientation may restart it.
           </li>
