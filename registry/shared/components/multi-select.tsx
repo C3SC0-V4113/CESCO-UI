@@ -287,7 +287,8 @@ interface MultiSelectContextValue {
   setVisibleOptions: (items: readonly MultiSelectOption<MultiSelectValue>[]) => void;
   /** Internal: which bulk rows the list renders. */
   bulkParts: MultiSelectBulkParts;
-  registerBulkParts: (parts: Partial<MultiSelectBulkParts>) => void;
+  /** Claims the bulk rows for one mounted list. Returns the function that withdraws the claim. */
+  registerBulkParts: (parts: MultiSelectBulkParts) => () => void;
   setValue: (value: MultiSelectValue[]) => void;
   removeValue: (value: MultiSelectValue, restoreFocus?: boolean) => void;
   /** Applies a selection coming from the option list. Returns true when it changed. */
@@ -817,13 +818,29 @@ function useBulkActions(args: {
     selectAll: false,
     groupSelect: false,
   });
-  const registerBulkParts = useCallback((parts: Partial<MultiSelectBulkParts>) => {
-    setBulkParts((current) => {
-      const next = { ...current, ...parts };
-      return next.selectAll === current.selectAll && next.groupSelect === current.groupSelect
-        ? current
-        : next;
-    });
+  // Each mounted list claims its rows. React Aria keeps a hidden copy of the children mounted, so
+  // a claim is per instance and withdrawing one never removes another's.
+  const bulkClaims = useRef(new Map<symbol, MultiSelectBulkParts>());
+  const registerBulkParts = useCallback((parts: MultiSelectBulkParts) => {
+    const id = Symbol('bulk-parts');
+    const sync = () => {
+      const claims = [...bulkClaims.current.values()];
+      const next = {
+        selectAll: claims.some((claim) => claim.selectAll),
+        groupSelect: claims.some((claim) => claim.groupSelect),
+      };
+      setBulkParts((current) =>
+        next.selectAll === current.selectAll && next.groupSelect === current.groupSelect
+          ? current
+          : next
+      );
+    };
+    bulkClaims.current.set(id, parts);
+    sync();
+    return () => {
+      bulkClaims.current.delete(id);
+      sync();
+    };
   }, []);
   const getGroupState = useCallback(
     (items: readonly MultiSelectOption<MultiSelectValue>[]): MultiSelectGroupStatus => {

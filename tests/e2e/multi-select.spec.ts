@@ -885,6 +885,20 @@ for (const base of bases) {
       await expect(page.getByRole('option', { name: /^Deselect all/ })).toBeVisible();
     });
 
+    test('lands on Select all again after the list closes and reopens', async ({ page }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-select-all');
+      const input = example.getByRole('combobox', { name: 'Teams' });
+      await openFromTop(input);
+      const all = page.getByRole('option', { name: 'Select all' });
+      await expect(all).toBeVisible();
+      await input.press('Escape');
+      await expect(page.getByRole('listbox')).toBeHidden();
+      await input.press('ArrowDown');
+      await expect(all).toBeVisible();
+      await expect(input).toHaveAttribute('aria-activedescendant', (await all.getAttribute('id'))!);
+    });
+
     test('Clear removes everything', async ({ page }) => {
       await page.goto(`/components/${base.id}/multi-select`);
       const example = await waitForExample(page, 'example-select-all');

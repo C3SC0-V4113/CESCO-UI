@@ -232,6 +232,16 @@ describe.each([
     await waitFor(() => expect(chips()).toEqual(['Apple', 'Cabbage', 'Carrot']));
   });
 
+  it('keeps the rows when the list closes and reopens', async () => {
+    const { input } = await open({ hasSelectAll: true });
+    await row('Select all');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    const all = await row('Select all');
+    await waitFor(() => expect(input.getAttribute('aria-activedescendant')).toBe(all.id));
+  });
+
   it('works in trigger mode', async () => {
     await open({ presentation: 'trigger', hasSelectAll: true });
     fireEvent.click(await row('Select all'));

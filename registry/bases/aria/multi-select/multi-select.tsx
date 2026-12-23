@@ -734,8 +734,7 @@ export function MultiSelectList({
   const model = useListModel();
   const { registerBulkParts } = useMultiSelect();
   useEffect(() => {
-    registerBulkParts({ selectAll: hasSelectAll, groupSelect: hasGroupToggle });
-    return () => registerBulkParts({ selectAll: false, groupSelect: false });
+    return registerBulkParts({ selectAll: hasSelectAll, groupSelect: hasGroupToggle });
   }, [registerBulkParts, hasSelectAll, hasGroupToggle]);
   const renderItem = (item: Option) =>
     isBulkItem(item)

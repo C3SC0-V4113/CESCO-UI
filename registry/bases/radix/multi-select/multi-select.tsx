@@ -470,8 +470,7 @@ export function MultiSelectList({
 }) {
   const { options, labels, registerBulkParts } = useMultiSelect();
   useEffect(() => {
-    registerBulkParts({ selectAll: hasSelectAll, groupSelect: hasGroupToggle });
-    return () => registerBulkParts({ selectAll: false, groupSelect: false });
+    return registerBulkParts({ selectAll: hasSelectAll, groupSelect: hasGroupToggle });
   }, [registerBulkParts, hasSelectAll, hasGroupToggle]);
   const grouped = options.some((item) => item.group !== undefined);
   const renderItem = (item: Option) =>
