@@ -142,6 +142,8 @@ for (const base of bases) {
     }) => {
       const section = await openExample(page, base.id, 'with-field');
       const input = section.getByLabel('Start date', { exact: true });
+      // Scroll first: a scroll that starts while the modal opens leaves WebKit with a stale position.
+      await input.scrollIntoViewIfNeeded();
       await input.focus();
       await page.keyboard.press('Alt+ArrowDown');
       const dialog = page.getByRole('dialog', { name: 'Choose start date' });

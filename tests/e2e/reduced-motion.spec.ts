@@ -142,7 +142,8 @@ test.describe('reduced motion', () => {
       const popup = page.locator('[data-slot="popover-content"]');
       await expect(popup).toBeVisible();
       await expectNoMovement(popup);
-      await expectAnchored(trigger, popup);
+      // A modal popover hides the rest of the page from the accessibility tree, so find it by slot.
+      await expectAnchored(preview.locator('[data-slot="date-picker-trigger"]'), popup);
     });
   }
 
