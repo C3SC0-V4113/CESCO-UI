@@ -74,7 +74,12 @@ const due = {
   output: 'due date submitted (2026-06-15)',
   invalid: async (control: Locator) => control.fill('2030-01-01'),
   invalidMessage: 'Choose a date in 2026 or earlier.',
-  fill: async (control: Locator) => control.fill('2026-06-15'),
+  // The date commits on blur, which clears the error message and moves the Submit button. Blur
+  // first, so the click lands where the button is.
+  fill: async (control: Locator, page: Page) => {
+    await control.fill('2026-06-15');
+    await page.keyboard.press('Tab');
+  },
 } as const;
 
 const cases: FormCase[] = [

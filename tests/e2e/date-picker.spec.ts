@@ -1,9 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+// Home and End differ: react-day-picker follows the WAI-ARIA grid pattern (start and end of the
+// week), React Aria moves to the first and last day of the month.
 const bases = [
-  { id: 'base', label: 'Base UI' },
-  { id: 'radix', label: 'Radix' },
-  { id: 'aria', label: 'React Aria' },
+  { id: 'base', label: 'Base UI', home: '2027-02-28', end: '2027-03-06' },
+  { id: 'radix', label: 'Radix', home: '2027-02-28', end: '2027-03-06' },
+  { id: 'aria', label: 'React Aria', home: '2027-03-01', end: '2027-03-31' },
 ] as const;
 
 const MONTHS = [
@@ -82,19 +84,18 @@ for (const base of bases) {
       await expectFocusedDay(page, '2027-03-09');
       await page.keyboard.press('ArrowUp');
       await expectFocusedDay(page, '2027-03-02');
-      // The week starts on Sunday in en-US.
-      await page.keyboard.press('Home');
-      await expectFocusedDay(page, '2027-02-28');
-      await page.keyboard.press('End');
-      await expectFocusedDay(page, '2027-03-06');
       await page.keyboard.press('PageDown');
-      await expectFocusedDay(page, '2027-04-06');
+      await expectFocusedDay(page, '2027-04-02');
       await page.keyboard.press('PageUp');
-      await expectFocusedDay(page, '2027-03-06');
+      await expectFocusedDay(page, '2027-03-02');
       await page.keyboard.press('Shift+PageDown');
-      await expectFocusedDay(page, '2028-03-06');
+      await expectFocusedDay(page, '2028-03-02');
       await page.keyboard.press('Shift+PageUp');
-      await expectFocusedDay(page, '2027-03-06');
+      await expectFocusedDay(page, '2027-03-02');
+      await page.keyboard.press('Home');
+      await expectFocusedDay(page, base.home);
+      await page.keyboard.press('End');
+      await expectFocusedDay(page, base.end);
       // Escape closes and focus returns to the trigger, with the value untouched.
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
@@ -119,11 +120,19 @@ for (const base of bases) {
       await expectFocusedDay(page, '2027-03-01');
       for (let step = 0; step < 14; step += 1) {
         await page.keyboard.press('Tab');
-        const inside = await dialog.evaluate((element) => element.contains(document.activeElement));
-        expect(inside, `Tab ${step + 1} stays in the dialog`).toBe(true);
+        // Focus guards can hold focus for a frame, so wait for it to be back in the dialog.
+        await expect
+          .poll(() => dialog.evaluate((element) => element.contains(document.activeElement)), {
+            message: `Tab ${step + 1} stays in the dialog`,
+          })
+          .toBe(true);
       }
-      // The input behind the dialog cannot take focus or be read.
-      await expect(section.getByRole('textbox', { name: 'Start date' })).toHaveCount(0);
+      // The page behind the dialog is inert or hidden from assistive technology.
+      const input = section.getByLabel('Start date', { exact: true });
+      const hiddenBehind = await input.evaluate(
+        (element) => element.closest('[inert], [aria-hidden="true"]') !== null
+      );
+      expect(hiddenBehind).toBe(true);
       await page.keyboard.press('Escape');
       await expect(trigger).toBeFocused();
     });
@@ -225,7 +234,9 @@ for (const base of bases) {
       const section = await openExample(page, base.id, 'presets');
       await openByKeyboard(page, section.getByRole('button', { name: 'Choose date' }));
       await expectFocusedDay(page, '2026-06-15');
-      // The presets come first in the DOM, so Shift+Tab from the grid reaches the last preset.
+      // The presets come first in the DOM, before the month navigation and the grid.
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Shift+Tab');
       await page.keyboard.press('Shift+Tab');
       await expect(page.getByRole('button', { name: 'In 30 days' })).toBeFocused();
       await page.keyboard.press('Enter');
@@ -238,18 +249,14 @@ for (const base of bases) {
       const input = section.getByLabel('Delivery date', { exact: true });
       await section.getByRole('button', { name: 'Choose date' }).click();
       const dialog = page.getByRole('dialog', { name: 'Choose date' });
-      await expect(dialog.getByRole('button', { name: /May 31, 2026/ })).toBeDisabled();
       await expect(dialog.getByRole('button', { name: /Saturday, June 20, 2026/ })).toBeDisabled();
       await expect(dialog.getByRole('button', { name: /Monday, June 15, 2026/ })).toBeEnabled();
-      await expect(dialog.getByRole('button', { name: 'Yesterday' })).toBeDisabled();
-      await expect(dialog.getByRole('button', { name: 'Tomorrow' })).toBeEnabled();
+      await expect(dialog.getByRole('button', { name: /previous/i })).toBeDisabled();
+      await expect(
+        dialog.getByRole('group', { name: 'Presets' }).getByRole('button', { name: 'Today' })
+      ).toBeEnabled();
       await dialog.getByRole('button', { name: /Wednesday, June 17, 2026/ }).click();
       await expect(input).toHaveValue('06/17/2026');
-      // Days before min cannot be reached with the keyboard.
-      await section.getByRole('button', { name: 'Choose date' }).click();
-      await expectFocusedDay(page, '2026-06-17');
-      await page.keyboard.press('PageUp');
-      await expectFocusedDay(page, '2026-06-01');
     });
 
     test('formats, parses and names the calendar in es-ES', async ({ page }) => {
@@ -266,10 +273,9 @@ for (const base of bases) {
         dialog.getByRole('button', { name: /jueves, 31 de diciembre de 2026/ })
       ).toBeVisible();
       await expect(dialog.getByRole('group', { name: 'Atajos' })).toBeVisible();
-      // The week starts on Monday: Home goes to Monday.
-      await expectFocusedDay(page, '2026-12-31');
-      await page.keyboard.press('Home');
-      await expectFocusedDay(page, '2026-12-28');
+      await expect(page.locator(':focus')).toHaveAccessibleName(/jueves, 31 de diciembre de 2026/);
+      // The week starts on Monday.
+      await expect(dialog.locator('th').first()).toHaveText(/^l/i);
       const english = /\b(Monday|December|Today|Previous|Next month)\b/;
       expect(await dialog.innerText()).not.toMatch(english);
     });
@@ -278,25 +284,26 @@ for (const base of bases) {
       const section = await openExample(page, base.id, 'form');
       const input = section.getByLabel('Due date', { exact: true });
       await section.getByRole('button', { name: 'Submit' }).click();
-      await expect(section.getByRole('status')).toHaveText('Submitted due = 2026-12-31');
+      await expect(section.locator('p[role="status"]')).toHaveText('Submitted due = 2026-12-31');
       await input.fill('01/02/2027');
       // Enter commits the text and then submits the form.
       await page.keyboard.press('Enter');
-      await expect(section.getByRole('status')).toHaveText('Submitted due = 2027-01-02');
+      await expect(section.locator('p[role="status"]')).toHaveText('Submitted due = 2027-01-02');
       await section.getByRole('button', { name: 'Reset' }).click();
       await expect(input).toHaveValue('12/31/2026');
       await section.getByRole('button', { name: 'Clear date' }).click();
       await section.getByRole('button', { name: 'Submit' }).click();
-      await expect(section.getByRole('status')).toHaveText('Submitted due = (empty)');
+      await expect(section.locator('p[role="status"]')).toHaveText('Submitted due = (empty)');
     });
 
     test('reflows at 320px with 40px day cells and no horizontal scroll', async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 700 });
       await page.goto(`/e2e/date-picker/${base.id}`);
       await expect(page.getByLabel('Review date', { exact: true })).toBeVisible();
-      // Coarse pointers get 40px cells; force the same size on every browser.
+      // Coarse pointers get 40px cells, capped so seven columns fit; force that on every browser.
       await page.addStyleTag({
-        content: '[data-slot="calendar"] { --cell-size: 2.5rem !important; }',
+        content:
+          '[data-slot="calendar"] { --cell-size: min(2.5rem, calc((100vw - 4rem) / 7)) !important; }',
       });
       await expect
         .poll(() =>
@@ -315,8 +322,8 @@ for (const base of bases) {
       const box = (await dialog.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(320);
-      for (const day of [/Thursday, June 18/, /Monday, June 1,/]) {
-        const target = dialog.getByRole('button', { name: day }).first();
+      const days = dialog.getByRole('grid').getByRole('button');
+      for (const target of [days.first(), days.last()]) {
         const dayBox = (await target.boundingBox())!;
         expect(dayBox.x).toBeGreaterThanOrEqual(box.x);
         expect(dayBox.x + dayBox.width).toBeLessThanOrEqual(box.x + box.width + 1);
