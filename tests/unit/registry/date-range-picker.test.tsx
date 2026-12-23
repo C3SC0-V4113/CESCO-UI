@@ -107,7 +107,7 @@ const trigger = () => screen.getByRole('button', { name: 'Choose dates' });
 const probe = () => JSON.parse(screen.getByTestId('probe').textContent!);
 const liveRegion = () =>
   screen
-    .getAllByRole('status')
+    .getAllByRole('status', { hidden: true })
     .find((element) => element.getAttribute('data-slot') === 'date-picker-live-region')!;
 const announced = () => liveRegion().textContent?.replaceAll('​', '');
 
