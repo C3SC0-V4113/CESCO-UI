@@ -107,8 +107,9 @@ beforeEach(() => {
     const slot = this.getAttribute('data-slot');
     if (slot === 'marquee-probe') return rect(tile, vertical);
     if (slot === 'marquee-extent') return rect(port, vertical);
-    // The mark sits at the inline start of the port: its left edge, or its right edge in RTL.
-    if (slot === 'marquee-direction') return { ...rect(1, false), left: rtl ? port - 1 : 0 };
+    // The mark is the row's inline start: its left edge, or its right edge in RTL.
+    if (slot === 'marquee-content') return { ...rect(port * 3, false), left: 0 };
+    if (slot === 'marquee-direction') return { ...rect(1, false), left: rtl ? port * 3 - 1 : 0 };
     return rect(0, vertical);
   });
 });
@@ -565,6 +566,7 @@ describe('marquee registry item', () => {
     expect(rules).toContain('data-inline-direction');
     // Every rule is scoped to the part that owns the state, never to a root ancestor.
     expect(rules).not.toMatch(/\[data-slot="marquee"\]/);
-    expect(JSON.stringify(css)).not.toMatch(/will-change|left|top|width|margin/);
+    // Only transform moves: no will-change and no layout property is declared.
+    expect(JSON.stringify(css)).not.toMatch(/"(will-change|left|top|width|margin[a-z-]*)":/);
   });
 });

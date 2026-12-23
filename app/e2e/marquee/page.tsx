@@ -7,6 +7,8 @@ import {
   MarqueeViewport,
 } from '@/registry/shared/components/marquee';
 
+import { HydratedFlag } from './hydrated-flag';
+
 const items = [
   'Invoices',
   'Payments',
@@ -33,8 +35,9 @@ export default function MarqueeE2EPage() {
   if (process.env.PLAYWRIGHT_E2E !== '1') notFound();
   return (
     <main className="space-y-8 p-6">
+      <HydratedFlag />
       <section id="fixture-default" aria-label="Default">
-        <MarqueeRoot aria-label="Highlights">
+        <MarqueeRoot>
           <MarqueeViewport shouldFade>
             <MarqueeContent items={items} />
           </MarqueeViewport>
@@ -149,6 +152,38 @@ export default function MarqueeE2EPage() {
               <MarqueeContent items={items} />
             </MarqueeViewport>
           </MarqueeRoot>
+        </MarqueeRoot>
+      </section>
+      <section id="fixture-rtl-content-css" aria-label="RTL content CSS">
+        <MarqueeRoot>
+          <MarqueeViewport>
+            <MarqueeContent items={items} className="[direction:rtl]" />
+          </MarqueeViewport>
+          <MarqueeToggle />
+        </MarqueeRoot>
+      </section>
+      <section id="fixture-rtl-content-dir" aria-label="RTL content dir">
+        <MarqueeRoot>
+          <MarqueeViewport>
+            <MarqueeContent items={items} dir="rtl" />
+          </MarqueeViewport>
+          <MarqueeToggle />
+        </MarqueeRoot>
+      </section>
+      <section id="fixture-live-css" aria-label="Live CSS">
+        <MarqueeRoot>
+          <MarqueeViewport>
+            <MarqueeContent items={items} />
+          </MarqueeViewport>
+          <MarqueeToggle />
+        </MarqueeRoot>
+      </section>
+      <section id="fixture-live-auto" aria-label="Live auto">
+        <MarqueeRoot>
+          <MarqueeViewport>
+            <MarqueeContent items={items} dir="auto" />
+          </MarqueeViewport>
+          <MarqueeToggle />
         </MarqueeRoot>
       </section>
     </main>
