@@ -95,7 +95,7 @@ export type LabelPickerRootProps<Id extends LabelId = string> = Pick<
   options: readonly Label<Id>[];
   /** The UI strings. Pass only the ones you change. */
   labels?: Partial<LabelPickerLabels>;
-  /** The colors offered for new labels. Defaults to the ten `--label-*` colors. */
+  /** The colors offered for new labels. Defaults to the theme tokens `chart-1` to `chart-5`, `primary` and `destructive`. */
   palette?: readonly PaletteEntry[];
   /** `chips` shows the selection inline with the search input, `trigger` shows a summary button. */
   presentation?: 'chips' | 'trigger';
