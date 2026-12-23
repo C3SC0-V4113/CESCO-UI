@@ -56,6 +56,10 @@ for ICON in $ICONS; do
     echo "use-hydrated was not installed at hooks/use-hydrated.ts for $ICON" >&2
     exit 1
   fi
+  if ! grep -q "cesco-marquee-x" app/globals.css || ! grep -q "data-enhanced" app/globals.css; then
+    echo "The marquee CSS was not installed in app/globals.css for $ICON" >&2
+    exit 1
+  fi
   if grep -rlE "IconPlaceholder|icon-placeholder" components; then
     echo "IconPlaceholder was not replaced for $ICON" >&2
     exit 1
