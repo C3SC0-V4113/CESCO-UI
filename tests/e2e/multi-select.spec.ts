@@ -822,3 +822,125 @@ for (const base of bases) {
     await expect(page.locator('[data-slot="multi-select-loading"]')).toHaveCount(0);
   });
 }
+
+for (const base of bases) {
+  test.describe(`${base.label} bulk selection`, () => {
+    const removeButtons = (example: Locator) =>
+      example.getByRole('button', { name: /^Remove /, includeHidden: true });
+    const live = (example: Locator) => example.locator('[data-slot="multi-select-live-region"]');
+    // React Aria closes its popover on any scroll. Playwright scrolls a target into view before a
+    // click, so a click on an option that is partly off screen closes the list. Put the input at
+    // the top of the viewport first, so the list is fully on screen, and drive the follow-up steps
+    // with the keyboard. The list is never reopened here: a real close would fail the test.
+    async function openFromTop(input: Locator) {
+      await input.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+      await input.click();
+      await input.press('ArrowDown');
+    }
+    // Moves the active descendant to the named option with the arrow keys.
+    async function activate(page: Page, input: Locator, name: string | RegExp) {
+      const option = page.getByRole('option', { name });
+      await expect(option).toBeVisible();
+      const id = (await option.getAttribute('id'))!;
+      // The list may reopen on any option and does not wrap, so go down, then up.
+      for (const key of ['ArrowDown', 'ArrowUp']) {
+        for (let step = 0; step < 8; step += 1) {
+          if ((await input.getAttribute('aria-activedescendant')) === id) return;
+          await input.press(key);
+        }
+      }
+      await expect(input).toHaveAttribute('aria-activedescendant', id);
+    }
+
+    test('selects and deselects all with the mouse and announces once', async ({ page }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-select-all');
+      const input = example.getByRole('combobox', { name: 'Teams' });
+      await openFromTop(input);
+      await page.getByRole('option', { name: 'Select all' }).click();
+      // Legal is disabled, so four of five options are selected; the chip list shows three.
+      await expect(removeButtons(example)).toHaveCount(3);
+      await expect(live(example)).toHaveText('4 selected');
+      await activate(page, input, /^Deselect all/);
+      await input.press('Enter');
+      await expect(removeButtons(example)).toHaveCount(0);
+      await expect(live(example)).toHaveText('0 selected');
+    });
+
+    test('selects all from the keyboard and only what the search leaves visible', async ({
+      page,
+    }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-select-all');
+      const input = example.getByRole('combobox', { name: 'Teams' });
+      await input.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+      await input.click();
+      await input.pressSequentially('su');
+      await expect(page.getByRole('option', { name: 'Support' })).toBeVisible();
+      await expect(page.getByRole('option', { name: 'Design' })).toBeHidden();
+      await activate(page, input, 'Select all');
+      await input.press('Enter');
+      await expect(removeButtons(example)).toHaveCount(1);
+      await expect(input).toHaveValue('su');
+      await expect(page.getByRole('option', { name: /^Deselect all/ })).toBeVisible();
+    });
+
+    test('lands on Select all again after the list closes and reopens', async ({ page }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-select-all');
+      const input = example.getByRole('combobox', { name: 'Teams' });
+      await openFromTop(input);
+      const all = page.getByRole('option', { name: 'Select all' });
+      await expect(all).toBeVisible();
+      await input.press('Escape');
+      await expect(page.getByRole('listbox')).toBeHidden();
+      await input.press('ArrowDown');
+      await expect(all).toBeVisible();
+      await expect(input).toHaveAttribute('aria-activedescendant', (await all.getAttribute('id'))!);
+    });
+
+    test('Clear removes everything', async ({ page }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-select-all');
+      const input = example.getByRole('combobox', { name: 'Teams' });
+      await openFromTop(input);
+      await page.getByRole('option', { name: 'Select all' }).click();
+      await expect(removeButtons(example)).toHaveCount(3);
+      await page.keyboard.press('Escape');
+      await example.getByRole('button', { name: 'Clear selection' }).click();
+      await expect(removeButtons(example)).toHaveCount(0);
+    });
+
+    test('toggles a group through none, some and all', async ({ page }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-group-select');
+      const input = example.getByRole('combobox', { name: 'Skills' });
+      await openFromTop(input);
+      const creative = page.getByRole('option', { name: /Select Creative/ });
+      await expect(creative).toHaveAttribute('data-state', 'none');
+      await creative.click();
+      await expect(removeButtons(example)).toHaveCount(2);
+      await expect(page.getByRole('option', { name: /Deselect Creative/ })).toHaveAttribute(
+        'data-state',
+        'all'
+      );
+      await activate(page, input, 'Writing');
+      await input.press('Enter');
+      const partial = page.getByRole('option', { name: /Select Creative/ });
+      await expect(partial).toHaveAttribute('data-state', 'some');
+      await expect(partial).toContainText('1 of 2 selected');
+      await expect(page.getByRole('option', { name: /Select Engineering/ })).toHaveAttribute(
+        'data-state',
+        'none'
+      );
+      await activate(page, input, /Select Engineering/);
+      await input.press('Enter');
+      // Infrastructure is disabled: only Frontend and Backend join Design.
+      await expect(removeButtons(example)).toHaveCount(3);
+      await expect(page.getByRole('option', { name: /Deselect Engineering/ })).toHaveAttribute(
+        'data-state',
+        'all'
+      );
+    });
+  });
+}
