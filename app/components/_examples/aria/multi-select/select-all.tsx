@@ -29,7 +29,7 @@ export default function SelectAllExample() {
       </MultiSelectChips>
       <MultiSelectContent>
         <MultiSelectEmpty />
-        <MultiSelectList selectAll>
+        <MultiSelectList hasSelectAll>
           {(option) => <MultiSelectItem key={option.value} option={option} />}
         </MultiSelectList>
       </MultiSelectContent>

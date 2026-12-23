@@ -278,18 +278,25 @@ export const multiSelectApi: ApiProp[] = [
       'The Create row is a real option of the list. MultiSelectList renders it for you; pass createItem to render your own with MultiSelectCreate. Its children can be a function that receives { query, label, pending }: the raw trimmed search text, the formatted row text, and whether onCreate is running. The row has data-slot="multi-select-create". The loading row that every MultiSelectContent shows while loading (below the search field in trigger mode) has data-slot="multi-select-loading", and a separate polite status region announces it so it never replaces a selection message.',
   },
   {
-    name: 'MultiSelectList selectAll / groupSelect / bulkItem',
-    type: 'boolean / boolean / (item: Option) => ReactNode',
-    defaultValue: 'false / false / MultiSelectBulkItem',
+    name: 'MultiSelectList hasSelectAll / hasGroupToggle',
+    type: 'boolean / boolean',
+    defaultValue: 'false / false',
     description:
-      'Opt-in bulk rows. selectAll adds a Select all / Deselect all row on top; groupSelect turns each group header into a tri-state toggle (first option of its group). They are real options that act instead of being selected, like Create, because a listbox may only contain options: the state is in the accessible name ("Select all", "Deselect Fruit", sr-only "1 of 2 selected") and in data-state (all, some, none), never in aria-checked. "All" means the options that pass the search, are loaded (hidden while loading) and are not disabled, up to maxSelected; the search text is kept. Pressing a partial or empty row selects the rest, pressing a full row deselects those options. A row is disabled when nothing is eligible or the limit is full. One message announces the count ("12 selected"). Rows have data-slot="multi-select-select-all" or "multi-select-group-select"; pass bulkItem to render your own with MultiSelectBulkItem, whose children can be a function receiving { kind, group, state, selected, total, label }.',
+      'Opt-in bulk rows. hasSelectAll adds a Select all / Deselect all row on top; hasGroupToggle turns each group header into a tri-state toggle (the first option of its group). They are real options that act instead of being selected, like Create, because a listbox may only contain options: the state is in the accessible name ("Select all", "Deselect Fruit", sr-only "1 of 2 selected") and in data-state (all, some, none), never in aria-checked. "All" means the options that pass the search, are loaded (the rows hide while loading) and are not disabled, up to maxSelected; the search text is kept. Pressing a partial or empty row selects the rest, pressing a full row deselects those options. At the selection limit a row that has selected options becomes a deselect, and one with none is disabled. A row is also disabled when nothing is eligible. One message announces the count ("12 selected"). Rows have data-slot="multi-select-select-all" or "multi-select-group-toggle".',
+  },
+  {
+    name: 'MultiSelectSelectAll / MultiSelectGroupToggle / MultiSelectList selectAllItem, groupToggleItem',
+    type: '({ item, children }) / (item: Option) => ReactNode',
+    defaultValue: 'tri-state box and labels.selectAll / selectGroup',
+    description:
+      'Render your own bulk rows, like createItem and MultiSelectCreate: pass selectAllItem or groupToggleItem to MultiSelectList and return MultiSelectSelectAll or MultiSelectGroupToggle with the item. Their children can be a function that receives { kind, group, state, selected, total, label }.',
   },
   {
     name: 'useMultiSelect() selectAll / clearAll / toggleGroup / getGroupState',
     type: '(items?) => boolean / () => boolean / (items) => boolean / (items) => { state, selected, total }',
     defaultValue: '—',
     description:
-      'Bulk helpers for custom UIs, usable without the rows. selectAll() selects the enabled options the search leaves visible (or the items you pass), up to maxSelected. clearAll() clears the whole selection, free and created values included. toggleGroup(items) selects the enabled options of items that are not selected, or deselects them when all are. getGroupState(items) returns state "all" | "some" | "none" with the counts of enabled options. Each change announces the new count once (labels.selectedCount) and returns true when the selection changed. The value stays a plain array.',
+      'Bulk helpers for custom UIs, usable without the rows. selectAll() selects the enabled options the search leaves visible (or the items you pass), up to maxSelected. clearAll() clears the whole selection, free and created values included. toggleGroup(items) selects the enabled options of items that are not selected, or deselects them when all are selected, or when the limit is full and some are. getGroupState(items) returns state "all" | "some" | "none" with the counts of enabled options. Each change announces the new count once (labels.selectedCount) and returns true when the selection changed. The value stays a plain array.',
   },
   {
     name: 'useMultiSelect().cancelCreate',

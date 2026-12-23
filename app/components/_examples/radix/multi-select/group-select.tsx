@@ -28,7 +28,7 @@ export default function GroupSelectExample() {
       </MultiSelectChips>
       <MultiSelectContent>
         <MultiSelectEmpty />
-        <MultiSelectList selectAll groupSelect>
+        <MultiSelectList hasSelectAll hasGroupToggle>
           {(option) => <MultiSelectItem key={option.value} option={option} />}
         </MultiSelectList>
       </MultiSelectContent>

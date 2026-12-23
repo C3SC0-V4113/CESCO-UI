@@ -199,14 +199,14 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
     'select-all': {
       title: 'Select all',
       description:
-        'Add selectAll to MultiSelectList for a Select all row on top of the list. It is a real option that acts instead of being selected: Enter or a click selects every visible option (it passes the search, is loaded and is not disabled, up to maxSelected) and the row turns into Deselect all, which deselects those options. A search narrows what "all" means, and the text is kept. One polite message announces the new count, for example "3 selected". MultiSelectClear stays outside the list and clears the whole selection, free and created values included.',
+        'Add hasSelectAll to MultiSelectList for a Select all row on top of the list. It is a real option that acts instead of being selected: Enter or a click selects every visible option (it passes the search, is loaded and is not disabled, up to maxSelected) and the row turns into Deselect all, which deselects those options. A search narrows what "all" means, and the text is kept. One polite message announces the new count, for example "3 selected". MultiSelectClear stays outside the list and clears the whole selection, free and created values included.',
       source: readExampleSource(base, 'multi-select', 'select-all.tsx'),
       preview: renderPreview(previews['select-all']),
     },
     'group-select': {
       title: 'Group select',
       description:
-        'Add groupSelect to MultiSelectList to turn each group header into a tri-state toggle: none, some or all of the enabled options of the group, within what the search leaves visible. It is the first option of its group, so the group keeps its role and name. Its state is in the accessible name ("Select Creative" / "Deselect Creative", plus "1 of 2 selected" when partial), in data-state and in the box, never in aria-checked. Use it together with selectAll, or on its own.',
+        'Add hasGroupToggle to MultiSelectList to turn each group header into a tri-state toggle: none, some or all of the enabled options of the group, within what the search leaves visible. It is the first option of its group, so the group keeps its role and name. Its state is in the accessible name ("Select Creative" / "Deselect Creative", plus "1 of 2 selected" when partial), in data-state and in the box, never in aria-checked. Use it together with hasSelectAll, or on its own.',
       source: readExampleSource(base, 'multi-select', 'group-select.tsx'),
       preview: renderPreview(previews['group-select']),
     },
