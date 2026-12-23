@@ -186,9 +186,23 @@ export function useVirtualRow() {
  * scales them with this to follow a larger default text size (WCAG 1.4.4).
  */
 export function useRemScale() {
-  return useSyncExternalStore(subscribeNothing, rootScale, () => 1);
+  return useSyncExternalStore(subscribeRootFontSize, rootScale, () => 1);
 }
-const subscribeNothing = () => () => {};
+// A probe as wide as 1rem: it resizes when the default text size changes while the list is open.
+const subscribeRootFontSize = (notify: () => void) => {
+  if (typeof ResizeObserver === 'undefined') return () => {};
+  const probe = document.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.setAttribute('data-slot', 'multi-select-rem-probe');
+  probe.className = 'pointer-events-none invisible fixed top-0 left-0 h-px w-4';
+  document.body.append(probe);
+  const observer = new ResizeObserver(notify);
+  observer.observe(probe);
+  return () => {
+    observer.disconnect();
+    probe.remove();
+  };
+};
 const rootScale = () => {
   const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
   return root > 0 ? root / 16 : 1;

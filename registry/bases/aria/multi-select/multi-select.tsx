@@ -329,7 +329,9 @@ function disabledRowKeys(
 }
 
 // The list model of the root state: which rows exist, who filters them and where the actions go.
-function modelFor(
+// It is memoized on what it reads, so an update that changes none of it (a page starting to load,
+// the selection) keeps every row object and React Aria keeps its cached rows.
+function useListModelFor(
   state: ReturnType<typeof useMultiSelect>,
   {
     query,
@@ -343,28 +345,45 @@ function modelFor(
     visible: readonly Option[];
   }
 ) {
-  const bulkReady = !state.loading && visible.length > 0;
-  const bulkActive = state.bulkParts.selectAll || state.bulkParts.groupSelect;
-  const hasRetry = state.paging?.error === true;
-  return buildListModel({
-    options: state.options,
+  const { options, loading, bulkParts, virtualized, creatable, filter: filterOption } = state;
+  const hasRetry = state.paging?.error === true && !state.paging.loading && !loading;
+  const { retry, selectAll, actions, bulkActions } = state.labels;
+  return useMemo(() => {
+    const bulkReady = !loading && visible.length > 0;
+    const bulkActive = bulkParts.selectAll || bulkParts.groupSelect;
+    return buildListModel({
+      options,
+      query,
+      matches,
+      createItem,
+      retryItem: hasRetry ? makeRetryItem(retry) : null,
+      flatActions: virtualized,
+      filterLocally: filterOption && (creatable || bulkActive || hasRetry),
+      filtering: filterOption && !creatable && !bulkActive && !hasRetry ? 'library' : 'controlled',
+      actionsLabel: actions,
+      bulkActionsLabel: bulkActions,
+      selectAllItem:
+        bulkReady && bulkParts.selectAll ? makeBulkItem({ kind: 'all' }, selectAll) : null,
+      groupSelect: bulkReady && bulkParts.groupSelect,
+      visible,
+    });
+  }, [
+    options,
+    loading,
+    bulkParts,
+    virtualized,
+    creatable,
+    filterOption,
+    hasRetry,
+    retry,
+    selectAll,
+    actions,
+    bulkActions,
     query,
     matches,
     createItem,
-    retryItem: hasRetry ? makeRetryItem(state.labels.retry) : null,
-    flatActions: state.virtualized,
-    filterLocally: state.filter && (state.creatable || bulkActive || hasRetry),
-    filtering:
-      state.filter && !state.creatable && !bulkActive && !hasRetry ? 'library' : 'controlled',
-    actionsLabel: state.labels.actions,
-    bulkActionsLabel: state.labels.bulkActions,
-    selectAllItem:
-      bulkReady && state.bulkParts.selectAll
-        ? makeBulkItem({ kind: 'all' }, state.labels.selectAll)
-        : null,
-    groupSelect: bulkReady && state.bulkParts.groupSelect,
     visible,
-  });
+  ]);
 }
 
 function Provider({ children, presentation }: { children: ReactNode; presentation: Presentation }) {
@@ -432,7 +451,7 @@ function Provider({ children, presentation }: { children: ReactNode; presentatio
     }, 0);
   };
   const selectedKeys = state.value.map(optionKey);
-  const listModel = modelFor(state, { query, matches: contains, createItem, visible });
+  const listModel = useListModelFor(state, { query, matches: contains, createItem, visible });
   const disabledKeys = disabledRowKeys(state, listModel, visible);
   const control =
     presentation === 'trigger' ? (
@@ -618,14 +637,16 @@ export function MultiSelectChipList({
   );
 }
 // React Aria leaves PageUp and PageDown to the browser in an input, which scrolls the page. The
-// popover closes on any page scroll, so a page key would dismiss the list it should move in.
-function keepPageStill(event: { key: string; preventDefault: () => void }) {
-  if (event.key === 'PageDown' || event.key === 'PageUp') event.preventDefault();
+// popover closes on any page scroll, so a page key would dismiss the list it should move in. Only
+// while the popup is open: a closed input keeps the browser's behavior.
+function keepPageStill(event: { key: string; preventDefault: () => void }, open: boolean) {
+  if (open && (event.key === 'PageDown' || event.key === 'PageUp')) event.preventDefault();
 }
 
 export function MultiSelectInput(props: ComponentProps<'input'>) {
   const { labels, invalid, value, removeValue } = useMultiSelect();
   const tags = useMultiSelectTagInput();
+  const open = useContext(ComboBoxStateContext)?.isOpen ?? false;
   return (
     <ComboboxChipsInput
       placeholder={labels.searchPlaceholder}
@@ -648,7 +669,7 @@ export function MultiSelectInput(props: ComponentProps<'input'>) {
           event.stopPropagation();
           return;
         }
-        keepPageStill(event);
+        keepPageStill(event, open);
         if (tags?.onKeyDown(event)) return;
         if (event.key === 'Backspace' && event.currentTarget.value === '' && value.length > 0) {
           props.onKeyDown?.(event);
@@ -720,9 +741,12 @@ export function MultiSelectContent({ children, ...props }: ComponentProps<'div'>
   const { contains } = useFilter({ sensitivity: 'base' });
   const search = useSearch();
   const model = useListModel();
+  const { virtualized } = useMultiSelect();
+  // A virtual list takes the room the search field and the loading row leave.
+  const className = cn(virtualized && 'flex flex-col', props.className);
   if (presentation === 'trigger')
     return (
-      <SelectPopover {...props} data-slot="multi-select-content">
+      <SelectPopover {...props} className={className} data-slot="multi-select-content">
         <Autocomplete
           filter={model.filtering === 'library' ? contains : undefined}
           inputValue={search.value}
@@ -733,7 +757,7 @@ export function MultiSelectContent({ children, ...props }: ComponentProps<'div'>
       </SelectPopover>
     );
   return (
-    <ComboboxContent {...props} data-slot="multi-select-content">
+    <ComboboxContent {...props} className={className} data-slot="multi-select-content">
       <MultiSelectLoadingRow />
       {children}
     </ComboboxContent>
@@ -756,7 +780,7 @@ export function MultiSelectSearch(props: ComponentProps<'input'>) {
               {...inputProps}
               onKeyDownCapture={(event) => {
                 inputProps.onKeyDownCapture?.(event);
-                keepPageStill(event);
+                keepPageStill(event, true);
                 if (
                   event.key === 'Enter' &&
                   (event.nativeEvent.isComposing || event.keyCode === 229)
@@ -805,7 +829,7 @@ function useEntryRenderer({ children, createItem, selectAllItem, groupToggleItem
     ) : isCreateItem(item) ? (
       (createItem?.(item) ?? <MultiSelectCreate key={CREATE_KEY} item={item} />)
     ) : (
-      children(item)
+      children(originalOf(item))
     );
   const renderEntry = (item: ListItem) =>
     'children' in item ? (
@@ -876,10 +900,22 @@ function identify(entry: ListItem): ListItem {
   if ('children' in entry) return { ...entry, children: entry.children.map(identifyOption) };
   return identifyOption(entry);
 }
+// The consumer's options keep one identified copy for as long as they live: the collection caches
+// rows by object, so an update that leaves the options alone renders none of them again.
+const identifiedOptions = new WeakMap<Option, Option>();
+const originalOptions = new WeakMap<Option, Option>();
 function identifyOption(option: Option): Option {
   const id = optionId(option);
-  return isActionItem(option) ? Object.assign(option, { id }) : Object.assign({}, option, { id });
+  if (isActionItem(option)) return Object.assign(option, { id });
+  const known = identifiedOptions.get(option);
+  if (known) return known;
+  const identified: Option = Object.assign({}, option, { id });
+  identifiedOptions.set(option, identified);
+  originalOptions.set(identified, option);
+  return identified;
 }
+// The consumer's render function gets the option it passed, not the copy with the id.
+const originalOf = (option: Option) => originalOptions.get(option) ?? option;
 
 // The sentinel at the end of the list: reaching it asks for the next page.
 function LoadMoreSentinel() {
@@ -907,7 +943,7 @@ function ListBody({
     <List
       data-slot="multi-select-list"
       className={
-        maxHeight === undefined ? undefined : 'max-h-(--list-max-height) p-0 data-empty:p-0'
+        maxHeight === undefined ? undefined : 'max-h-(--list-max-height) min-h-0 p-0 data-empty:p-0'
       }
       style={
         maxHeight === undefined

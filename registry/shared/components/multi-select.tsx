@@ -324,10 +324,15 @@ interface MultiSelectContextValue {
   setPaging: (paging: MultiSelectPagingState | null) => void;
   /** Internal: `MultiSelectLoadMore` registers its latest `onLoadMore`. */
   setLoadMoreHandler: (handler: (() => void) | undefined) => void;
-  /** Asks for the next page, whatever the guards say. Retry uses it. */
+  /** Asks for the next page unless a page or a search is loading. Retry uses it. */
   loadMore: () => void;
+  /** True the first time a page is asked for; kept with the root across closing the list. */
+  claimRequest: (key: string) => boolean;
   /** Internal: scrolls a row of the mounted virtual list into view. */
   scrollToVirtualIndex: (index: number) => void;
+  /** Index of the highlighted row of a virtual list, or -1. */
+  virtualActive: number;
+  setVirtualActive: (index: number) => void;
   /** Internal: the mounted virtual list says how to scroll one of its rows into view. */
   setVirtualScroller: (scroll: ((index: number) => void) | null) => void;
   setValue: (value: MultiSelectValue[]) => void;
@@ -420,8 +425,14 @@ export function useMultiSelectSearchOwner() {
       ? trimmed
       : null;
   const createLabel = createQuery === null ? null : labels.create(createQuery);
-  const createItem =
-    createQuery === null ? null : makeCreateItem(labels.create(createQuery), createQuery);
+  // Stable while the text and the label are, so the list can keep its rows.
+  const createItem = useMemo(
+    () =>
+      createQuery === null || createLabel === null
+        ? null
+        : makeCreateItem(createLabel, createQuery),
+    [createQuery, createLabel]
+  );
   // onCommitted receives whether the text was cleared (the user did not type meanwhile).
   const createFromList = (onCommitted?: (cleared: boolean) => void) => {
     if (createQuery === null) return;
@@ -938,7 +949,7 @@ function useBulkActions(args: {
     return applyValue([], (_previous, next) => mergedLabels.selectedCount(next.length)) !== null;
   }, [applyValue, disabled, mergedLabels]);
   const virtual = useVirtualClaim();
-  const pagingClaim = usePagingClaim();
+  const pagingClaim = usePagingClaim(loading);
   return useMemo(
     () => ({
       selectAll,
@@ -988,6 +999,8 @@ function useVirtualClaim() {
   const [claims, setClaims] = useState(0);
   const scroller = useRef<((index: number) => void) | null>(null);
   const scrollToVirtualIndex = useCallback((index: number) => scroller.current?.(index), []);
+  // The highlighted row stays mounted while it is scrolled out of the window.
+  const [virtualActive, setVirtualActive] = useState(-1);
   const setVirtualScroller = useCallback((scroll: ((index: number) => void) | null) => {
     scroller.current = scroll;
   }, []);
@@ -997,8 +1010,22 @@ function useVirtualClaim() {
   }, []);
   const virtualized = claims > 0;
   return useMemo(
-    () => ({ virtualized, registerVirtual, scrollToVirtualIndex, setVirtualScroller }),
-    [virtualized, registerVirtual, scrollToVirtualIndex, setVirtualScroller]
+    () => ({
+      virtualized,
+      registerVirtual,
+      scrollToVirtualIndex,
+      setVirtualScroller,
+      virtualActive,
+      setVirtualActive,
+    }),
+    [
+      virtualized,
+      registerVirtual,
+      scrollToVirtualIndex,
+      setVirtualScroller,
+      virtualActive,
+      setVirtualActive,
+    ]
   );
 }
 
@@ -1429,9 +1456,27 @@ export interface MultiSelectPagingState {
 }
 
 // `MultiSelectLoadMore` registers its state here, so the list of any base can read it.
-function usePagingClaim() {
+function usePagingClaim(rootLoading: boolean) {
   const [paging, setPagingState] = useState<MultiSelectPagingState | null>(null);
   const handler = useRef<(() => void) | undefined>(undefined);
+  // The page last asked for. It lives with the root, so reopening the list does not ask again.
+  const requested = useRef<string | null>(null);
+  const busy = rootLoading || Boolean(paging?.loading);
+  // A search in flight replaces the options: its first page may look like the one before, so each
+  // search counts as a new epoch of requests.
+  const [search, setSearch] = useState({ epoch: 0, loading: rootLoading });
+  if (search.loading !== rootLoading)
+    setSearch({ epoch: search.epoch + (rootLoading ? 1 : 0), loading: rootLoading });
+  const epoch = search.epoch;
+  const claimRequest = useCallback(
+    (key: string) => {
+      const next = `${epoch}|${key}`;
+      if (requested.current === next) return false;
+      requested.current = next;
+      return true;
+    },
+    [epoch]
+  );
   const setPaging = useCallback((next: MultiSelectPagingState | null) => {
     setPagingState((current) =>
       current !== null &&
@@ -1447,10 +1492,13 @@ function usePagingClaim() {
   const setLoadMoreHandler = useCallback((next: (() => void) | undefined) => {
     handler.current = next;
   }, []);
-  const loadMore = useCallback(() => handler.current?.(), []);
+  // Never while a page or a search is loading: that includes a Retry for an older failure.
+  const loadMore = useCallback(() => {
+    if (!busy) handler.current?.();
+  }, [busy]);
   return useMemo(
-    () => ({ paging, setPaging, setLoadMoreHandler, loadMore }),
-    [paging, setPaging, setLoadMoreHandler, loadMore]
+    () => ({ paging, setPaging, setLoadMoreHandler, loadMore, claimRequest }),
+    [paging, setPaging, setLoadMoreHandler, loadMore, claimRequest]
   );
 }
 
@@ -1460,19 +1508,14 @@ function usePagingClaim() {
  * page loads or after a failure, and a new search starts over. `retry` always asks.
  */
 export function useLoadMoreRequest(key: string) {
-  const { paging, loadMore, loading } = useMultiSelect();
-  const requested = useRef<string | null>(null);
-  useEffect(() => {
-    // A search in flight replaces the options: its first page may look like the one before.
-    if (loading) requested.current = null;
-  }, [loading]);
+  const { paging, loadMore, loading, claimRequest } = useMultiSelect();
   const canLoad = paging !== null && paging.hasMore && !paging.loading && !paging.error && !loading;
   const request = () => {
-    if (!canLoad || requested.current === key) return;
-    requested.current = key;
+    if (!canLoad || !claimRequest(key)) return;
     loadMore();
   };
-  return { request, retry: loadMore, hasMore: paging?.hasMore ?? false };
+  // `ready` changes when a new request becomes possible: a sentinel that is still in view must ask.
+  return { request, retry: loadMore, hasMore: paging?.hasMore ?? false, ready: canLoad };
 }
 
 // True once `flag` stayed true for `delay` ms: a short load needs no announcement.
@@ -1524,8 +1567,13 @@ export function MultiSelectLoadMore({
   if (loading && !tracked.loading) setTracked({ ...tracked, count, loading: true });
   else if (error && tracked.message !== labels.loadMoreFailed)
     setTracked({ count, loading: false, message: labels.loadMoreFailed });
-  else if (tracked.loading && !loading && !error && count > tracked.count)
-    setTracked({ count, loading: false, message: labels.loadedMore(count) });
+  else if (tracked.loading && !loading && !error)
+    // Every page ends here: an empty one announces nothing, and a later search starts clean.
+    setTracked({
+      count,
+      loading: false,
+      message: count > tracked.count ? labels.loadedMore(count) : '',
+    });
   else if (!tracked.loading && count !== tracked.count) setTracked({ ...tracked, count });
   const message = slow ? labels.loadingMore : tracked.message;
   return (

@@ -176,7 +176,10 @@ function Provider({
       ? makeBulkItem({ kind: 'all' }, state.labels.selectAll)
       : null;
   const bulkActive = state.bulkParts.selectAll || state.bulkParts.groupSelect;
-  const retryItem = state.paging?.error ? makeRetryItem(state.labels.retry) : null;
+  const retryItem =
+    state.paging?.error && !state.paging.loading && !state.loading
+      ? makeRetryItem(state.labels.retry)
+      : null;
   const items = buildItems({
     options: state.options,
     visible,
@@ -209,8 +212,9 @@ function Provider({
           onItemHighlighted={(_item, { reason, index }) => {
             // Keep the highlighted row rendered and in view in a windowed list. Pointer
             // highlights are already in view.
-            if (state.virtualized && reason !== 'pointer' && index >= 0)
-              state.scrollToVirtualIndex(index);
+            if (!state.virtualized) return;
+            state.setVirtualActive(index);
+            if (reason !== 'pointer' && index >= 0) state.scrollToVirtualIndex(index);
           }}
           filter={filter}
           inputValue={query}
@@ -456,10 +460,16 @@ export function MultiSelectValue({ children }: { children?: (option: Option) => 
     </span>
   );
 }
-export function MultiSelectContent({ children, ...props }: ComponentProps<'div'>) {
+export function MultiSelectContent({ children, className, ...props }: ComponentProps<'div'>) {
   const presentation = useContext(PresentationContext);
+  const { virtualized } = useMultiSelect();
   return (
-    <ComboboxContent {...props} data-slot="multi-select-content">
+    <ComboboxContent
+      {...props}
+      // A virtual list takes the room the search field and the loading row leave.
+      className={cn(virtualized && 'flex flex-col', className)}
+      data-slot="multi-select-content"
+    >
       {presentation === 'chips' && <MultiSelectLoadingRow />}
       {children}
     </ComboboxContent>
@@ -516,7 +526,8 @@ function SentinelElement() {
   const { options } = useMultiSelect();
   const { query } = useMultiSelectSearch();
   const count = options.length;
-  const { request } = useLoadMoreRequest(`${count}:${options[0]?.value}:${query}`);
+  const key = `${count}:${options[0]?.value}:${query}`;
+  const { request, ready } = useLoadMoreRequest(key);
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(request);
   useEffect(() => {
@@ -534,7 +545,8 @@ function SentinelElement() {
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [count]);
+    // A sentinel that stays in view reports nothing new: observe again when asking is possible.
+  }, [key, ready]);
   return (
     <div ref={ref} aria-hidden="true" data-slot="multi-select-load-sentinel" className="h-px" />
   );
@@ -670,7 +682,7 @@ function VirtualListBody({
 > & {
   renderers: RowRenderers;
 }) {
-  const { options, paging, setVirtualScroller } = useMultiSelect();
+  const { options, paging, setVirtualScroller, virtualActive } = useMultiSelect();
   const { query } = useMultiSelectSearch();
   const filtered = ComboboxPrimitive.useFilteredItems<Option | OptionGroup>();
   const items = useMemo(
@@ -732,21 +744,20 @@ function VirtualListBody({
   return (
     <ComboboxList
       data-slot="multi-select-list"
-      className="max-h-none overflow-y-visible p-0 data-empty:p-0"
+      className="flex max-h-none min-h-0 flex-col overflow-y-visible p-0 data-empty:p-0"
     >
       {count > 0 && (
         <div
           ref={scroller}
           role="presentation"
           data-slot="multi-select-virtual-scroller"
-          className="no-scrollbar h-(--viewport) max-h-[calc(var(--available-height)-2.25rem)] overflow-y-auto overscroll-contain px-1"
+          className="no-scrollbar h-(--viewport) min-h-0 shrink overflow-y-auto overscroll-contain px-1"
           style={{ '--viewport': `${viewport}px` } as CSSProperties}
           onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         >
           <VirtualRows
             height={contentHeight}
-            rows={items.slice(first, last)}
-            first={first}
+            rows={windowRows(items, first, last, virtualActive)}
             itemSize={rowSize}
             setSize={setSize}
             renderers={renderers}
@@ -761,14 +772,12 @@ function VirtualListBody({
 function VirtualRows({
   height,
   rows,
-  first,
   itemSize,
   setSize,
   renderers,
 }: {
   height: number;
-  rows: readonly Option[];
-  first: number;
+  rows: readonly { item: Option; index: number }[];
   itemSize: number;
   setSize: number;
   renderers: RowRenderers;
@@ -779,19 +788,24 @@ function VirtualRows({
       className="relative h-(--content) w-full"
       style={{ '--content': `${height}px` } as CSSProperties}
     >
-      {rows.map((item, offset) => {
-        const index = first + offset;
-        return (
-          <VirtualRowProvider
-            key={rowKey(item)}
-            value={{ index, top: index * itemSize, size: itemSize, setSize }}
-          >
-            {renderRow(item, renderers)}
-          </VirtualRowProvider>
-        );
-      })}
+      {rows.map(({ item, index }) => (
+        <VirtualRowProvider
+          key={rowKey(item)}
+          value={{ index, top: index * itemSize, size: itemSize, setSize }}
+        >
+          {renderRow(item, renderers)}
+        </VirtualRowProvider>
+      ))}
     </div>
   );
+}
+
+// The rows of the window, plus the highlighted one when it was scrolled out: the input's
+// `aria-activedescendant` must always name a mounted row.
+function windowRows(items: readonly Option[], first: number, last: number, active: number) {
+  const rows = items.slice(first, last).map((item, offset) => ({ item, index: first + offset }));
+  const activeItem = active >= 0 && (active < first || active >= last) ? items[active] : undefined;
+  return activeItem ? [...rows, { item: activeItem, index: active }] : rows;
 }
 
 // A callback with a stable identity that always runs the latest closure.
