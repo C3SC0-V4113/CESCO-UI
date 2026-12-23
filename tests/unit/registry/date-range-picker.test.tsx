@@ -531,7 +531,7 @@ describe.each(bases)('%s DateRangePicker', (name, parts) => {
       expect(startInput().value).toBe('');
     });
 
-    it('does not complete a range across an unavailable day (excludeDisabled)', async () => {
+    it('does not complete a range across an unavailable day and keeps the start (excludeDisabled)', async () => {
       const onValueChange = vi.fn();
       render(
         <Harness
@@ -543,15 +543,16 @@ describe.each(bases)('%s DateRangePicker', (name, parts) => {
       );
       const dialog = await openCalendar();
       fireEvent.click(day(dialog, /Monday, June 15, 2026/));
+      // React Aria disables the days past the unavailable one, the others ignore the click.
       fireEvent.click(day(dialog, /Thursday, June 18, 2026/));
-      for (const [value] of onValueChange.mock.calls) {
-        // Never a range that includes the unavailable day.
-        const { start, end } = value as Value;
-        expect(!(start! <= '2026-06-17' && end! >= '2026-06-17')).toBe(true);
-      }
-      expect(probe().value.end === '2026-06-18' && probe().value.start === '2026-06-15').toBe(
-        false
-      );
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      // The start survives, so a day before the unavailable one still completes the range.
+      fireEvent.click(day(dialog, /Tuesday, June 16, 2026/));
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith({
+        start: '2026-06-15',
+        end: '2026-06-16',
+      });
     });
 
     it('disables days outside min and max and unavailable days', async () => {
