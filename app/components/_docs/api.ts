@@ -571,18 +571,18 @@ export const toggletipApi: ApiProp[] = [
 
 export const truncatedTextApi: ApiProp[] = [
   {
-    name: 'TruncatedText',
-    type: '{ children?: ReactNode }',
+    name: 'TruncatedTextContent',
+    type: 'span props (except title)',
     defaultValue: '—',
     description:
-      'Provides the state to one TruncatedTextContent and to useTruncatedText. It renders no DOM. Use one Content per Root.',
+      'The text that is cut off. Works on its own, with no root: the clamp is CSS in the server HTML, with no state, no effects and no data-truncated. Inside a TruncatedText it also measures the overflow. Accepts the native span props, including id, dir, className and ref. It adds no tab stop, no ARIA attributes and no title.',
   },
   {
     name: 'lines',
     type: "1 | 2 | 3 | 4 | 5 | 6 | 'none'",
     defaultValue: '1',
     description:
-      "Lines to show before the text is cut off with an ellipsis. 'none' shows all of it. The clamp starts once the browser has taken over; until then, and in print, the text is complete.",
+      "Lines to show before the text is cut off with an ellipsis. 'none' shows all of it. The clamp is in the server HTML. Print shows the full text.",
   },
   {
     name: 'width',
@@ -592,18 +592,39 @@ export const truncatedTextApi: ApiProp[] = [
       'Maximum width of the text, from the theme max-width scale. "none" sets no maximum. Use className for any other layout.',
   },
   {
-    name: 'TruncatedTextContent attributes',
+    name: 'TruncatedTextStatic',
     type: 'span props (except title)',
     defaultValue: '—',
     description:
-      'Accepts the native span props, including id, dir, className and ref. It adds no tab stop, no ARIA attributes and no title. Sets data-truncated while the text is cut off right now.',
+      'The same text with no context at all, in a file without "use client". Import it from components/truncated-text-static in a Server Component to ship no JavaScript. TruncatedTextContent renders it when there is no root.',
+  },
+  {
+    name: 'truncatedTextVariants',
+    type: '({ lines?, width?, className? }) => string',
+    defaultValue: '—',
+    description:
+      'Returns the clamp and width classes as a string. A plain function from lib/truncated-text-variants with no React, so it works in an Astro template, plain HTML or any other framework that uses Tailwind CSS.',
+  },
+  {
+    name: 'TruncatedText',
+    type: '{ children?: ReactNode }',
+    defaultValue: '—',
+    description:
+      'Optional root that turns on measuring. Provides the state to one TruncatedTextContent and to useTruncatedText, and renders no DOM. Needs hydration. Use one Content per Root.',
+  },
+  {
+    name: 'data-truncated',
+    type: 'attribute',
+    defaultValue: '—',
+    description:
+      'Set on TruncatedTextContent inside a TruncatedText while the text is cut off right now. Never set without a root.',
   },
   {
     name: 'useTruncatedText',
     type: '() => { isTruncated: boolean | null }',
     defaultValue: '—',
     description:
-      'Reads the state inside a TruncatedText. null means not measured yet (server, first client render, or clamp unavailable); false means the text fits or has no clamp.',
+      'Reads the state inside a TruncatedText and throws outside one. null means not measured yet (server, first client render, or no ResizeObserver); false means the text fits or has no clamp.',
   },
 ];
 
