@@ -96,9 +96,16 @@ async function pasteFile(page: Page, where: 'area' | 'body') {
     const transfer = new DataTransfer();
     transfer.items.add(new File(['x'], 'shot.png', { type: 'image/png' }));
     const element = origin === 'area' ? document.activeElement! : document.body;
-    element.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
-    );
+    const event = new ClipboardEvent('paste', {
+      clipboardData: transfer,
+      bubbles: true,
+      cancelable: true,
+    });
+    // Firefox's ClipboardEvent constructor drops clipboardData, so the event gets it by hand.
+    if (!event.clipboardData?.items.length) {
+      Object.defineProperty(event, 'clipboardData', { value: transfer });
+    }
+    element.dispatchEvent(event);
     document.removeEventListener('paste', count);
     return { reached };
   }, where);
@@ -262,15 +269,7 @@ for (const base of bases) {
       await expect(files(section)).toHaveCount(0);
     });
 
-    test('control: React Aria ingests a paste that bypasses the area guard', async ({
-      page,
-      browserName,
-    }) => {
-      // Headless Firefox never hands this synthetic paste to React Aria (it is not cancelled); the cause is unconfirmed.
-      test.fixme(
-        browserName === 'firefox',
-        'React Aria does not take the synthetic paste in Firefox.'
-      );
+    test('control: React Aria ingests a paste that bypasses the area guard', async ({ page }) => {
       const section = await openExample(page, base.id, 'default');
       await focusPasteTarget(section);
       // A paste on the body never crosses the area, so only React Aria's document listener sees it.
