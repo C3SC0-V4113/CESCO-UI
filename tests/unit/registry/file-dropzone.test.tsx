@@ -507,8 +507,9 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     expect(mirror().form).toBe(first);
     fireEvent.reset(first);
     await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(1));
-    // A new form with the same id takes the input over, and the replaced one is gone.
-    first.remove();
+    // A new form with the same id takes the input over. The old one stays attached, renamed, so
+    // the check below fails if the old owner were still listened to.
+    first.id = 'old';
     const second = mount('late-second');
     expect(mirror().form).toBe(second);
     fireEvent.reset(first);
@@ -516,6 +517,7 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     expect(onValueChange).toHaveBeenCalledTimes(1);
     fireEvent.reset(second);
     await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(2));
+    first.remove();
     second.remove();
   });
 
@@ -537,6 +539,51 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     expect(onValueChange).not.toHaveBeenCalled();
     fireEvent.reset(screen.getByTestId('owner-form'));
     await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(1));
+  });
+
+  it('resets through any of several inputs, and not through the enclosing form', async () => {
+    const { FileDropzone, FileDropzoneInput } = parts;
+    const onValueChange = vi.fn();
+    render(
+      <>
+        <form id="one" data-slot="one-form" />
+        <form id="two" data-slot="two-form" />
+        <form data-slot="enclosing-form">
+          <FileDropzone defaultValue={[file('kept.pdf')]} onValueChange={onValueChange}>
+            <FileDropzoneInput name="a" form="one" />
+            <FileDropzoneInput name="b" form="two" />
+          </FileDropzone>
+        </form>
+      </>
+    );
+    fireEvent.reset(screen.getByTestId('enclosing-form'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onValueChange).not.toHaveBeenCalled();
+    fireEvent.reset(screen.getByTestId('one-form'));
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(1));
+    fireEvent.reset(screen.getByTestId('two-form'));
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(2));
+  });
+
+  it('resets through a form inside a shadow root', async () => {
+    const { FileDropzone, FileDropzoneInput } = parts;
+    const onValueChange = vi.fn();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const container = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).append(container);
+    // A reset event is not composed, so it never leaves the shadow root.
+    render(
+      <form data-slot="shadow-form">
+        <FileDropzone defaultValue={[file('kept.pdf')]} onValueChange={onValueChange}>
+          <FileDropzoneInput name="a" />
+        </FileDropzone>
+      </form>,
+      { container }
+    );
+    fireEvent.reset(within(container).getByTestId('shadow-form'));
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledTimes(1));
+    host.remove();
   });
 
   it('flags the mirror as unsupported when DataTransfer is missing', () => {

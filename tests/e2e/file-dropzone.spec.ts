@@ -66,6 +66,39 @@ async function browse(page: Page, section: Locator, ...selection: ReturnType<typ
   await chooser.setFiles(selection);
 }
 
+/** Focuses what takes paste in this base: React Aria's hidden drop button, or Browse. */
+async function focusPasteTarget(section: Locator) {
+  const area = section.locator('[data-slot="file-dropzone-area"]');
+  const target = area
+    .locator('button:not([data-slot])')
+    .or(area.getByRole('button', { name: 'Browse files' }))
+    .first();
+  await target.focus();
+  await expect(target).toBeFocused();
+  return target;
+}
+
+/** Pastes a file at the focused element in the area, or at the body, and counts what reached the document. */
+async function pasteFile(page: Page, where: 'area' | 'body') {
+  return page.evaluate((origin) => {
+    // Chromium only gives React Aria an entry for a file item when it can read one.
+    DataTransferItem.prototype.webkitGetAsEntry = function () {
+      return { isFile: true, isDirectory: false, name: 'shot.png' } as FileSystemEntry;
+    };
+    let reached = 0;
+    const count = () => (reached += 1);
+    document.addEventListener('paste', count);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['x'], 'shot.png', { type: 'image/png' }));
+    const element = origin === 'area' ? document.activeElement! : document.body;
+    element.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
+    );
+    document.removeEventListener('paste', count);
+    return { reached };
+  }, where);
+}
+
 for (const base of bases) {
   test.describe(`${base.label} file dropzone`, () => {
     test('adds files through the chooser and announces the batch', async ({ page }) => {
@@ -210,57 +243,30 @@ for (const base of bases) {
       await expect(files(section)).toHaveCount(0);
     });
 
-    test('ignores paste and drops on a disabled dropzone', async ({ page }) => {
-      await page.goto(`/e2e/file-dropzone/${base.id}`);
-      const area = page.locator('[data-slot="file-dropzone-area"]').first();
-      const trigger = area.getByRole('button', { name: 'Browse files' });
-      await expect(trigger).toBeEnabled();
-      // Focus what takes paste in this base: React Aria's hidden drop button, or Browse.
-      const target = area.locator('button:not([data-slot])').or(trigger).first();
-      await target.focus();
-      await expect(target).toBeFocused();
-      const result = await page.evaluate(() => {
-        // Chromium only gives React Aria an entry for a file item when it can read one.
-        DataTransferItem.prototype.webkitGetAsEntry = function () {
-          return { isFile: true, isDirectory: false, name: 'shot.png' } as FileSystemEntry;
-        };
-        let reached = 0;
-        const count = () => (reached += 1);
-        document.addEventListener('paste', count);
-        const paste = (element: Element) => {
-          const transfer = new DataTransfer();
-          transfer.items.add(new File(['x'], 'shot.png', { type: 'image/png' }));
-          element.dispatchEvent(
-            new ClipboardEvent('paste', {
-              clipboardData: transfer,
-              bubbles: true,
-              cancelable: true,
-            })
-          );
-        };
-        const inArea = document.activeElement!;
-        paste(inArea);
-        const reachedFromArea = reached;
-        // A paste outside the dropzone does reach the document, so the count above means something.
-        paste(document.body);
-        document.removeEventListener('paste', count);
-        return {
-          inArea: inArea.closest('[data-slot="file-dropzone-area"]') !== null,
-          reachedFromArea,
-          reached,
-        };
-      });
+    test('ignores a paste into the area', async ({ page }) => {
+      // The docs preview marks itself once hydrated: React Aria only records focus after that.
+      const section = await openExample(page, base.id, 'default');
+      const target = await focusPasteTarget(section);
+      const result = await pasteFile(page, 'area');
       // React Aria's drop zone listens for paste on the document, so its area stops the event there.
       // The other bases have nothing that listens, so the event is simply left alone.
-      expect(result).toEqual({
-        inArea: true,
-        reachedFromArea: base.id === 'aria' ? 0 : 1,
-        reached: base.id === 'aria' ? 1 : 2,
-      });
+      expect(result).toEqual({ reached: base.id === 'aria' ? 0 : 1 });
+      await expect(target).toBeFocused();
       // React Aria reads pasted files asynchronously, so let that path finish before asserting.
       await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
-      await expect(page.locator('[data-slot="file-dropzone-item"]')).toHaveCount(0);
+      await expect(files(section)).toHaveCount(0);
+    });
 
+    test('control: React Aria ingests a paste that bypasses the area guard', async ({ page }) => {
+      const section = await openExample(page, base.id, 'default');
+      await focusPasteTarget(section);
+      // A paste on the body never crosses the area, so only React Aria's document listener sees it.
+      expect(await pasteFile(page, 'body')).toEqual({ reached: 1 });
+      await expect(files(section)).toHaveCount(base.id === 'aria' ? 1 : 0);
+    });
+
+    test('ignores drops on a disabled dropzone', async ({ page }) => {
+      await page.goto(`/e2e/file-dropzone/${base.id}`);
       const disabled = page.locator('[data-slot="file-dropzone-area"]').last();
       await expect(disabled.getByRole('button', { name: 'Browse files' })).toBeDisabled();
       await disabled.drop({ files: [pdf('nope.pdf')] });
@@ -288,6 +294,7 @@ for (const base of bases) {
       page,
       browserName,
     }) => {
+      // `.fixme`, not `.skip`: playwright/no-skipped-test flags `.skip`, and lint is never weakened.
       test.fixme(browserName === 'webkit', 'WebKit does not emulate forced colors.');
       await page.emulateMedia({ forcedColors: 'active' });
       await page.goto(`/e2e/file-dropzone/${base.id}`);
