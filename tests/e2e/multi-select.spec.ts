@@ -1082,6 +1082,70 @@ for (const base of bases) {
       });
     }
 
+    test('leaves no focusable control inside the hidden field while the list is open', async ({
+      page,
+    }) => {
+      const { example, input } = await openList(page);
+      await page.getByRole('option', { name: 'Select all' }).click();
+      await expect(removeButtons(example)).toHaveCount(3);
+      // The rule axe calls aria-hidden-focus: nothing tabbable under aria-hidden content.
+      const offenders = await example.evaluate((root) =>
+        [
+          ...root.querySelectorAll<HTMLElement>(
+            '[data-slot^="multi-select-"] *, [aria-hidden="true"] *'
+          ),
+        ]
+          .filter(
+            (element) =>
+              element.closest('[aria-hidden="true"]') !== null &&
+              element.closest('[inert]') === null &&
+              (element.closest('[data-slot^="multi-select-"]') !== null ||
+                element.dataset.slot === 'combobox-chip-remove') &&
+              element.matches('button, input, select, textarea, a[href], [tabindex]') &&
+              element.tabIndex >= 0 &&
+              !(element as HTMLButtonElement).disabled
+          )
+          .map((element) => element.getAttribute('data-slot') ?? element.tagName)
+      );
+      expect(offenders).toEqual([]);
+      // After the list closes the chips are reachable and removable again.
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('listbox')).toBeHidden();
+      const remove = removeButtons(example).first();
+      const name = (await remove.getAttribute('aria-label'))!;
+      await expect(remove).not.toHaveAttribute('tabindex', '-1');
+      await remove.click();
+      await expect(example.getByRole('button', { name, includeHidden: true })).toHaveCount(0);
+      await expect(input).toBeVisible();
+    });
+
+    test('the popup honors reduced motion without the site override', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-infinite-virtual');
+      // Drop every reduced-motion rule the docs site adds: only the installed item remains.
+      await page.evaluate(() => {
+        for (const sheet of document.styleSheets) {
+          for (let index = sheet.cssRules.length - 1; index >= 0; index -= 1) {
+            const rule = sheet.cssRules[index];
+            if (
+              rule instanceof CSSMediaRule &&
+              rule.conditionText.includes('prefers-reduced-motion')
+            )
+              sheet.deleteRule(index);
+          }
+        }
+      });
+      const input = example.getByRole('combobox', { name: 'People' });
+      await input.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+      await input.click();
+      await input.press('ArrowDown');
+      const popup = page.locator('[data-slot="multi-select-content"]');
+      await expect(popup).toBeVisible();
+      await expect(popup).toHaveCSS('animation-name', 'none');
+      await expect(popup).toHaveCSS('transition-property', 'none');
+    });
+
     test('keeps the list open on PageDown and End', async ({ page }) => {
       const { input } = await openList(page);
       for (let step = 0; step < 12; step += 1) await input.press('ArrowDown');

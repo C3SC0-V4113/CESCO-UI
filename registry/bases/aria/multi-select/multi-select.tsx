@@ -749,7 +749,12 @@ export function MultiSelectContent({ children, ...props }: ComponentProps<'div'>
   const model = useListModel();
   const { virtualized, paging } = useMultiSelect();
   // A virtual or paged list takes the room the search field and the loading row leave.
-  const className = cn((virtualized || paging) && 'flex flex-col', props.className);
+  const className = cn(
+    (virtualized || paging) && 'flex flex-col',
+    // The popup's enter and exit motion belongs to the item: honor reduced motion here.
+    'motion-reduce:animate-none! motion-reduce:transition-none!',
+    props.className
+  );
   if (presentation === 'trigger')
     return (
       <SelectPopover {...props} className={className} data-slot="multi-select-content">

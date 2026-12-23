@@ -472,7 +472,12 @@ export function MultiSelectContent({ children, className, ...props }: ComponentP
     <ComboboxContent
       {...props}
       // A virtual or paged list takes the room the search field and the loading row leave.
-      className={cn((virtualized || paging) && 'flex flex-col', className)}
+      className={cn(
+        (virtualized || paging) && 'flex flex-col',
+        // The popup's enter and exit motion belongs to the item: honor reduced motion here.
+        'motion-reduce:animate-none! motion-reduce:transition-none!',
+        className
+      )}
       data-slot="multi-select-content"
     >
       {presentation === 'chips' && <MultiSelectLoadingRow />}
