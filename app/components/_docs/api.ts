@@ -234,7 +234,7 @@ export const multiSelectApi: ApiProp[] = [
     type: 'Partial<MultiSelectLabels>',
     defaultValue: 'English labels',
     description:
-      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid, tagsAdded, selectAll, deselectAll, selectGroup, deselectGroup, groupProgress and bulkActions. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
+      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid, tagsAdded, selectAll, deselectAll, selectGroup, deselectGroup, groupProgress, bulkActions, loadingMore, loadedMore, loadMoreFailed and retry. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
   },
   {
     name: 'presentation',
@@ -290,6 +290,20 @@ export const multiSelectApi: ApiProp[] = [
     defaultValue: 'tri-state box and labels.selectAll / selectGroup',
     description:
       'Render your own bulk rows, like createItem and MultiSelectCreate: pass selectAllItem or groupToggleItem to MultiSelectList and return MultiSelectSelectAll or MultiSelectGroupToggle with the item. Their children can be a function that receives { kind, group, state, selected, total, label }.',
+  },
+  {
+    name: 'MultiSelectVirtualList',
+    type: '{ children, itemSize?, maxHeight?, total?, hasMore?, loadingMore?, loadError?, onLoadMore?, hasSelectAll?, createItem?, selectAllItem? }',
+    defaultValue: 'itemSize 32, maxHeight 252',
+    description:
+      'Replaces MultiSelectList for paged or very large options. Only the rows in view are rendered (a fixed itemSize in px, up to maxHeight), so the DOM stays small whatever the number of options. Base UI and Radix use their own fixed-height windowing, with no extra dependency; groups are not supported there (a group is ignored). React Aria uses its Virtualizer, which also lays out groups. Infinite loading: hasMore says more pages exist, onLoadMore is called once per loaded page when the end of the loaded options is near (never while loadingMore or loadError is set), loadingMore shows a loading row and announces labels.loadingMore, then labels.loadedMore(count) when the page arrived. loadError shows labels.loadMoreFailed with a Retry button that calls onLoadMore again. total (the server total, when known) sets aria-setsize on Base UI and Radix; while more pages exist and the total is unknown it is -1. React Aria derives it from the loaded rows. aria-activedescendant always points at a rendered option: the highlighted row is scrolled into view from the keyboard. Select all acts on every loaded option, rendered or not, and loadingMore does not disable it (only loading does). The Select all and Create rows are rows of the same list. Rows have data-slot="multi-select-item"; the scroller is data-slot="multi-select-virtual-scroller" on Base UI and Radix.',
+  },
+  {
+    name: 'valueOptions',
+    type: 'MultiSelectOption<T>[]',
+    defaultValue: '[]',
+    description:
+      'Labels for selected values that are not in options, for example values restored from a form or a server when only the first page is loaded. The chips use them instead of the raw value. A value that was loaded once keeps its label while it stays selected, even after a new search or page replaced options, so you only need valueOptions for values that never were in options.',
   },
   {
     name: 'useMultiSelect() selectAll / clearAll / toggleGroup / getGroupState',

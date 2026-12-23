@@ -68,6 +68,11 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/multi-select/select-all')),
     aria: lazy(() => import('../_examples/aria/multi-select/select-all')),
   },
+  'infinite-virtual': {
+    base: lazy(() => import('../_examples/base/multi-select/infinite-virtual')),
+    radix: lazy(() => import('../_examples/radix/multi-select/infinite-virtual')),
+    aria: lazy(() => import('../_examples/aria/multi-select/infinite-virtual')),
+  },
   'group-select': {
     base: lazy(() => import('../_examples/base/multi-select/group-select')),
     radix: lazy(() => import('../_examples/radix/multi-select/group-select')),
@@ -202,6 +207,13 @@ export function MultiSelectDocsPage({ base }: { base: ComponentBase }) {
         'Add hasSelectAll to MultiSelectList for a Select all row on top of the list. It is a real option that acts instead of being selected: Enter or a click selects every visible option (it passes the search, is loaded and is not disabled, up to maxSelected) and the row turns into Deselect all, which deselects those options. A search narrows what "all" means, and the text is kept. One polite message announces the new count, for example "3 selected". MultiSelectClear stays outside the list and clears the whole selection, free and created values included.',
       source: readExampleSource(base, 'multi-select', 'select-all.tsx'),
       preview: renderPreview(previews['select-all']),
+    },
+    'infinite-virtual': {
+      title: 'Infinite scroll and virtualization',
+      description:
+        'Replace MultiSelectList with MultiSelectVirtualList for paged or very large options. Only the rows in view are in the DOM (a fixed itemSize, 32px by default), so 10,000 options stay fast, and the next page is requested once when the end of the loaded options is near: pass hasMore, loadingMore, loadError and onLoadMore from your data source. A loading row and one polite message ("Loading more…", then "100 options loaded") announce each page; a failed page shows an error with a Retry button. Home and End edit the search text as in any combobox; arrows, Enter and the scroll follow the highlighted row, across pages. Chips keep their labels for values that are no longer loaded, and valueOptions supplies labels for values restored before their page loads. Select all acts on every loaded option, rendered or not. Base UI and Radix render flat options with their own windowing (no extra dependency); React Aria uses its Virtualizer and ListBoxLoadMoreItem.',
+      source: readExampleSource(base, 'multi-select', 'infinite-virtual.tsx'),
+      preview: renderPreview(previews['infinite-virtual']),
     },
     'group-select': {
       title: 'Group select',

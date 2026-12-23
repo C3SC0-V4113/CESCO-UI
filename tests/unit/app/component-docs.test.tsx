@@ -164,6 +164,7 @@ describe('per-base example imports', () => {
       'free-tags.tsx',
       'group-select.tsx',
       'grouped.tsx',
+      'infinite-virtual.tsx',
       'invalid-trigger.tsx',
       'invalid.tsx',
       'keep-search.tsx',
