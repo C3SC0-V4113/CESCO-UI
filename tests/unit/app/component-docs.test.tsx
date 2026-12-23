@@ -8,6 +8,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   copyButtonApi,
   datePickerApi,
+  fileDropzoneApi,
+  fileDropzonePartsApi,
   passwordInputApi,
   phoneInputApi,
   toggletipApi,
@@ -192,6 +194,7 @@ describe('per-base example imports', () => {
       'presets.tsx',
       'with-field.tsx',
     ],
+    'file-dropzone': ['default.tsx', 'form.tsx', 'limits.tsx', 'spanish.tsx', 'upload.tsx'],
     'money-field': ['default.tsx', 'minor-units.tsx', 'whole-amounts.tsx', 'with-field.tsx'],
     'number-field': [
       'currency-es.tsx',
@@ -325,6 +328,36 @@ describe('date picker docs', () => {
   });
 });
 
+describe('file dropzone docs', () => {
+  it('documents every root prop and part of the shared source', () => {
+    const rows = fileDropzoneApi.flatMap(({ name }) => name.split(', '));
+    const props = declaredProps(
+      'registry/shared/components/file-dropzone.tsx',
+      'FileDropzoneProps'
+    );
+    expect(props.length).toBeGreaterThan(8);
+    expect(props.filter((name) => !rows.includes(name))).toEqual([]);
+    const parts = new Set(fileDropzonePartsApi.map(({ name }) => name));
+    for (const name of [
+      'FileDropzone',
+      'FileDropzoneArea',
+      'FileDropzonePrompt',
+      'FileDropzoneTrigger',
+      'FileDropzoneInput',
+      'FileDropzoneHint',
+      'FileDropzoneErrors',
+      'FileDropzoneStatus',
+      'FileDropzoneList',
+      'FileDropzoneItem',
+      'FileDropzoneRemove',
+      'FileDropzoneProgress',
+      'useFileDropzone',
+    ]) {
+      expect(parts.has(name)).toBe(true);
+    }
+  });
+});
+
 describe('form guide examples', () => {
   const forms = (['react-hook-form', 'tanstack-form', 'formisch'] as const).flatMap((library) =>
     (
@@ -335,6 +368,7 @@ describe('form guide examples', () => {
         'number-field',
         'money-field',
         'date-picker',
+        'file-dropzone',
       ] as const
     ).map((name) => [library, name] as const)
   );
