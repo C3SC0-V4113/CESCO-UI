@@ -25,6 +25,7 @@ test('main navigation and components overview', async ({ page }) => {
     ['Password Input', 'password-input'],
     ['Phone Input', 'phone-input'],
     ['Multi Select', 'multi-select'],
+    ['Label Picker', 'label-picker'],
     ['Number Field', 'number-field'],
     ['Money Field', 'money-field'],
     ['Confirm Dialog', 'confirm-dialog'],
