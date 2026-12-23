@@ -17,7 +17,6 @@ import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
 configure({ asyncUtilTimeout: 4000 });
 
 type Api = typeof Base | typeof Aria;
-type BooleanProp = boolean;
 type Root = ComponentProps<typeof Base.MultiSelectRoot>;
 
 const flat = [
@@ -48,11 +47,11 @@ const chips = () =>
 interface CaseProps {
   api: Api;
   presentation?: 'chips' | 'trigger';
-  selectAll?: BooleanProp;
-  groupSelect?: BooleanProp;
+  hasSelectAll?: boolean;
+  hasGroupToggle?: boolean;
   extra?: Partial<Root>;
   options?: typeof flat;
-  withHelpers?: BooleanProp;
+  hasHelpers?: boolean;
 }
 function Helpers({ api }: { api: Api }) {
   const ms = api.useMultiSelect();
@@ -73,15 +72,15 @@ function Helpers({ api }: { api: Api }) {
 function Case({
   api,
   presentation = 'chips',
-  selectAll,
-  groupSelect,
+  hasSelectAll,
+  hasGroupToggle,
   extra,
   options = flat,
-  withHelpers,
+  hasHelpers,
 }: CaseProps) {
   const A = api as typeof Base;
   const list = (
-    <A.MultiSelectList selectAll={selectAll} groupSelect={groupSelect}>
+    <A.MultiSelectList hasSelectAll={hasSelectAll} hasGroupToggle={hasGroupToggle}>
       {(option) => <A.MultiSelectItem key={option.value} option={option} />}
     </A.MultiSelectList>
   );
@@ -110,7 +109,7 @@ function Case({
           </A.MultiSelectContent>
         </>
       )}
-      {withHelpers && <Helpers api={api} />}
+      {hasHelpers && <Helpers api={api} />}
     </A.MultiSelectRoot>
   );
 }
@@ -145,7 +144,7 @@ describe.each([
   });
 
   it('selects every enabled option, announces once and flips to Deselect all', async () => {
-    await open({ selectAll: true });
+    await open({ hasSelectAll: true });
     const all = await row('Select all');
     expect(all.getAttribute('aria-selected')).not.toBe('true');
     fireEvent.click(all);
@@ -158,7 +157,7 @@ describe.each([
   });
 
   it('only selects what the search leaves visible and keeps the rest', async () => {
-    const { input } = await open({ selectAll: true, extra: { defaultValue: ['apple'] } });
+    const { input } = await open({ hasSelectAll: true, extra: { defaultValue: ['apple'] } });
     type(baseName, input, 'ca');
     await waitFor(() => expect(screen.queryByRole('option', { name: 'Pear' })).toBeNull());
     fireEvent.click(await row('Select all'));
@@ -171,25 +170,58 @@ describe.each([
   });
 
   it('hides Select all when nothing is visible', async () => {
-    const { input } = await open({ selectAll: true });
+    const { input } = await open({ hasSelectAll: true });
     await row('Select all');
     type(baseName, input, 'zzz');
     await waitFor(() => expect(screen.queryByRole('option', { name: 'Select all' })).toBeNull());
   });
 
-  it('stops at maxSelected and disables the row when the limit is full', async () => {
-    await open({ selectAll: true, extra: { maxSelected: 2 } });
+  it('stops at maxSelected, and the full row becomes a deselect instead of a dead end', async () => {
+    await open({ hasSelectAll: true, extra: { maxSelected: 2 } });
     fireEvent.click(await row('Select all'));
     await waitFor(() => expect(chips()).toEqual(['Apple', 'Carrot']));
     expect(live().textContent).toBe('2 selected');
-    const full = await row(/^Select all/);
+    const full = await row(/^Deselect all/);
+    expect(full.getAttribute('aria-disabled')).not.toBe('true');
+    expect(full.hasAttribute('data-disabled')).toBe(false);
+    fireEvent.click(full);
+    await waitFor(() => expect(chips()).toEqual([]));
+    expect(live().textContent).toBe('0 selected');
+  });
+
+  it('disables a group row at the limit when none of the group is selected', async () => {
+    await open({
+      hasGroupToggle: true,
+      options: grouped,
+      extra: { maxSelected: 1, defaultValue: ['carrot'] },
+    });
+    const fruit = await row(/Select Fruit/);
     expect(
-      full.getAttribute('aria-disabled') === 'true' || full.hasAttribute('data-disabled')
+      fruit.getAttribute('aria-disabled') === 'true' || fruit.hasAttribute('data-disabled')
     ).toBe(true);
+    const vegetables = await row(/Deselect Vegetables/);
+    expect(vegetables.getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.click(vegetables);
+    await waitFor(() => expect(chips()).toEqual([]));
+  });
+
+  it('never submits a bulk row through the form', async () => {
+    render(
+      <form aria-label="Order">
+        <Case api={A} hasSelectAll extra={{ name: 'food' }} />
+      </form>
+    );
+    const input = screen.getByRole('combobox', { name: 'Food' }) as HTMLInputElement;
+    act(() => input.focus());
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.click(await row('Select all'));
+    await waitFor(() => expect(chips()).toEqual(['Apple', 'Cabbage', 'Carrot']));
+    const data = new FormData(screen.getByRole('form', { name: 'Order' }) as HTMLFormElement);
+    expect(data.getAll('food')).toEqual(['apple', 'carrot', 'cabbage']);
   });
 
   it('works from the keyboard', async () => {
-    const { input } = await open({ selectAll: true });
+    const { input } = await open({ hasSelectAll: true });
     await row('Select all');
     await waitFor(() =>
       expect(input.getAttribute('aria-activedescendant')).toBe(
@@ -201,7 +233,7 @@ describe.each([
   });
 
   it('works in trigger mode', async () => {
-    await open({ presentation: 'trigger', selectAll: true });
+    await open({ presentation: 'trigger', hasSelectAll: true });
     fireEvent.click(await row('Select all'));
     // The trigger summary and the live region.
     await waitFor(() =>
@@ -211,7 +243,7 @@ describe.each([
   });
 
   it('exposes the helpers in the hook', async () => {
-    render(<Case api={A} withHelpers options={flat} />);
+    render(<Case api={A} hasHelpers options={flat} />);
     expect(screen.getByText('none:0')).toBeTruthy();
     fireEvent.click(screen.getByText('hook select all'));
     await screen.findByText('all:3');
@@ -223,7 +255,7 @@ describe.each([
 
   describe('groups', () => {
     it('toggles a whole group and shows all, some and none', async () => {
-      await open({ groupSelect: true, options: grouped });
+      await open({ hasGroupToggle: true, options: grouped });
       const fruit = await row('Select Fruit');
       expect(fruit.getAttribute('data-state')).toBe('none');
       fireEvent.click(fruit);
@@ -248,7 +280,7 @@ describe.each([
     });
 
     it('hides the toggle of a group that the search empties', async () => {
-      const { input } = await open({ groupSelect: true, options: grouped });
+      const { input } = await open({ hasGroupToggle: true, options: grouped });
       await row('Select Fruit');
       type(baseName, input, 'carr');
       await waitFor(() => expect(screen.queryByRole('option', { name: 'Apple' })).toBeNull());
@@ -257,7 +289,7 @@ describe.each([
     });
 
     it('offers Select all above the groups too', async () => {
-      await open({ selectAll: true, groupSelect: true, options: grouped });
+      await open({ hasSelectAll: true, hasGroupToggle: true, options: grouped });
       fireEvent.click(await row('Select all'));
       await waitFor(() => expect(chips()).toEqual(['Apple', 'Carrot', 'Plum']));
       expect((await row('Deselect Fruit')).getAttribute('data-state')).toBe('all');
@@ -275,7 +307,7 @@ describe.each([
     const Inner = ({ value, set }: { value: string[]; set: (value: string[]) => void }) => (
       <Case
         api={A}
-        selectAll
+        hasSelectAll
         extra={{
           name: 'food',
           value,

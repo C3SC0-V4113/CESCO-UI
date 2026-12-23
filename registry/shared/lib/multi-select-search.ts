@@ -1,6 +1,8 @@
 import { createContext, useContext, type RefObject } from 'react';
 
 import type {
+  MultiSelectGroupState,
+  MultiSelectGroupStatus,
   MultiSelectOption,
   MultiSelectValue,
 } from '@/registry/shared/components/multi-select';
@@ -68,6 +70,38 @@ export function visibleOptions<O extends { label: string }>(
 const VisibleOptionsContext = createContext<readonly MultiSelectOption<MultiSelectValue>[]>([]);
 export const VisibleOptionsProvider = VisibleOptionsContext.Provider;
 export const useVisibleOptions = () => useContext(VisibleOptionsContext);
+export interface MultiSelectBulkStatus extends MultiSelectGroupStatus {
+  /** The selection limit is reached. */
+  full: boolean;
+  /** Pressing the row removes options: all are selected, or the limit is full and some are. */
+  deselects: boolean;
+  /** Nothing to act on, or the limit is full and nothing here is selected, so it would only add. */
+  disabled: boolean;
+}
+/**
+ * What a Select all or group toggle row over `items` shows and does. One definition for the
+ * label, the action and the disabled state, so they cannot drift apart.
+ */
+export function bulkRowStatus(
+  items: readonly MultiSelectOption<MultiSelectValue>[],
+  value: readonly MultiSelectValue[],
+  maxSelected: number | undefined
+): MultiSelectBulkStatus {
+  const current = new Set<MultiSelectValue>(value);
+  const eligible = items.filter((option) => !option.disabled);
+  const count = eligible.filter((option) => current.has(option.value)).length;
+  const state: MultiSelectGroupState =
+    eligible.length > 0 && count === eligible.length ? 'all' : count === 0 ? 'none' : 'some';
+  const full = maxSelected !== undefined && value.length >= maxSelected;
+  return {
+    state,
+    selected: count,
+    total: eligible.length,
+    full,
+    deselects: state === 'all' || (full && count > 0),
+    disabled: eligible.length === 0 || (full && count === 0),
+  };
+}
 export const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const hasEnabledActiveOption = (input: HTMLInputElement) => {

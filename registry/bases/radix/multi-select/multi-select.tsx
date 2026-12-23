@@ -68,7 +68,6 @@ export type {
 } from '@/registry/shared/components/multi-select';
 
 type Option = MultiSelectOption<Value>;
-type BooleanProp = boolean;
 type Presentation = 'chips' | 'trigger';
 // A reserved key for the synthetic Actions group, so it never collides with a real group's name.
 const ACTIONS_GROUP_KEY = '\u0000multi-select-actions';
@@ -452,29 +451,34 @@ export function MultiSelectSearch(props: ComponentProps<'input'>) {
 export function MultiSelectList({
   children,
   createItem,
-  bulkItem,
-  selectAll = false,
-  groupSelect = false,
+  selectAllItem,
+  groupToggleItem,
+  hasSelectAll = false,
+  hasGroupToggle = false,
 }: {
   children: (option: Option) => ReactNode;
   /** Customize the Create row. Defaults to `<MultiSelectCreate item={item} />`. */
   createItem?: (item: Option) => ReactNode;
-  /** Customize the Select all and group toggle rows. Defaults to `<MultiSelectBulkItem item={item} />`. */
-  bulkItem?: (item: Option) => ReactNode;
+  /** Customize the Select all row. Defaults to `<MultiSelectSelectAll item={item} />`. */
+  selectAllItem?: (item: Option) => ReactNode;
+  /** Customize the group toggle rows. Defaults to `<MultiSelectGroupToggle item={item} />`. */
+  groupToggleItem?: (item: Option) => ReactNode;
   /** Adds a Select all / Deselect all row on top of the list. */
-  selectAll?: BooleanProp;
+  hasSelectAll?: boolean;
   /** Turns each group header into a tri-state toggle for the options of the group. */
-  groupSelect?: BooleanProp;
+  hasGroupToggle?: boolean;
 }) {
   const { options, labels, registerBulkParts } = useMultiSelect();
-  useEffect(
-    () => registerBulkParts({ selectAll, groupSelect }),
-    [registerBulkParts, selectAll, groupSelect]
-  );
+  useEffect(() => {
+    registerBulkParts({ selectAll: hasSelectAll, groupSelect: hasGroupToggle });
+    return () => registerBulkParts({ selectAll: false, groupSelect: false });
+  }, [registerBulkParts, hasSelectAll, hasGroupToggle]);
   const grouped = options.some((item) => item.group !== undefined);
   const renderItem = (item: Option) =>
     isBulkItem(item)
-      ? (bulkItem?.(item) ?? <MultiSelectBulkItem key={item.value} item={item} />)
+      ? bulkItemTarget(item)?.kind === 'group'
+        ? (groupToggleItem?.(item) ?? <MultiSelectGroupToggle key={item.value} item={item} />)
+        : (selectAllItem?.(item) ?? <MultiSelectSelectAll key={item.value} item={item} />)
       : isCreateItem(item)
         ? (createItem?.(item) ?? <MultiSelectCreate key="multi-select-create" item={item} />)
         : children(item);
@@ -563,22 +567,17 @@ export function MultiSelectCreate({
     </ComboboxItem>
   );
 }
-export interface MultiSelectBulkItemProps {
+export interface MultiSelectBulkRowProps {
   item: Option;
   /** Replace the row content. A function receives the tri-state and the action text. */
   children?: ReactNode | ((state: MultiSelectBulkState) => ReactNode);
 }
 
-/**
- * The Select all row and the group toggles. They are option rows that act instead of being
- * selected: the state is in the accessible name and `data-state` (all, some, none), not in
- * `aria-checked`. `MultiSelectList` renders them when `selectAll` / `groupSelect` is set.
- */
-export function MultiSelectBulkItem({ item, children }: MultiSelectBulkItemProps) {
+function BulkRow({ item, children }: MultiSelectBulkRowProps) {
   const { bulk, disabled } = useBulkRow(item);
   return (
     <ComboboxItem
-      data-slot={bulk.kind === 'all' ? 'multi-select-select-all' : 'multi-select-group-select'}
+      data-slot={bulk.kind === 'all' ? 'multi-select-select-all' : 'multi-select-group-toggle'}
       data-state={bulk.state}
       value={item}
       disabled={disabled}
@@ -588,6 +587,22 @@ export function MultiSelectBulkItem({ item, children }: MultiSelectBulkItemProps
       )}
     </ComboboxItem>
   );
+}
+
+/**
+ * The Select all row. Like Create it is an option row that acts instead of being selected: the
+ * state is in the accessible name and `data-state` (all, some, none), not in `aria-checked`.
+ * `MultiSelectList` renders it for `hasSelectAll`; use it inside `selectAllItem` to customize it.
+ */
+export function MultiSelectSelectAll(props: MultiSelectBulkRowProps) {
+  return <BulkRow {...props} />;
+}
+/**
+ * A group toggle row, the first option of its group. `MultiSelectList` renders it for
+ * `hasGroupToggle`; use it inside `groupToggleItem` to customize it.
+ */
+export function MultiSelectGroupToggle(props: MultiSelectBulkRowProps) {
+  return <BulkRow {...props} />;
 }
 export function MultiSelectItem({ option, children }: { option: Option; children?: ReactNode }) {
   const { value, maxSelected } = useMultiSelect();

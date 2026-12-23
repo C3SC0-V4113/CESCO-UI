@@ -21,6 +21,7 @@ import {
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 import {
   bulkItemTarget,
+  bulkRowStatus,
   escapeRegExp,
   hasEnabledActiveOption,
   makeCreateItem,
@@ -233,6 +234,7 @@ export interface MultiSelectGroupStatus {
   /** Eligible (enabled) options of the group. */
   total: number;
 }
+export type { MultiSelectBulkStatus } from '@/registry/shared/lib/multi-select-search';
 export interface MultiSelectBulkParts {
   selectAll: boolean;
   groupSelect: boolean;
@@ -276,7 +278,7 @@ interface MultiSelectContextValue {
   clearAll: () => boolean;
   /**
    * Selects the enabled options of `items` that are not selected yet (up to `maxSelected`), or
-   * deselects them when all are selected. Announces the new count once. Returns true when it changed.
+   * deselects them when all are selected or the limit is full and some are. Announces the new count once. Returns true when it changed.
    */
   toggleGroup: (items: readonly MultiSelectOption<MultiSelectValue>[]) => boolean;
   /** Tri-state of `items`: all, some or none of the enabled options selected. */
@@ -825,17 +827,10 @@ function useBulkActions(args: {
   }, []);
   const getGroupState = useCallback(
     (items: readonly MultiSelectOption<MultiSelectValue>[]): MultiSelectGroupStatus => {
-      const current = new Set<MultiSelectValue>(selected);
-      const eligible = items.filter((option) => !option.disabled);
-      const count = eligible.filter((option) => current.has(option.value)).length;
-      return {
-        state:
-          eligible.length > 0 && count === eligible.length ? 'all' : count === 0 ? 'none' : 'some',
-        selected: count,
-        total: eligible.length,
-      };
+      const { state, selected: count, total } = bulkRowStatus(items, selected, maxSelected);
+      return { state, selected: count, total };
     },
-    [selected]
+    [selected, maxSelected]
   );
   const toggleItems = useCallback(
     (items: readonly MultiSelectOption<MultiSelectValue>[], select: boolean) => {
@@ -871,8 +866,8 @@ function useBulkActions(args: {
   );
   const toggleGroup = useCallback(
     (items: readonly MultiSelectOption<MultiSelectValue>[]) =>
-      toggleItems(items, getGroupState(items).state !== 'all'),
-    [getGroupState, toggleItems]
+      toggleItems(items, !bulkRowStatus(items, selected, maxSelected).deselects),
+    [maxSelected, selected, toggleItems]
   );
   const clearAll = useCallback(() => {
     if (disabled) return false;
@@ -1235,28 +1230,28 @@ export interface MultiSelectBulkState {
 
 /** State of a Select all or group toggle row, read from the options the search leaves visible. */
 export function useBulkRow(item: MultiSelectOption<MultiSelectValue>) {
-  const { getGroupState, labels, maxSelected, value } = useMultiSelect();
+  const { labels, maxSelected, value } = useMultiSelect();
   const visible = useVisibleOptions();
   const target = bulkItemTarget(item) ?? { kind: 'all' as const };
   const group = target.kind === 'group' ? target.group : undefined;
   const items = group === undefined ? visible : visible.filter((o) => (o.group ?? '') === group);
-  const status = getGroupState(items);
+  const status = bulkRowStatus(items, value, maxSelected);
   const bulk: MultiSelectBulkState = {
     kind: target.kind,
     group,
-    ...status,
+    state: status.state,
+    selected: status.selected,
+    total: status.total,
     label:
       group === undefined
-        ? status.state === 'all'
+        ? status.deselects
           ? labels.deselectAll
           : labels.selectAll
-        : status.state === 'all'
+        : status.deselects
           ? labels.deselectGroup(group)
           : labels.selectGroup(group),
   };
-  // Nothing to act on, or the limit is full and the row would only add.
-  const full = maxSelected !== undefined && value.length >= maxSelected && status.state !== 'all';
-  return { bulk, disabled: status.total === 0 || full };
+  return { bulk, disabled: status.disabled };
 }
 
 /** Default content of a bulk row: a tri-state box and the text. The box is decorative. */
