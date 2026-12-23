@@ -570,6 +570,8 @@ function Remove({ option, slot }: { option: Option; slot?: string | null }) {
     <Button
       id={id}
       excludeFromTabOrder={popupOpen}
+      // Pressing it must not pull focus out of the input, or the list would close mid-press.
+      preventFocusOnPress={popupOpen}
       slot={slot}
       type="button"
       variant="ghost"
@@ -593,7 +595,7 @@ function Remove({ option, slot }: { option: Option; slot?: string | null }) {
     return <ButtonContext.Provider value={null}>{button}</ButtonContext.Provider>;
   return button;
 }
-// The label and the Remove button of a chip, for the tag group and for the open-popup chips.
+// The label and the Remove button of a chip.
 function ChipBody({ option, children }: { option: Option; children?: ReactNode }) {
   return (
     <>
@@ -612,37 +614,49 @@ export function MultiSelectChipList({
 }) {
   const { value, labels, selectedOptions: selected, removeValue } = useMultiSelect();
   const visible = max === undefined ? value.length : Math.min(value.length, Math.max(0, max));
+  // While the popup is open the field is hidden from assistive technology, so its tag group (which
+  // keeps tab stops of its own) gives way to plain chips: pressable, but nothing focusable.
+  const popupOpen = useContext(ComboBoxStateContext)?.isOpen ?? false;
   return (
-    // React Aria hides everything outside the popup while it is open. The chips stay exposed:
-    // their tag group keeps tab stops, and a hidden focusable control is an `aria-hidden-focus`
-    // violation. The Remove buttons stay pressable either way.
-    <div data-slot="multi-select-chip-list" data-react-aria-top-layer="true" className="contents">
-      <ComboboxValue<Option> className="contents">
-        {() => (
-          <TagGroup
-            aria-label={labels.placeholder}
-            className="contents"
-            data-slot="combobox-chip-list"
-            onRemove={(keys) => {
-              const removed = value.find((item) => keys.has(optionKey(item)));
-              if (removed !== undefined) removeValue(removed);
-            }}
+    <div data-slot="multi-select-chip-list" className="contents">
+      {popupOpen ? (
+        selected.slice(0, visible).map((option) => (
+          <span
+            key={optionKey(option.value)}
+            data-slot="combobox-chip"
+            className="flex h-[calc(--spacing(5.25))] w-fit max-w-full min-w-0 items-center justify-center gap-1 rounded-sm bg-muted px-1.5 text-xs font-medium whitespace-nowrap text-foreground has-disabled:pointer-events-none has-disabled:cursor-not-allowed has-disabled:opacity-50 has-data-[slot=combobox-chip-remove]:pr-0"
           >
-            <TagList className="contents" items={selected.slice(0, visible)}>
-              {(option) => (
-                <ComboboxChip
-                  id={optionKey(option.value)}
-                  textValue={option.label}
-                  className="max-w-full min-w-0"
-                  showRemove={false}
-                >
-                  <ChipBody option={option}>{children?.(option)}</ChipBody>
-                </ComboboxChip>
-              )}
-            </TagList>
-          </TagGroup>
-        )}
-      </ComboboxValue>
+            <ChipBody option={option}>{children?.(option)}</ChipBody>
+          </span>
+        ))
+      ) : (
+        <ComboboxValue<Option> className="contents">
+          {() => (
+            <TagGroup
+              aria-label={labels.placeholder}
+              className="contents"
+              data-slot="combobox-chip-list"
+              onRemove={(keys) => {
+                const removed = value.find((item) => keys.has(optionKey(item)));
+                if (removed !== undefined) removeValue(removed);
+              }}
+            >
+              <TagList className="contents" items={selected.slice(0, visible)}>
+                {(option) => (
+                  <ComboboxChip
+                    id={optionKey(option.value)}
+                    textValue={option.label}
+                    className="max-w-full min-w-0"
+                    showRemove={false}
+                  >
+                    <ChipBody option={option}>{children?.(option)}</ChipBody>
+                  </ComboboxChip>
+                )}
+              </TagList>
+            </TagGroup>
+          )}
+        </ComboboxValue>
+      )}
       {value.length > visible && (
         <Badge variant="secondary">{labels.overflow(value.length - visible)}</Badge>
       )}
