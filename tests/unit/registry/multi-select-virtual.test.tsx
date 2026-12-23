@@ -1,7 +1,13 @@
+import {
+  Field as FormischField,
+  Form as FormischForm,
+  useForm as useFormisch,
+} from '@formisch/react';
 import { useForm as useTanStack } from '@tanstack/react-form';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { Controller, useForm as useReactHookForm } from 'react-hook-form';
+import * as v from 'valibot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
@@ -51,8 +57,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const reachEnd = (baseName: string, loaded = PAGE) => {
-  if (baseName === 'aria')
+const reachEnd = (baseName: string, loaded = PAGE, isVirtual = true) => {
+  if (baseName === 'aria' || !isVirtual)
     act(() => {
       for (const observer of [...observers])
         observer.callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
@@ -87,6 +93,8 @@ interface CaseProps {
   loadError?: BooleanProp;
   total?: number;
   hasSelectAll?: boolean;
+  /** Use the plain list instead of the virtual one. */
+  plain?: BooleanProp;
   extra?: Record<string, unknown>;
 }
 function Case({
@@ -99,20 +107,30 @@ function Case({
   loadError,
   total,
   hasSelectAll,
+  plain,
   extra,
 }: CaseProps) {
   const A = api;
+  const render = (option: { value: string | number; label: string }) => (
+    <A.MultiSelectItem key={option.value} option={option} />
+  );
   const virtual = (
-    <A.MultiSelectVirtualList
-      hasSelectAll={hasSelectAll}
-      hasMore={hasMore}
-      loadingMore={loadingMore}
-      loadError={loadError}
-      onLoadMore={onLoadMore}
-      total={total}
-    >
-      {(option) => <A.MultiSelectItem key={option.value} option={option} />}
-    </A.MultiSelectVirtualList>
+    <>
+      {plain ? (
+        <A.MultiSelectList hasSelectAll={hasSelectAll}>{render}</A.MultiSelectList>
+      ) : (
+        <A.MultiSelectVirtualList hasSelectAll={hasSelectAll}>{render}</A.MultiSelectVirtualList>
+      )}
+      {onLoadMore && (
+        <A.MultiSelectLoadMore
+          hasMore={hasMore ?? false}
+          loading={loadingMore}
+          error={loadError}
+          total={total}
+          onLoadMore={onLoadMore}
+        />
+      )}
+    </>
   );
   return (
     <A.MultiSelectRoot options={list} presentation={presentation} {...(extra as object)}>
@@ -161,7 +179,7 @@ function Paged({ api, ...props }: Omit<CaseProps, 'options'> & { onAsk?: () => v
         setTimeout(() => {
           setBusy(false);
           setLoaded((count) => count + 1);
-        }, 300);
+        }, 1300);
       }}
     />
   );
@@ -200,27 +218,61 @@ describe.each([
     expect(options()[0]!.getAttribute('aria-setsize')).toBe(String(200 * PAGE));
   });
 
+  it('uses the server total as the set size when it is known (React Aria counts loaded rows)', async () => {
+    await openList({ options: pages(1), hasMore: true, total: 10_000, onLoadMore: vi.fn() });
+    // Select all is not on here: the first row is Person 1 of 10,000.
+    await waitFor(() =>
+      expect(options()[0]!.getAttribute('aria-setsize')).toBe(baseName === 'aria' ? '50' : '10000')
+    );
+  });
+
   it('works in the trigger presentation too', async () => {
     await openList({ options: pages(100), presentation: 'trigger' });
     expect(options().length).toBeLessThan(60);
   });
 
-  it('asks for the next page once per page when the end is reached', async () => {
-    const onAsk = vi.fn();
-    render(<Paged api={A} onAsk={onAsk} />);
+  it.each([false, true])(
+    'asks for the next page once per page when the end is reached (plain list: %s)',
+    async (plain) => {
+      const onAsk = vi.fn();
+      render(<Paged api={A} onAsk={onAsk} plain={plain} />);
+      const input = screen.getByRole('combobox', { name: 'People' });
+      act(() => input.focus());
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      await screen.findAllByRole('option');
+      expect(onAsk).not.toHaveBeenCalled();
+      reachEnd(baseName, PAGE, !plain);
+      reachEnd(baseName, PAGE, !plain);
+      await waitFor(() => expect(onAsk).toHaveBeenCalledTimes(1));
+      // A page that takes a while is announced once, then the number of options loaded.
+      await waitFor(() => expect(pageStatus().textContent).toBe('Loading more…'));
+      await waitFor(() => expect(pageStatus().textContent).toBe('100 options loaded'));
+      reachEnd(baseName, 2 * PAGE, !plain);
+      await waitFor(() => expect(onAsk).toHaveBeenCalledTimes(2));
+    }
+  );
+
+  it('asks again for a new search whose first page looks like the one before', async () => {
+    const onLoadMore = vi.fn();
+    const { rerender } = render(
+      <Case api={A} options={pages(1)} hasMore onLoadMore={onLoadMore} extra={{ loading: false }} />
+    );
     const input = screen.getByRole('combobox', { name: 'People' });
     act(() => input.focus());
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     await screen.findAllByRole('option');
-    expect(onAsk).not.toHaveBeenCalled();
-    reachEnd(baseName, PAGE);
-    reachEnd(baseName, PAGE);
-    await waitFor(() => expect(onAsk).toHaveBeenCalledTimes(1));
-    // The loading row is shown and announced once.
-    await waitFor(() => expect(pageStatus().textContent).toBe('Loading more…'));
-    await waitFor(() => expect(pageStatus().textContent).toBe('100 options loaded'));
-    reachEnd(baseName, 2 * PAGE);
-    await waitFor(() => expect(onAsk).toHaveBeenCalledTimes(2));
+    reachEnd(baseName);
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+    // A search starts (the options are replaced), answers with an identical first page.
+    rerender(
+      <Case api={A} options={pages(1)} hasMore onLoadMore={onLoadMore} extra={{ loading: true }} />
+    );
+    rerender(
+      <Case api={A} options={pages(1)} hasMore onLoadMore={onLoadMore} extra={{ loading: false }} />
+    );
+    await screen.findAllByRole('option');
+    reachEnd(baseName);
+    expect(onLoadMore).toHaveBeenCalledTimes(2);
   });
 
   it('never asks while a page is loading, after an error or without more pages', async () => {
@@ -237,13 +289,60 @@ describe.each([
     rerender(<Case api={A} options={pages(1)} hasMore loadError onLoadMore={onLoadMore} />);
     reachEnd(baseName);
     expect(onLoadMore).not.toHaveBeenCalled();
-    // The error row has a Retry that asks again, even for the same page.
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-    expect(onLoadMore).toHaveBeenCalledTimes(1);
-    expect(pageStatus().textContent).toBe('Could not load more options');
     rerender(<Case api={A} options={pages(1)} hasMore={false} onLoadMore={onLoadMore} />);
     reachEnd(baseName);
+    expect(onLoadMore).not.toHaveBeenCalled();
+  });
+
+  it('shows a failed page as a Retry option that asks again and is not selected', async () => {
+    const onLoadMore = vi.fn();
+    const onValueChange = vi.fn();
+    await openList({
+      options: pages(1).slice(0, 5),
+      hasMore: true,
+      loadError: true,
+      onLoadMore,
+      extra: { onValueChange },
+    });
+    await waitFor(() => expect(pageStatus().textContent).toBe('Could not load more options'));
+    const retry = await screen.findByRole('option', { name: 'Retry' });
+    fireEvent.click(retry);
     expect(onLoadMore).toHaveBeenCalledTimes(1);
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('says that Select all only acts on the loaded options while more pages exist', async () => {
+    await openList({
+      options: pages(1).slice(0, 5),
+      hasMore: true,
+      hasSelectAll: true,
+      onLoadMore: vi.fn(),
+    });
+    expect(await screen.findByRole('option', { name: 'Select all 5 loaded' })).toBeTruthy();
+  });
+
+  it('keeps the Select all row a top-level option when the options are grouped', async () => {
+    render(
+      <A.MultiSelectRoot
+        options={pages(2).map((option, index) => ({ ...option, group: index < 50 ? 'A' : 'B' }))}
+      >
+        <A.MultiSelectChips>
+          <A.MultiSelectChipList />
+          <A.MultiSelectInput aria-label="People" />
+        </A.MultiSelectChips>
+        <A.MultiSelectContent>
+          <A.MultiSelectVirtualList hasSelectAll>
+            {(option) => <A.MultiSelectItem key={option.value} option={option} />}
+          </A.MultiSelectVirtualList>
+        </A.MultiSelectContent>
+      </A.MultiSelectRoot>
+    );
+    const input = screen.getByRole('combobox', { name: 'People' });
+    act(() => input.focus());
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await screen.findByRole('option', { name: 'Select all' });
+    // No hidden "Bulk actions" section that would still take a row of height.
+    expect(screen.queryByRole('group', { name: 'Bulk actions' })).toBeNull();
   });
 
   it('keeps the labels of selected values that are not loaded or rendered', async () => {
@@ -360,6 +459,29 @@ describe.each([
             </f.Field>
             <button type="submit">Send</button>
           </form>
+        );
+      }
+      render(<Host />);
+      await selectAll();
+      fireEvent.click(screen.getByText('Send'));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+      const sent = (onSubmit.mock.calls[0]![0] as { people: string[] }).people;
+      expect(Array.isArray(sent)).toBe(true);
+      expect(sent).toHaveLength(100);
+    });
+
+    it('Formisch receives a plain array', async () => {
+      const onSubmit = vi.fn();
+      const schema = v.object({ people: v.array(v.string()) });
+      function Host() {
+        const f = useFormisch({ schema, initialInput: { people: [] as string[] } });
+        return (
+          <FormischForm of={f} onSubmit={onSubmit}>
+            <FormischField of={f} path={['people']}>
+              {(field) => <Inner value={field.input} set={field.onChange} />}
+            </FormischField>
+            <button type="submit">Send</button>
+          </FormischForm>
         );
       }
       render(<Host />);

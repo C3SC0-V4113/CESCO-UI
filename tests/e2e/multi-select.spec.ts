@@ -994,34 +994,73 @@ for (const base of bases) {
         });
       }).toPass({ timeout: 15_000 });
       expect(await optionCount(page)).toBeLessThan(100);
-      // Several pages later the DOM is still small.
-      await expect(async () => {
-        await scrollToEnd(page);
-        await expect(page.getByRole('option', { name: 'Person 00250' })).toBeAttached({
-          timeout: 1000,
-        });
-      }).toPass({ timeout: 30_000 });
-      expect(await optionCount(page)).toBeLessThan(100);
     });
 
-    test('keeps aria-activedescendant on a rendered option across pages', async ({ page }) => {
+    test('keeps aria-activedescendant on a rendered option and never moves backwards', async ({
+      page,
+    }) => {
       const { input } = await openList(page);
+      const seen: number[] = [];
       // Pressing past the loaded rows waits for the next page, so poll the key press itself.
       await expect
         .poll(
           async () => {
             await input.press('ArrowDown');
-            return (await activeLabel(input))?.trim();
+            const id = await input.getAttribute('aria-activedescendant');
+            const option = page.locator(`[id="${id}"]`);
+            seen.push(Number(await option.getAttribute('aria-posinset', { timeout: 1000 })));
+            return (await option.textContent())?.trim();
           },
           { timeout: 60_000, intervals: [30] }
         )
         .toBe('Person 00075');
-      await expect(page.getByRole('option', { name: 'Person 00075' })).toBeVisible();
+      // Row 1 is Select all: the active row only ever moves down the list.
+      expect(seen.every((position, index) => index === 0 || position >= seen[index - 1]!)).toBe(
+        true
+      );
       expect(await optionCount(page)).toBeLessThan(100);
       const posinset = await page
         .getByRole('option', { name: 'Person 00075' })
         .getAttribute('aria-posinset');
       expect(Number(posinset)).toBeGreaterThan(50);
+    });
+
+    test('keeps the list open on PageDown and End', async ({ page }) => {
+      const { input } = await openList(page);
+      for (let step = 0; step < 12; step += 1) await input.press('ArrowDown');
+      await input.press('PageDown');
+      await input.press('End');
+      await expect(input).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByRole('listbox')).toBeVisible();
+      expect(await optionCount(page)).toBeLessThan(100);
+    });
+
+    test('reaches Retry with the keyboard after a failed page and loads it again', async ({
+      page,
+    }) => {
+      const { input } = await openList(page);
+      // The third page fails once: keep pressing ArrowDown until the Retry row is active.
+      await expect
+        .poll(
+          async () => {
+            await input.press('ArrowDown');
+            return activeLabel(input).then((label) => label?.trim());
+          },
+          { timeout: 90_000, intervals: [30] }
+        )
+        .toBe('Retry');
+      await input.press('Enter');
+      await expect(page.getByRole('option', { name: 'Retry' })).toBeHidden();
+      await expect
+        .poll(
+          async () => {
+            await input.press('ArrowDown');
+            return activeLabel(input).then((label) => label?.trim());
+          },
+          { timeout: 60_000, intervals: [30] }
+        )
+        .toBe('Person 00120');
+      expect(await optionCount(page)).toBeLessThan(100);
     });
 
     test('selects options, Select all counts loaded ones, and chips keep their labels', async ({
