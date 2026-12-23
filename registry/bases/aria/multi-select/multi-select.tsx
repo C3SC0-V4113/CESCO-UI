@@ -61,15 +61,14 @@ import {
 } from '@/registry/bases/aria/ui/select';
 import {
   MultiSelectBulkContent,
-  MultiSelectLoadMoreStatus,
+  MultiSelectLoadMore,
   MultiSelectLoadingRow,
   MultiSelectRoot as SharedRoot,
   useBulkRow,
   useMultiSelect,
-  useMultiSelectPaging,
+  useLoadMoreRequest,
   useMultiSelectSearchOwner,
   useMultiSelectTagInput,
-  type BooleanProp,
   type MultiSelectBaseProps,
   type MultiSelectBulkState,
   type MultiSelectFreeTagProps,
@@ -88,15 +87,20 @@ import {
   bulkKey,
   bulkRowStatus,
   createItemQuery,
+  RETRY_KEY,
+  isActionItem,
   isBulkItem,
   isCreateItem,
+  isRetryItem,
   makeBulkItem,
+  makeRetryItem,
+  useRemScale,
   parseBulkKey,
   useMultiSelectSearch,
   visibleOptions,
 } from '@/registry/shared/lib/multi-select-search';
 
-export { useMultiSelect };
+export { MultiSelectLoadMore, useMultiSelect };
 export type {
   MultiSelectFreeTagProps,
   MultiSelectLabels,
@@ -171,6 +175,10 @@ interface ListModelInput {
   query: string;
   matches: (text: string, query: string) => boolean;
   createItem: Option | null;
+  /** The Retry row of a failed page. */
+  retryItem: Option | null;
+  /** A virtual list lays out every section header, so action rows are top-level options. */
+  flatActions: boolean;
   /** Filter the options here (needed to keep the Create row) instead of in React Aria. */
   filterLocally: boolean;
   filtering: ListModel['filtering'];
@@ -190,6 +198,8 @@ function buildListModel(input: ListModelInput): ListModel {
     query,
     matches,
     createItem,
+    retryItem,
+    flatActions,
     filterLocally,
     filtering,
     actionsLabel,
@@ -202,18 +212,20 @@ function buildListModel(input: ListModelInput): ListModel {
     ? options.filter((option) => matches(option.label, query))
     : options;
   const grouped = options.some((item) => item.group !== undefined);
-  const actions: ListGroup[] = createItem
-    ? [
-        {
-          id: 'multi-select-actions',
-          label: actionsLabel,
-          children: [createItem],
-          actions: 'create',
-        },
-      ]
-    : [];
+  const actionRows = [...(createItem ? [createItem] : []), ...(retryItem ? [retryItem] : [])];
+  const actions: ListGroup[] =
+    actionRows.length > 0 && !flatActions
+      ? [
+          {
+            id: 'multi-select-actions',
+            label: actionsLabel,
+            children: actionRows,
+            actions: 'create',
+          },
+        ]
+      : [];
   const bulkActions: ListGroup[] =
-    grouped && selectAllItem
+    grouped && selectAllItem && !flatActions
       ? [
           {
             id: 'multi-select-bulk-actions',
@@ -226,6 +238,7 @@ function buildListModel(input: ListModelInput): ListModel {
   const items: ListItem[] = grouped
     ? [
         ...bulkActions,
+        ...(flatActions && selectAllItem ? [selectAllItem] : []),
         ...Array.from(new Set(visible.map((item) => item.group ?? ''))).map((group) => ({
           id: groupKey(group),
           label: group,
@@ -240,8 +253,9 @@ function buildListModel(input: ListModelInput): ListModel {
           ],
         })),
         ...actions,
+        ...(flatActions ? actionRows : []),
       ]
-    : [...(selectAllItem ? [selectAllItem] : []), ...visible, ...(createItem ? [createItem] : [])];
+    : [...(selectAllItem ? [selectAllItem] : []), ...visible, ...actionRows];
   return { items, rowCount: visible.length + (createItem ? 1 : 0), filtering };
 }
 
@@ -265,6 +279,94 @@ function bulkDisabledKeys(
 }
 const bulkKeyOf = (item: Option) => String(item.value).slice(1);
 
+// The action rows (bulk, Retry, Create) are never part of the selection: pressing one runs its
+// action and leaves the list and the search text as they are. True when `next` held one.
+function runActionRow(
+  next: readonly (string | number)[],
+  {
+    state,
+    visible,
+    createFromList,
+  }: {
+    state: ReturnType<typeof useMultiSelect>;
+    visible: readonly Option[];
+    createFromList: () => void;
+  }
+) {
+  const bulk = next.map((key) => parseBulkKey(String(key))).find((target) => target !== null);
+  if (bulk) {
+    state.toggleGroup(
+      bulk.kind === 'group' ? visible.filter((item) => (item.group ?? '') === bulk.group) : visible
+    );
+    return true;
+  }
+  if (next.some((key) => String(key) === RETRY_KEY)) {
+    state.loadMore();
+    return true;
+  }
+  if (next.some((key) => String(key) === CREATE_KEY)) {
+    createFromList();
+    return true;
+  }
+  return false;
+}
+
+// The rows that cannot be pressed: Create while it runs, idle bulk rows, disabled options, and the
+// options left out once the selection limit is reached.
+function disabledRowKeys(
+  state: ReturnType<typeof useMultiSelect>,
+  model: ListModel,
+  visible: readonly Option[]
+) {
+  const full = state.maxSelected !== undefined && state.value.length >= state.maxSelected;
+  return [
+    ...(state.creating ? [CREATE_KEY] : []),
+    ...bulkDisabledKeys(model.items, visible, state),
+    ...state.options
+      .filter((item) => item.disabled || (full && !state.value.includes(item.value)))
+      .map((item) => optionKey(item.value)),
+  ];
+}
+
+// The list model of the root state: which rows exist, who filters them and where the actions go.
+function modelFor(
+  state: ReturnType<typeof useMultiSelect>,
+  {
+    query,
+    matches,
+    createItem,
+    visible,
+  }: {
+    query: string;
+    matches: (text: string, query: string) => boolean;
+    createItem: Option | null;
+    visible: readonly Option[];
+  }
+) {
+  const bulkReady = !state.loading && visible.length > 0;
+  const bulkActive = state.bulkParts.selectAll || state.bulkParts.groupSelect;
+  const hasRetry = state.paging?.error === true;
+  return buildListModel({
+    options: state.options,
+    query,
+    matches,
+    createItem,
+    retryItem: hasRetry ? makeRetryItem(state.labels.retry) : null,
+    flatActions: state.virtualized,
+    filterLocally: state.filter && (state.creatable || bulkActive || hasRetry),
+    filtering:
+      state.filter && !state.creatable && !bulkActive && !hasRetry ? 'library' : 'controlled',
+    actionsLabel: state.labels.actions,
+    bulkActionsLabel: state.labels.bulkActions,
+    selectAllItem:
+      bulkReady && state.bulkParts.selectAll
+        ? makeBulkItem({ kind: 'all' }, state.labels.selectAll)
+        : null,
+    groupSelect: bulkReady && state.bulkParts.groupSelect,
+    visible,
+  });
+}
+
 function Provider({ children, presentation }: { children: ReactNode; presentation: Presentation }) {
   const state = useMultiSelect();
   const { query, onSearchChange, selectFromList, createItem, createFromList, queryRevision } =
@@ -276,8 +378,6 @@ function Provider({ children, presentation }: { children: ReactNode; presentatio
   );
   const { setVisibleOptions } = state;
   useEffect(() => setVisibleOptions(visible), [setVisibleOptions, visible]);
-  const bulkReady = !state.loading && visible.length > 0;
-  const bulkActive = state.bulkParts.selectAll || state.bulkParts.groupSelect;
   const searchContext = useMemo(
     () => ({ query, onSearchChange, queryRevision }),
     [query, onSearchChange, queryRevision]
@@ -300,21 +400,7 @@ function Provider({ children, presentation }: { children: ReactNode; presentatio
   const setValue = (next: readonly (string | number)[]) => {
     if (highlightTimer.current) clearTimeout(highlightTimer.current);
     if (state.formResetting.current) return;
-    // A bulk row is an action: never selected, the list and the search text stay as they are.
-    const bulk = next.map((key) => parseBulkKey(String(key))).find((target) => target !== null);
-    if (bulk) {
-      state.toggleGroup(
-        bulk.kind === 'group'
-          ? visible.filter((item) => (item.group ?? '') === bulk.group)
-          : visible
-      );
-      return;
-    }
-    // The Create row is never part of the selection: run onCreate and let its result decide.
-    if (next.some((key) => String(key) === CREATE_KEY)) {
-      createFromList();
-      return;
-    }
+    if (runActionRow(next, { state, visible, createFromList })) return;
     const currentKeys = new Set(state.value.map(optionKey));
     const nextKeys = new Set(next.map(String));
     const toggledKey =
@@ -346,35 +432,8 @@ function Provider({ children, presentation }: { children: ReactNode; presentatio
     }, 0);
   };
   const selectedKeys = state.value.map(optionKey);
-  const listModel = buildListModel({
-    options: state.options,
-    query,
-    matches: contains,
-    createItem,
-    filterLocally: state.filter && (state.creatable || bulkActive),
-    filtering: state.filter && !state.creatable && !bulkActive ? 'library' : 'controlled',
-    actionsLabel: state.labels.actions,
-    bulkActionsLabel: state.labels.bulkActions,
-    selectAllItem:
-      bulkReady && state.bulkParts.selectAll
-        ? makeBulkItem({ kind: 'all' }, state.labels.selectAll)
-        : null,
-    groupSelect: bulkReady && state.bulkParts.groupSelect,
-    visible,
-  });
-  const disabledKeys = [
-    ...(state.creating ? [CREATE_KEY] : []),
-    ...bulkDisabledKeys(listModel.items, visible, state),
-    ...state.options
-      .filter(
-        (item) =>
-          item.disabled ||
-          (state.maxSelected !== undefined &&
-            state.value.length >= state.maxSelected &&
-            !state.value.includes(item.value))
-      )
-      .map((item) => optionKey(item.value)),
-  ];
+  const listModel = modelFor(state, { query, matches: contains, createItem, visible });
+  const disabledKeys = disabledRowKeys(state, listModel, visible);
   const control =
     presentation === 'trigger' ? (
       <Select
@@ -558,6 +617,12 @@ export function MultiSelectChipList({
     </div>
   );
 }
+// React Aria leaves PageUp and PageDown to the browser in an input, which scrolls the page. The
+// popover closes on any page scroll, so a page key would dismiss the list it should move in.
+function keepPageStill(event: { key: string; preventDefault: () => void }) {
+  if (event.key === 'PageDown' || event.key === 'PageUp') event.preventDefault();
+}
+
 export function MultiSelectInput(props: ComponentProps<'input'>) {
   const { labels, invalid, value, removeValue } = useMultiSelect();
   const tags = useMultiSelectTagInput();
@@ -583,6 +648,7 @@ export function MultiSelectInput(props: ComponentProps<'input'>) {
           event.stopPropagation();
           return;
         }
+        keepPageStill(event);
         if (tags?.onKeyDown(event)) return;
         if (event.key === 'Backspace' && event.currentTarget.value === '' && value.length > 0) {
           props.onKeyDown?.(event);
@@ -690,6 +756,7 @@ export function MultiSelectSearch(props: ComponentProps<'input'>) {
               {...inputProps}
               onKeyDownCapture={(event) => {
                 inputProps.onKeyDownCapture?.(event);
+                keepPageStill(event);
                 if (
                   event.key === 'Enter' &&
                   (event.nativeEvent.isComposing || event.keyCode === 229)
@@ -727,13 +794,19 @@ interface RowRenderers {
 // One entry renderer for the plain and the virtual list: sections, options and action rows.
 function useEntryRenderer({ children, createItem, selectAllItem, groupToggleItem }: RowRenderers) {
   const renderItem = (item: Option) =>
-    isBulkItem(item)
-      ? bulkItemTarget(item)?.kind === 'group'
-        ? (groupToggleItem?.(item) ?? <MultiSelectGroupToggle key={bulkKeyOf(item)} item={item} />)
-        : (selectAllItem?.(item) ?? <MultiSelectSelectAll key={bulkKeyOf(item)} item={item} />)
-      : isCreateItem(item)
-        ? (createItem?.(item) ?? <MultiSelectCreate key={CREATE_KEY} item={item} />)
-        : children(item);
+    isBulkItem(item) ? (
+      bulkItemTarget(item)?.kind === 'group' ? (
+        (groupToggleItem?.(item) ?? <MultiSelectGroupToggle key={bulkKeyOf(item)} item={item} />)
+      ) : (
+        (selectAllItem?.(item) ?? <MultiSelectSelectAll key={bulkKeyOf(item)} item={item} />)
+      )
+    ) : isRetryItem(item) ? (
+      <MultiSelectRetry key={RETRY_KEY} item={item} />
+    ) : isCreateItem(item) ? (
+      (createItem?.(item) ?? <MultiSelectCreate key={CREATE_KEY} item={item} />)
+    ) : (
+      children(item)
+    );
   const renderEntry = (item: ListItem) =>
     'children' in item ? (
       <ListBoxSection
@@ -780,49 +853,92 @@ export function MultiSelectList({
   /** Turns each group header into a tri-state toggle for the options of the group. */
   hasGroupToggle?: boolean;
 }) {
-  const presentation = usePresentation();
-  const model = useListModel();
   const { registerBulkParts } = useMultiSelect();
   useEffect(() => {
     return registerBulkParts({ selectAll: hasSelectAll, groupSelect: hasGroupToggle });
   }, [registerBulkParts, hasSelectAll, hasGroupToggle]);
   const renderEntry = useEntryRenderer({ children, createItem, selectAllItem, groupToggleItem });
-  if (presentation === 'trigger') {
-    return (
-      <SelectList data-slot="multi-select-list" items={model.items}>
-        {renderEntry}
-      </SelectList>
-    );
-  }
+  return <ListBody renderEntry={renderEntry} />;
+}
+
+const optionId = (item: Option) =>
+  isBulkItem(item)
+    ? bulkKeyOf(item)
+    : isRetryItem(item)
+      ? RETRY_KEY
+      : isCreateItem(item)
+        ? CREATE_KEY
+        : optionKey(item.value);
+// React Aria keys a dynamic collection by `id`. Rows carry the id their element uses, so a list
+// that is replaced (a new search, another page) updates its rows instead of renaming them. The
+// action rows are ours and keep their identity; the consumer's options are copied.
+function identify(entry: ListItem): ListItem {
+  if ('children' in entry) return { ...entry, children: entry.children.map(identifyOption) };
+  return identifyOption(entry);
+}
+function identifyOption(option: Option): Option {
+  const id = optionId(option);
+  return isActionItem(option) ? Object.assign(option, { id }) : Object.assign({}, option, { id });
+}
+
+// The sentinel at the end of the list: reaching it asks for the next page.
+function LoadMoreSentinel() {
+  const { options, paging } = useMultiSelect();
+  const { value: query } = useSearch();
+  const { request } = useLoadMoreRequest(`${options.length}:${options[0]?.value}:${query}`);
+  if (!paging?.hasMore || paging.error) return null;
+  return <ListBoxLoadMoreItem isLoading={paging.loading} onLoadMore={request} />;
+}
+
+// The list of the plain and the virtual part: the rows, then the load-more sentinel.
+function ListBody({
+  renderEntry,
+  maxHeight,
+}: {
+  renderEntry: (item: ListItem) => ReactNode;
+  maxHeight?: number;
+}) {
+  const presentation = usePresentation();
+  const model = useListModel();
+  const { value, maxSelected, creating } = useMultiSelect();
+  const items = useMemo(() => model.items.map(identify), [model.items]);
+  const List = presentation === 'trigger' ? SelectList : ComboboxList;
   return (
-    <ComboboxList data-slot="multi-select-list" items={model.items}>
-      {renderEntry}
-    </ComboboxList>
+    <List
+      data-slot="multi-select-list"
+      className={
+        maxHeight === undefined ? undefined : 'max-h-(--list-max-height) p-0 data-empty:p-0'
+      }
+      style={
+        maxHeight === undefined
+          ? undefined
+          : ({ '--list-max-height': `${maxHeight}px` } as CSSProperties)
+      }
+    >
+      <Collection items={items} dependencies={[value, maxSelected, creating]}>
+        {renderEntry}
+      </Collection>
+      <LoadMoreSentinel />
+    </List>
   );
 }
+
 export interface MultiSelectVirtualListProps extends Omit<RowRenderers, 'groupToggleItem'> {
-  /** Fixed height of every row, in px. @default 32 */
+  /**
+   * Height of every row, in px at the default 16px text size. It grows with a larger default text
+   * size. @default 32
+   */
   itemSize?: number;
-  /** Largest height of the list, in px. @default 252 */
+  /** Largest height of the list, in px at the default text size. @default 252 */
   maxHeight?: number;
-  /** Total number of options on the server, when known. React Aria derives `aria-setsize` from the loaded rows. */
-  total?: number;
-  /** More pages can be loaded. */
-  hasMore?: boolean;
-  /** A page is loading. Shows a loading row and announces it. */
-  loadingMore?: BooleanProp;
-  /** The last page failed to load. Shows the error with a Retry button. */
-  loadError?: BooleanProp;
-  /** Called once per loaded page when the end of the list is reached, and by Retry. */
-  onLoadMore?: () => void;
   /** Adds a Select all / Deselect all row on top of the list. */
   hasSelectAll?: boolean;
 }
 
 /**
- * The list for very large or paged options: React Aria's `Virtualizer` renders only the rows in
- * view, with a fixed row height (`itemSize`), and a load-more sentinel at the end asks for the next
- * page. It replaces `MultiSelectList`. Select all acts on every loaded option, rendered or not.
+ * The list for very large option sets: React Aria's `Virtualizer` renders only the rows in view,
+ * with a fixed row height (`itemSize`). It replaces `MultiSelectList`. Select all acts on every
+ * loaded option, rendered or not. Add `MultiSelectLoadMore` for pages.
  */
 export function MultiSelectVirtualList({
   children,
@@ -830,79 +946,40 @@ export function MultiSelectVirtualList({
   selectAllItem,
   itemSize = 32,
   maxHeight = 252,
-  hasMore = false,
-  loadingMore = false,
-  loadError = false,
-  onLoadMore,
   hasSelectAll = false,
 }: MultiSelectVirtualListProps) {
-  const presentation = usePresentation();
-  const model = useListModel();
-  const { registerBulkParts, labels, options } = useMultiSelect();
+  const { registerBulkParts, registerVirtual } = useMultiSelect();
   useEffect(() => {
     return registerBulkParts({ selectAll: hasSelectAll, groupSelect: false });
   }, [registerBulkParts, hasSelectAll]);
+  // Action rows become top-level options while the list is virtual: a hidden section header
+  // would still take a row of height.
+  useEffect(() => registerVirtual(), [registerVirtual]);
+  const scale = useRemScale();
   const renderEntry = useEntryRenderer({ children, createItem, selectAllItem });
-  const paging = useMultiSelectPaging({
-    count: options.length,
-    first: options[0]?.value,
-    hasMore,
-    loadingMore,
-    loadError,
-    onLoadMore,
-  });
-  const List = presentation === 'trigger' ? SelectList : ComboboxList;
+  const size = itemSize * scale;
   return (
-    <>
-      <Virtualizer
-        layout={ListLayout}
-        layoutOptions={{
-          rowSize: itemSize,
-          headingSize: itemSize,
-          loaderSize: itemSize,
-          padding: 4,
-        }}
-      >
-        <List
-          data-slot="multi-select-list"
-          className="max-h-(--list-max-height) p-0 data-empty:p-0"
-          style={{ '--list-max-height': `${maxHeight}px` } as CSSProperties}
-        >
-          {model.items.map((entry) => renderEntry(entry))}
-          {hasMore && !loadError && (
-            <ListBoxLoadMoreItem
-              isLoading={loadingMore}
-              onLoadMore={paging.request}
-              className="flex items-center justify-center gap-2 text-sm text-muted-foreground"
-            >
-              <IconPlaceholder
-                lucide="LoaderCircleIcon"
-                tabler="IconLoader2"
-                hugeicons="Loading03Icon"
-                phosphor="SpinnerIcon"
-                remixicon="RiLoader4Line"
-                className="size-4 animate-spin motion-reduce:animate-none"
-              />
-              {labels.loadingMore}
-            </ListBoxLoadMoreItem>
-          )}
-        </List>
-      </Virtualizer>
-      <MultiSelectLoadMoreStatus
-        count={options.length}
-        loadingMore={loadingMore}
-        hasLoadingRow={false}
-        loadError={loadError}
-        onRetry={paging.retry}
-        renderRetry={(label, onRetry) => (
-          <ButtonContext.Provider value={null}>
-            <Button type="button" variant="ghost" size="xs" onPress={onRetry}>
-              {label}
-            </Button>
-          </ButtonContext.Provider>
-        )}
-      />
-    </>
+    <Virtualizer
+      layout={ListLayout}
+      layoutOptions={{ rowSize: size, headingSize: size, loaderSize: 1, padding: 4 }}
+    >
+      <ListBody renderEntry={renderEntry} maxHeight={maxHeight * scale} />
+    </Virtualizer>
+  );
+}
+
+/**
+ * The Retry row of a failed page: an option row that acts instead of being selected, like Create.
+ * `MultiSelectList` and `MultiSelectVirtualList` render it while `MultiSelectLoadMore` has an error.
+ */
+export function MultiSelectRetry({ item, children }: { item: Option; children?: ReactNode }) {
+  const presentation = usePresentation();
+  const props = { id: RETRY_KEY, textValue: item.label, 'data-slot': 'multi-select-retry' };
+  const content = children ?? <span className="min-w-0 truncate">{item.label}</span>;
+  return presentation === 'trigger' ? (
+    <SelectItem {...props}>{content}</SelectItem>
+  ) : (
+    <ComboboxItem {...props}>{content}</ComboboxItem>
   );
 }
 export interface MultiSelectCreateState {

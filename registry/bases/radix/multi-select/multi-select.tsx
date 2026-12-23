@@ -35,15 +35,14 @@ import {
 } from '@/registry/bases/radix/ui/combobox';
 import {
   MultiSelectBulkContent,
-  MultiSelectLoadMoreStatus,
+  MultiSelectLoadMore,
   MultiSelectLoadingRow,
   MultiSelectRoot as SharedRoot,
   useBulkRow,
   useMultiSelect,
-  useMultiSelectPaging,
+  useLoadMoreRequest,
   useMultiSelectSearchOwner,
   useMultiSelectTagInput,
-  type BooleanProp,
   type MultiSelectBaseProps,
   type MultiSelectBulkState,
   type MultiSelectFreeTagProps,
@@ -60,15 +59,19 @@ import {
   bulkItemTarget,
   createItemQuery,
   isBulkItem,
+  isActionItem,
   isCreateItem,
+  isRetryItem,
   VirtualRowProvider,
   makeBulkItem,
+  makeRetryItem,
   useMultiSelectSearch,
+  useRemScale,
   useVirtualRow,
   visibleOptions,
 } from '@/registry/shared/lib/multi-select-search';
 
-export { useMultiSelect };
+export { MultiSelectLoadMore, useMultiSelect };
 export type {
   MultiSelectFreeTagProps,
   MultiSelectLabels,
@@ -81,12 +84,13 @@ type Presentation = 'chips' | 'trigger';
 // A reserved key for the synthetic Actions group, so it never collides with a real group's name.
 const ACTIONS_GROUP_KEY = '\u0000multi-select-actions';
 const BULK_GROUP_KEY = '\u0000multi-select-bulk-actions';
+const RETRY_GROUP_KEY = '\u0000multi-select-retry-actions';
 const PresentationContext = createContext<Presentation>('chips');
 interface OptionGroup {
   value: string;
   items: Option[];
   /** A synthetic group of action rows: Create, or the Select all row. */
-  actions?: 'create' | 'bulk';
+  actions?: 'create' | 'bulk' | 'retry';
 }
 
 interface ItemsInput {
@@ -94,6 +98,7 @@ interface ItemsInput {
   visible: readonly Option[];
   grouped: boolean;
   createItem: Option | null;
+  retryItem: Option | null;
   selectAllItem: Option | null;
   groupSelect: boolean;
 }
@@ -102,12 +107,13 @@ interface ItemsInput {
 // reach them. Grouped options put a group toggle first in its group, Select all in a leading
 // group and Create in a trailing one.
 function buildItems(input: ItemsInput): Option[] | OptionGroup[] {
-  const { options, visible, grouped, createItem, selectAllItem, groupSelect } = input;
+  const { options, visible, grouped, createItem, retryItem, selectAllItem, groupSelect } = input;
   if (!grouped)
     return [
       ...(selectAllItem ? [selectAllItem] : []),
       ...options,
       ...(createItem ? [createItem] : []),
+      ...(retryItem ? [retryItem] : []),
     ];
   const groups: OptionGroup[] = Array.from(new Set(options.map((item) => item.group ?? ''))).map(
     (group) => {
@@ -124,6 +130,7 @@ function buildItems(input: ItemsInput): Option[] | OptionGroup[] {
   if (selectAllItem)
     groups.unshift({ value: BULK_GROUP_KEY, items: [selectAllItem], actions: 'bulk' });
   if (createItem) groups.push({ value: ACTIONS_GROUP_KEY, items: [createItem], actions: 'create' });
+  if (retryItem) groups.push({ value: RETRY_GROUP_KEY, items: [retryItem], actions: 'retry' });
   return groups;
 }
 
@@ -169,11 +176,13 @@ function Provider({
       ? makeBulkItem({ kind: 'all' }, state.labels.selectAll)
       : null;
   const bulkActive = state.bulkParts.selectAll || state.bulkParts.groupSelect;
+  const retryItem = state.paging?.error ? makeRetryItem(state.labels.retry) : null;
   const items = buildItems({
     options: state.options,
     visible,
     grouped,
     createItem,
+    retryItem,
     selectAllItem,
     groupSelect: bulkReady && state.bulkParts.groupSelect,
   });
@@ -185,11 +194,9 @@ function Provider({
   // Create item through, and it matches like Base UI does by default.
   const filter = !state.filter
     ? null
-    : createItem || bulkActive
+    : createItem || bulkActive || retryItem
       ? (item: Option, text: string, toString?: (item: Option) => string) =>
-          isCreateItem(item) ||
-          isBulkItem(item) ||
-          contains(toString ? toString(item) : item.label, text)
+          isActionItem(item) || contains(toString ? toString(item) : item.label, text)
       : undefined;
   return (
     <MultiSelectSearchProvider value={searchValue}>
@@ -198,6 +205,7 @@ function Provider({
           multiple
           items={items}
           virtualized={state.virtualized}
+          loopFocus={!(state.virtualized && state.paging?.hasMore)}
           onItemHighlighted={(_item, { reason, index }) => {
             // Keep the highlighted row rendered and in view in a windowed list. Pointer
             // highlights are already in view.
@@ -244,6 +252,13 @@ function Provider({
               eventDetails.cancel();
               selectionCommitted.current = false;
               runBulk(bulk.kind === 'group' ? bulk.group : undefined);
+              return;
+            }
+            if (items.some(isRetryItem)) {
+              // Retry is an action row: never selected, it asks for the failed page again.
+              eventDetails.cancel();
+              selectionCommitted.current = false;
+              state.loadMore();
               return;
             }
             if (items.some(isCreateItem)) {
@@ -476,13 +491,53 @@ function renderRow(
   item: Option,
   { children, createItem, selectAllItem, groupToggleItem }: RowRenderers
 ) {
-  return isBulkItem(item)
-    ? bulkItemTarget(item)?.kind === 'group'
-      ? (groupToggleItem?.(item) ?? <MultiSelectGroupToggle key={item.value} item={item} />)
-      : (selectAllItem?.(item) ?? <MultiSelectSelectAll key={item.value} item={item} />)
-    : isCreateItem(item)
-      ? (createItem?.(item) ?? <MultiSelectCreate key="multi-select-create" item={item} />)
-      : children(item);
+  return isBulkItem(item) ? (
+    bulkItemTarget(item)?.kind === 'group' ? (
+      (groupToggleItem?.(item) ?? <MultiSelectGroupToggle key={item.value} item={item} />)
+    ) : (
+      (selectAllItem?.(item) ?? <MultiSelectSelectAll key={item.value} item={item} />)
+    )
+  ) : isRetryItem(item) ? (
+    <MultiSelectRetry key="multi-select-retry" item={item} />
+  ) : isCreateItem(item) ? (
+    (createItem?.(item) ?? <MultiSelectCreate key="multi-select-create" item={item} />)
+  ) : (
+    children(item)
+  );
+}
+
+// Watches the end of the list: when it comes into view the next page is asked for.
+function LoadMoreSentinel() {
+  const { paging } = useMultiSelect();
+  return paging?.hasMore ? <SentinelElement /> : null;
+}
+
+function SentinelElement() {
+  const { options } = useMultiSelect();
+  const { query } = useMultiSelectSearch();
+  const count = options.length;
+  const { request } = useLoadMoreRequest(`${count}:${options[0]?.value}:${query}`);
+  const ref = useRef<HTMLDivElement>(null);
+  const latest = useRef(request);
+  useEffect(() => {
+    latest.current = request;
+  });
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof IntersectionObserver === 'undefined') return;
+    // The list is the scroller. Observing again after each page asks again when it still fits.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) latest.current();
+      },
+      { root: element.closest('[role="listbox"]') }
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [count]);
+  return (
+    <div ref={ref} aria-hidden="true" data-slot="multi-select-load-sentinel" className="h-px" />
+  );
 }
 
 export function MultiSelectList({
@@ -505,79 +560,87 @@ export function MultiSelectList({
   /** Turns each group header into a tri-state toggle for the options of the group. */
   hasGroupToggle?: boolean;
 }) {
-  const { options, labels, registerBulkParts } = useMultiSelect();
+  const { options, registerBulkParts } = useMultiSelect();
   useEffect(() => {
     return registerBulkParts({ selectAll: hasSelectAll, groupSelect: hasGroupToggle });
   }, [registerBulkParts, hasSelectAll, hasGroupToggle]);
   const grouped = options.some((item) => item.group !== undefined);
   const renderItem = (item: Option) =>
     renderRow(item, { children, createItem, selectAllItem, groupToggleItem });
+  const groupKey = (group: OptionGroup) =>
+    group.actions === 'bulk'
+      ? BULK_GROUP_KEY
+      : group.actions === 'retry'
+        ? RETRY_GROUP_KEY
+        : group.actions
+          ? ACTIONS_GROUP_KEY
+          : group.value;
   return (
     <ComboboxList data-slot="multi-select-list">
-      {grouped
-        ? (group: OptionGroup) => (
-            <ComboboxGroup
-              key={
-                group.actions
-                  ? group.actions === 'bulk'
-                    ? BULK_GROUP_KEY
-                    : ACTIONS_GROUP_KEY
-                  : group.value
-              }
-              items={group.items}
-              data-slot="multi-select-group"
-            >
-              {group.actions ? (
-                <ComboboxLabel data-slot="multi-select-label" className="sr-only">
-                  {group.actions === 'bulk' ? labels.bulkActions : labels.actions}
-                </ComboboxLabel>
-              ) : (
-                group.value && (
-                  // The toggle row is the visible header, so the label only names the group.
-                  <ComboboxLabel
-                    data-slot="multi-select-label"
-                    className={group.items.some(isBulkItem) ? 'sr-only' : undefined}
-                  >
-                    {group.value}
-                  </ComboboxLabel>
-                )
-              )}
-              <ComboboxCollection>{renderItem}</ComboboxCollection>
-            </ComboboxGroup>
-          )
-        : renderItem}
+      <ComboboxCollection>
+        {grouped
+          ? (group: OptionGroup) => (
+              <GroupRows key={groupKey(group)} group={group} renderItem={renderItem} />
+            )
+          : renderItem}
+      </ComboboxCollection>
+      <LoadMoreSentinel />
     </ComboboxList>
   );
 }
+
+// A group of the plain list: its name (or the action label) and its rows.
+function GroupRows({
+  group,
+  renderItem,
+}: {
+  group: OptionGroup;
+  renderItem: (item: Option) => ReactNode;
+}) {
+  const { labels } = useMultiSelect();
+  return (
+    <ComboboxGroup items={group.items} data-slot="multi-select-group">
+      {group.actions ? (
+        <ComboboxLabel data-slot="multi-select-label" className="sr-only">
+          {group.actions === 'bulk' ? labels.bulkActions : labels.actions}
+        </ComboboxLabel>
+      ) : (
+        group.value && (
+          // The toggle row is the visible header, so the label only names the group.
+          <ComboboxLabel
+            data-slot="multi-select-label"
+            className={group.items.some(isBulkItem) ? 'sr-only' : undefined}
+          >
+            {group.value}
+          </ComboboxLabel>
+        )
+      )}
+      <ComboboxCollection>{renderItem}</ComboboxCollection>
+    </ComboboxGroup>
+  );
+}
+
 const VIRTUAL_OVERSCAN = 6;
 // Ask for the next page when the rendered range gets this close to the end of the loaded options.
 const LOAD_MORE_THRESHOLD = 10;
 const rowKey = (item: Option) => `${typeof item.value}:${item.value}`;
 
 export interface MultiSelectVirtualListProps extends Omit<RowRenderers, 'groupToggleItem'> {
-  /** Fixed height of every row, in px. @default 32 */
+  /**
+   * Height of every row, in px at the default 16px text size. It grows with a larger default text
+   * size. @default 32
+   */
   itemSize?: number;
-  /** Largest height of the list, in px. @default 252 */
+  /** Largest height of the list, in px at the default text size. @default 252 */
   maxHeight?: number;
-  /** Total number of options on the server, when known. It sets `aria-setsize`. */
-  total?: number;
-  /** More pages can be loaded. */
-  hasMore?: boolean;
-  /** A page is loading. Shows a loading row and announces it. */
-  loadingMore?: BooleanProp;
-  /** The last page failed to load. Shows the error with a Retry button. */
-  loadError?: BooleanProp;
-  /** Called once per loaded page when the end of the list is near, and by Retry. */
-  onLoadMore?: () => void;
   /** Adds a Select all / Deselect all row on top of the list. */
   hasSelectAll?: boolean;
 }
 
 /**
- * The list for very large or paged options: only the rows in view are rendered, with a fixed row
- * height (`itemSize`), and the next page is requested near the end. It replaces `MultiSelectList`
- * and renders flat options (a `group` is ignored). Select all acts on every loaded option, rendered
- * or not.
+ * The list for very large option sets: only the rows in view are rendered, with a fixed row height
+ * (`itemSize`). It replaces `MultiSelectList` and renders flat options (a `group` is ignored).
+ * Select all acts on every loaded option, rendered or not. Add `MultiSelectLoadMore` for pages.
  */
 export function MultiSelectVirtualList({
   children,
@@ -601,43 +664,36 @@ function VirtualListBody({
   renderers,
   itemSize = 32,
   maxHeight = 252,
-  total,
-  hasMore = false,
-  loadingMore = false,
-  loadError = false,
-  onLoadMore,
 }: Omit<
   MultiSelectVirtualListProps,
   'children' | 'createItem' | 'selectAllItem' | 'hasSelectAll'
 > & {
   renderers: RowRenderers;
 }) {
-  const { options, setVirtualScroller } = useMultiSelect();
+  const { options, paging, setVirtualScroller } = useMultiSelect();
   const { query } = useMultiSelectSearch();
   const filtered = ComboboxPrimitive.useFilteredItems<Option | OptionGroup>();
   const items = useMemo(
     () => filtered.flatMap((entry) => ('items' in entry ? entry.items : [entry])),
     [filtered]
   );
+  const scale = useRemScale();
+  const rowSize = itemSize * scale;
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
+  const [measured, setMeasured] = useState(0);
   const count = items.length;
-  const contentHeight = count * itemSize;
-  const viewport = Math.min(maxHeight, contentHeight);
-  const first = Math.max(0, Math.floor(scrollTop / itemSize) - VIRTUAL_OVERSCAN);
-  const last = Math.min(count, Math.ceil((scrollTop + viewport) / itemSize) + VIRTUAL_OVERSCAN);
-  const loaded = items.filter((item) => !isBulkItem(item) && !isCreateItem(item)).length;
+  const contentHeight = count * rowSize;
+  const viewport = Math.min(maxHeight * scale, contentHeight);
+  // The list can be shorter than asked when the popup has little room: trust what is on screen.
+  const height = measured > 0 ? Math.min(measured, viewport) : viewport;
+  const first = Math.max(0, Math.floor(scrollTop / rowSize) - VIRTUAL_OVERSCAN);
+  const last = Math.min(count, Math.ceil((scrollTop + height) / rowSize) + VIRTUAL_OVERSCAN);
+  const loaded = items.filter((item) => !isActionItem(item)).length;
   // Known total, plus the action rows. -1 means unknown, per ARIA, while more pages exist.
-  const setSize = total !== undefined ? total + (count - loaded) : hasMore ? -1 : count;
-  const paging = useMultiSelectPaging({
-    count: options.length,
-    first: options[0]?.value,
-    hasMore,
-    loadingMore,
-    loadError,
-    onLoadMore,
-  });
-  const { request } = paging;
+  const setSize =
+    paging?.total !== undefined ? paging.total + (count - loaded) : paging?.hasMore ? -1 : count;
+  const { request } = useLoadMoreRequest(`${options.length}:${options[0]?.value}:${query}`);
   useEffect(() => {
     if (last >= count - LOAD_MORE_THRESHOLD) request();
   });
@@ -646,60 +702,58 @@ function VirtualListBody({
     // The scroll event that follows updates the window.
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [query]);
+  // The popup may give the list less room than asked for: follow what is really on screen.
+  const showing = count > 0;
+  useEffect(() => {
+    const element = scroller.current;
+    if (!showing || !element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setMeasured(element.clientHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [showing]);
   const scrollToIndex = useStableScroll((index: number) => {
     const element = scroller.current;
     if (!element) return;
-    const top = index * itemSize;
-    const bottom = top + itemSize;
-    if (top < element.scrollTop) element.scrollTop = top;
-    else if (bottom > element.scrollTop + viewport) element.scrollTop = bottom - viewport;
+    const top = index * rowSize;
+    const bottom = top + rowSize;
+    const visible = element.clientHeight || height;
+    let next = element.scrollTop;
+    if (top < next) next = top;
+    else if (bottom > next + visible) next = bottom - visible;
+    if (next === element.scrollTop) return;
+    element.scrollTop = next;
+    // Render the target row now: aria-activedescendant must not wait for the scroll event.
+    setScrollTop(next);
   });
   useEffect(() => {
     setVirtualScroller(scrollToIndex);
     return () => setVirtualScroller(null);
   }, [scrollToIndex, setVirtualScroller]);
   return (
-    <>
-      <ComboboxList
-        data-slot="multi-select-list"
-        className="max-h-none overflow-y-visible p-0 data-empty:p-0"
-      >
-        {count > 0 && (
-          <div
-            ref={scroller}
-            role="presentation"
-            data-slot="multi-select-virtual-scroller"
-            className="no-scrollbar h-(--viewport) overflow-y-auto overscroll-contain px-1"
-            style={{ '--viewport': `${viewport}px` } as CSSProperties}
-            onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
-          >
-            <VirtualRows
-              height={contentHeight}
-              rows={items.slice(first, last)}
-              first={first}
-              itemSize={itemSize}
-              setSize={setSize}
-              renderers={renderers}
-            />
-          </div>
-        )}
-      </ComboboxList>
-      <MultiSelectLoadMoreStatus
-        count={options.length}
-        loadingMore={loadingMore}
-        loadError={loadError}
-        onRetry={paging.retry}
-        renderRetry={renderRetryButton}
-      />
-    </>
-  );
-}
-
-function renderRetryButton(label: string, onRetry: () => void) {
-  return (
-    <Button type="button" variant="ghost" size="xs" onClick={onRetry}>
-      {label}
-    </Button>
+    <ComboboxList
+      data-slot="multi-select-list"
+      className="max-h-none overflow-y-visible p-0 data-empty:p-0"
+    >
+      {count > 0 && (
+        <div
+          ref={scroller}
+          role="presentation"
+          data-slot="multi-select-virtual-scroller"
+          className="no-scrollbar h-(--viewport) max-h-[calc(var(--available-height)-2.25rem)] overflow-y-auto overscroll-contain px-1"
+          style={{ '--viewport': `${viewport}px` } as CSSProperties}
+          onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+        >
+          <VirtualRows
+            height={contentHeight}
+            rows={items.slice(first, last)}
+            first={first}
+            itemSize={rowSize}
+            setSize={setSize}
+            renderers={renderers}
+          />
+        </div>
+      )}
+    </ComboboxList>
   );
 }
 
@@ -748,6 +802,20 @@ function useStableScroll(callback: (index: number) => void) {
   });
   return useCallback((index: number) => latest.current(index), []);
 }
+
+/**
+ * The Retry row of a failed page: an option row that acts instead of being selected, like Create.
+ * `MultiSelectList` and `MultiSelectVirtualList` render it while `MultiSelectLoadMore` has an error.
+ */
+export function MultiSelectRetry({ item, children }: { item: Option; children?: ReactNode }) {
+  const virtualRow = useVirtualRow();
+  return (
+    <ComboboxItem {...virtualRow} data-slot="multi-select-retry" value={item}>
+      {children ?? <span className="min-w-0 truncate">{item.label}</span>}
+    </ComboboxItem>
+  );
+}
+
 export interface MultiSelectCreateState {
   /** The search text the row would create, as typed (trimmed). */
   query: string;

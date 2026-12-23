@@ -1,4 +1,10 @@
-import { createContext, useContext, type CSSProperties, type RefObject } from 'react';
+import {
+  createContext,
+  useContext,
+  useSyncExternalStore,
+  type CSSProperties,
+  type RefObject,
+} from 'react';
 
 import type {
   MultiSelectGroupState,
@@ -58,6 +64,20 @@ export function bulkItemTarget(item: unknown): BulkTarget | null {
     : null;
 }
 export const isBulkItem = (item: unknown) => bulkItemTarget(item) !== null;
+// The Retry row of a failed page is an internal option row too: it acts instead of being selected.
+export const RETRY_KEY = 'multi-select-retry';
+const RETRY_VALUE = `\u0000${RETRY_KEY}`;
+export function makeRetryItem(label: string): MultiSelectOption<MultiSelectValue> {
+  return { value: RETRY_VALUE, label };
+}
+export const isRetryItem = (item: unknown) =>
+  typeof item === 'object' &&
+  item !== null &&
+  'value' in item &&
+  (item as { value: unknown }).value === RETRY_VALUE;
+/** A row that acts instead of being selected: Create, a bulk row or Retry. */
+export const isActionItem = (item: unknown) =>
+  isCreateItem(item) || isBulkItem(item) || isRetryItem(item);
 /** The options a search leaves on screen. Consumer-owned options (`filter` false) are all visible. */
 export function visibleOptions<O extends { label: string }>(
   options: readonly O[],
@@ -160,3 +180,16 @@ export function useVirtualRow() {
     } as CSSProperties,
   };
 }
+
+/**
+ * How much larger than 16px the root font size is. A virtual list measures its rows in px, so it
+ * scales them with this to follow a larger default text size (WCAG 1.4.4).
+ */
+export function useRemScale() {
+  return useSyncExternalStore(subscribeNothing, rootScale, () => 1);
+}
+const subscribeNothing = () => () => {};
+const rootScale = () => {
+  const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return root > 0 ? root / 16 : 1;
+};

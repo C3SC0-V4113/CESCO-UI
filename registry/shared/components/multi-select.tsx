@@ -76,6 +76,10 @@ export interface MultiSelectLabels {
   deselectGroup: (group: string) => string;
   /** Screen reader text of a partly selected group toggle. */
   groupProgress: (selected: number, total: number) => string;
+  /** The Select all row while more pages can be loaded: it only acts on the options loaded so far. */
+  selectAllLoaded: (count: number) => string;
+  /** The Deselect all row while more pages can be loaded. */
+  deselectAllLoaded: (count: number) => string;
   /** Accessible name of the group that holds the Select all row when options are grouped. */
   bulkActions: string;
   /** Visible text and announcement while the next page loads. */
@@ -113,6 +117,8 @@ const defaultMultiSelectLabels: MultiSelectLabels = {
   selectGroup: (group) => `Select ${group}`,
   deselectGroup: (group) => `Deselect ${group}`,
   groupProgress: (selected, total) => `${selected} of ${total} selected`,
+  selectAllLoaded: (count) => `Select all ${count} loaded`,
+  deselectAllLoaded: (count) => `Deselect all ${count} loaded`,
   bulkActions: 'Bulk actions',
   loadingMore: 'Loading more…',
   loadedMore: (count) => `${count} options loaded`,
@@ -312,6 +318,14 @@ interface MultiSelectContextValue {
   virtualized: boolean;
   /** Internal: a virtual list claims virtualization. Returns the function that withdraws the claim. */
   registerVirtual: () => () => void;
+  /** Internal: the paging state `MultiSelectLoadMore` registered, or null without one. */
+  paging: MultiSelectPagingState | null;
+  /** Internal: `MultiSelectLoadMore` registers its state. */
+  setPaging: (paging: MultiSelectPagingState | null) => void;
+  /** Internal: `MultiSelectLoadMore` registers its latest `onLoadMore`. */
+  setLoadMoreHandler: (handler: (() => void) | undefined) => void;
+  /** Asks for the next page, whatever the guards say. Retry uses it. */
+  loadMore: () => void;
   /** Internal: scrolls a row of the mounted virtual list into view. */
   scrollToVirtualIndex: (index: number) => void;
   /** Internal: the mounted virtual list says how to scroll one of its rows into view. */
@@ -924,6 +938,7 @@ function useBulkActions(args: {
     return applyValue([], (_previous, next) => mergedLabels.selectedCount(next.length)) !== null;
   }, [applyValue, disabled, mergedLabels]);
   const virtual = useVirtualClaim();
+  const pagingClaim = usePagingClaim();
   return useMemo(
     () => ({
       selectAll,
@@ -934,6 +949,7 @@ function useBulkActions(args: {
       bulkParts,
       registerBulkParts,
       ...virtual,
+      ...pagingClaim,
     }),
     [
       selectAll,
@@ -944,6 +960,7 @@ function useBulkActions(args: {
       bulkParts,
       registerBulkParts,
       virtual,
+      pagingClaim,
     ]
   );
 }
@@ -1320,7 +1337,7 @@ export interface MultiSelectBulkState {
 
 /** State of a Select all or group toggle row, read from the options the search leaves visible. */
 export function useBulkRow(item: MultiSelectOption<MultiSelectValue>) {
-  const { labels, maxSelected, value } = useMultiSelect();
+  const { labels, maxSelected, value, paging } = useMultiSelect();
   const visible = useVisibleOptions();
   const target = bulkItemTarget(item) ?? { kind: 'all' as const };
   const group = target.kind === 'group' ? target.group : undefined;
@@ -1334,9 +1351,13 @@ export function useBulkRow(item: MultiSelectOption<MultiSelectValue>) {
     total: status.total,
     label:
       group === undefined
-        ? status.deselects
-          ? labels.deselectAll
-          : labels.selectAll
+        ? paging?.hasMore
+          ? status.deselects
+            ? labels.deselectAllLoaded(status.total)
+            : labels.selectAllLoaded(status.total)
+          : status.deselects
+            ? labels.deselectAll
+            : labels.selectAll
         : status.deselects
           ? labels.deselectGroup(group)
           : labels.selectGroup(group),
@@ -1398,111 +1419,152 @@ export function MultiSelectBulkContent({ bulk }: { bulk: MultiSelectBulkState })
   );
 }
 
-export interface MultiSelectPagingInput {
-  /** Number of options loaded so far, and the value of the first one: together they identify a page. */
-  count: number;
-  first: MultiSelectValue | undefined;
+/** What `MultiSelectLoadMore` tells the root about the next page. */
+export interface MultiSelectPagingState {
   hasMore: BooleanProp;
-  loadingMore: BooleanProp;
-  loadError: BooleanProp;
-  onLoadMore?: () => void;
+  loading: BooleanProp;
+  error: BooleanProp;
+  /** Total number of options on the server, when known. */
+  total?: number;
+}
+
+// `MultiSelectLoadMore` registers its state here, so the list of any base can read it.
+function usePagingClaim() {
+  const [paging, setPagingState] = useState<MultiSelectPagingState | null>(null);
+  const handler = useRef<(() => void) | undefined>(undefined);
+  const setPaging = useCallback((next: MultiSelectPagingState | null) => {
+    setPagingState((current) =>
+      current !== null &&
+      next !== null &&
+      current.hasMore === next.hasMore &&
+      current.loading === next.loading &&
+      current.error === next.error &&
+      current.total === next.total
+        ? current
+        : next
+    );
+  }, []);
+  const setLoadMoreHandler = useCallback((next: (() => void) | undefined) => {
+    handler.current = next;
+  }, []);
+  const loadMore = useCallback(() => handler.current?.(), []);
+  return useMemo(
+    () => ({ paging, setPaging, setLoadMoreHandler, loadMore }),
+    [paging, setPaging, setLoadMoreHandler, loadMore]
+  );
 }
 
 /**
- * Infinite loading for a list: `request` asks for the next page at most once per loaded page and
- * never while one is loading or failed; `retry` always asks.
+ * Asks for the next page from a list. `key` identifies the loaded page (count, first value and
+ * search text), so a request is made once per page: never again for the same page, never while a
+ * page loads or after a failure, and a new search starts over. `retry` always asks.
  */
-export function useMultiSelectPaging(input: MultiSelectPagingInput) {
-  const { count, first, hasMore, loadingMore, loadError, onLoadMore } = input;
+export function useLoadMoreRequest(key: string) {
+  const { paging, loadMore, loading } = useMultiSelect();
   const requested = useRef<string | null>(null);
-  const pageKey = `${count}:${String(first)}`;
-  const canLoad = hasMore && !loadingMore && !loadError && onLoadMore !== undefined;
+  useEffect(() => {
+    // A search in flight replaces the options: its first page may look like the one before.
+    if (loading) requested.current = null;
+  }, [loading]);
+  const canLoad = paging !== null && paging.hasMore && !paging.loading && !paging.error && !loading;
   const request = () => {
-    if (!canLoad || requested.current === pageKey) return;
-    requested.current = pageKey;
-    onLoadMore();
+    if (!canLoad || requested.current === key) return;
+    requested.current = key;
+    loadMore();
   };
-  const retry = () => {
-    requested.current = pageKey;
-    onLoadMore?.();
-  };
-  return { request, retry };
+  return { request, retry: loadMore, hasMore: paging?.hasMore ?? false };
+}
+
+// True once `flag` stayed true for `delay` ms: a short load needs no announcement.
+function useDelayedFlag(flag: boolean, delay: number) {
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    if (!flag) {
+      const reset = setTimeout(() => setDelayed(false), 0);
+      return () => clearTimeout(reset);
+    }
+    const timer = setTimeout(() => setDelayed(true), delay);
+    return () => clearTimeout(timer);
+  }, [flag, delay]);
+  return flag && delayed;
 }
 
 /**
- * The visible state of the next page, below the listbox: a loading row, or the error with a retry
- * button. It sits outside the listbox because a listbox may only hold options. Announcements come
- * from `useMultiSelectPaging`, so the loading row is hidden from assistive technology.
+ * Infinite loading for `MultiSelectList` and `MultiSelectVirtualList`: put it in the content next to
+ * the list. It tells the list whether more pages exist, shows the loading row or the error, and
+ * announces the page politely: "Loading more…" when it takes a while, then "N options loaded", or
+ * the failure. A failed page adds a Retry row to the list, reachable with the arrow keys.
  */
-export function MultiSelectLoadMoreStatus({
-  count,
-  loadingMore,
-  loadError,
-  hasLoadingRow = true,
-  onRetry,
-  renderRetry,
-}: {
-  /** Number of options loaded so far. */
-  count: number;
-  loadingMore: BooleanProp;
-  loadError: BooleanProp;
-  /** Show the visible loading row. React Aria draws its own inside the listbox. */
-  hasLoadingRow?: BooleanProp;
-  onRetry: () => void;
-  /** The base's own button, so the retry control is a real `Button` of the design system. */
-  renderRetry: (label: string, onRetry: () => void) => ReactNode;
+export function MultiSelectLoadMore({
+  hasMore,
+  loading = false,
+  error = false,
+  total,
+  onLoadMore,
+}: Omit<MultiSelectPagingState, 'loading' | 'error'> & {
+  /** A page is loading. */
+  loading?: BooleanProp;
+  /** The last page failed. A Retry row appears in the list. */
+  error?: BooleanProp;
+  /** Called once per loaded page when the end of the list is near, and by Retry. */
+  onLoadMore: () => void;
 }) {
-  const { labels } = useMultiSelect();
-  // The polite message is derived while rendering: a page started, arrived, or failed.
+  const { labels, options, setPaging, setLoadMoreHandler } = useMultiSelect();
+  useEffect(() => {
+    setLoadMoreHandler(onLoadMore);
+  });
+  useEffect(() => {
+    setPaging({ hasMore, loading, error, total });
+  }, [setPaging, hasMore, loading, error, total]);
+  useEffect(() => () => setPaging(null), [setPaging]);
+  const count = options.length;
+  const slow = useDelayedFlag(loading, 1000);
+  // The polite message is derived while rendering: a page arrived, or failed.
   const [tracked, setTracked] = useState({ count, loading: false, message: '' });
-  if (loadingMore && !tracked.loading)
-    setTracked({ count, loading: true, message: labels.loadingMore });
-  else if (loadError && tracked.message !== labels.loadMoreFailed)
+  if (loading && !tracked.loading) setTracked({ ...tracked, count, loading: true });
+  else if (error && tracked.message !== labels.loadMoreFailed)
     setTracked({ count, loading: false, message: labels.loadMoreFailed });
-  else if (tracked.loading && !loadingMore && !loadError && count > tracked.count)
+  else if (tracked.loading && !loading && !error && count > tracked.count)
     setTracked({ count, loading: false, message: labels.loadedMore(count) });
   else if (!tracked.loading && count !== tracked.count) setTracked({ ...tracked, count });
-  const announcement = (
-    <span
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-      className="sr-only"
-      data-live-announcer="true"
-      data-slot="multi-select-load-status"
-    >
-      {tracked.message}
-    </span>
-  );
-  const row = loadError ? (
-    <div
-      data-slot="multi-select-load-error"
-      className="flex items-center justify-between gap-2 px-2 py-1.5 text-sm text-destructive"
-    >
-      <span className="min-w-0 truncate">{labels.loadMoreFailed}</span>
-      {renderRetry(labels.retry, onRetry)}
-    </div>
-  ) : loadingMore && hasLoadingRow ? (
-    <div
-      aria-hidden="true"
-      data-slot="multi-select-loading-more"
-      className="flex w-full items-center justify-center gap-2 py-1.5 text-center text-sm text-muted-foreground"
-    >
-      <IconPlaceholder
-        lucide="LoaderCircleIcon"
-        tabler="IconLoader2"
-        hugeicons="Loading03Icon"
-        phosphor="SpinnerIcon"
-        remixicon="RiLoader4Line"
-        className="size-4 animate-spin motion-reduce:animate-none"
-      />
-      {labels.loadingMore}
-    </div>
-  ) : null;
+  const message = slow ? labels.loadingMore : tracked.message;
   return (
     <>
-      {announcement}
-      {row}
+      <span
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+        data-live-announcer="true"
+        data-slot="multi-select-load-status"
+      >
+        {message}
+      </span>
+      {error ? (
+        <div
+          aria-hidden="true"
+          data-slot="multi-select-load-error"
+          className="px-2 py-1.5 text-sm text-destructive"
+        >
+          {labels.loadMoreFailed}
+        </div>
+      ) : loading ? (
+        <div
+          aria-hidden="true"
+          data-slot="multi-select-loading-more"
+          className="flex w-full items-center justify-center gap-2 py-1.5 text-center text-sm text-muted-foreground"
+        >
+          <IconPlaceholder
+            lucide="LoaderCircleIcon"
+            tabler="IconLoader2"
+            hugeicons="Loading03Icon"
+            phosphor="SpinnerIcon"
+            remixicon="RiLoader4Line"
+            className="size-4 animate-spin motion-reduce:animate-none"
+          />
+          {labels.loadingMore}
+        </div>
+      ) : null}
     </>
   );
 }
