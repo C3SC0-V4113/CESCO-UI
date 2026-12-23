@@ -602,11 +602,8 @@ export function MultiSelectChipList({
 }) {
   const { value, labels, selectedOptions: selected, removeValue } = useMultiSelect();
   const visible = max === undefined ? value.length : Math.min(value.length, Math.max(0, max));
-  // The field is hidden from assistive technology while the popup is open, so nothing in it may be
-  // focusable either (the chips of a tag group keep a tab stop of their own).
-  const popupOpen = useContext(ComboBoxStateContext)?.isOpen ?? false;
   return (
-    <div data-slot="multi-select-chip-list" className="contents" inert={popupOpen}>
+    <div data-slot="multi-select-chip-list" className="contents">
       <ComboboxValue<Option> className="contents">
         {() => (
           <TagGroup

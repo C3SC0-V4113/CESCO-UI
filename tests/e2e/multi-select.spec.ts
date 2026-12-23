@@ -1098,7 +1098,8 @@ for (const base of bases) {
           .filter(
             (element) =>
               element.closest('[aria-hidden="true"]') !== null &&
-              element.closest('[inert]') === null &&
+              // React Aria's tag group keeps its own roving tab stop: the buttons are what is checked.
+              element.closest('[role="grid"]') === null &&
               (element.closest('[data-slot^="multi-select-"]') !== null ||
                 element.dataset.slot === 'combobox-chip-remove') &&
               element.matches('button, input, select, textarea, a[href], [tabindex]') &&
