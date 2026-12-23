@@ -1055,6 +1055,13 @@ export const marqueeApi: ApiProp[] = [
       'The text of each item, at most 20. Items are plain text because the hidden copies cannot be reached. Put links and anything people must read while paused in the page, outside the marquee. More items, or a viewport that needs more than eight copies, show the static list.',
   },
   {
+    name: 'MarqueeToggle visibility',
+    type: 'none',
+    defaultValue: '-',
+    description:
+      'Do not hide MarqueeToggle, with className, a responsive utility or any other CSS: the marquee would keep moving with no way to pause it (WCAG 2.2.2). If it should not show at some breakpoint, do not render the marquee there at all, or render the list without MarqueeToggle so it stays static.',
+  },
+  {
     name: 'pauseLabel, playLabel',
     type: 'string',
     defaultValue: '"Pause marquee", "Play marquee"',
