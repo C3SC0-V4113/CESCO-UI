@@ -162,7 +162,7 @@ for (const base of bases) {
       await expect(button).toBeVisible();
       await expect(region.getByRole('button', { name: 'Full note for Marta Ruiz' })).toBeVisible();
       await expect(region.getByRole('button', { name: /Luis Vega/ })).toHaveCount(0);
-      await expect(region.getByRole('button')).toHaveCount(2);
+      await expect(region.getByRole('table').getByRole('button')).toHaveCount(2);
 
       await button.focus();
       await page.keyboard.press('Enter');

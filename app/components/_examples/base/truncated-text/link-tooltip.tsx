@@ -13,14 +13,18 @@ import { TruncatedText, TruncatedTextContent } from '@/registry/shared/component
 // so it adds to the truncated text instead of repeating it.
 export default function LinkTooltipExample() {
   return (
-    <div className="w-56">
+    <div className="w-40">
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger
             render={
               <a
                 href="https://example.com/customers/ana-torres"
-                className={buttonVariants({ variant: 'link', size: 'xs' })}
+                className={buttonVariants({
+                  variant: 'link',
+                  size: 'xs',
+                  className: 'w-full justify-start',
+                })}
               >
                 <TruncatedText>
                   <TruncatedTextContent>
