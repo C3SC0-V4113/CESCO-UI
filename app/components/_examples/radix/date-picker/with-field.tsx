@@ -36,7 +36,7 @@ export default function DatePickerWithFieldExample() {
         </DatePickerContent>
       </DatePicker>
       <FieldDescription id="start-date-description">
-        Format: 12/31/2026 or 2026-12-31. Press Alt and Down Arrow to open the calendar.
+        Format: 12/31/2026 or 2026-12-31.
       </FieldDescription>
       {invalid && <FieldError id="start-date-error">Choose a date in 2026 or earlier.</FieldError>}
     </Field>

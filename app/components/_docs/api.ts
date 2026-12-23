@@ -826,13 +826,15 @@ export const datePickerApi: ApiProp[] = [
     name: 'timeZone',
     type: 'string',
     defaultValue: 'runtime time zone',
-    description: 'IANA time zone used to compute today. It does not shift the value.',
+    description:
+      'IANA time zone used to compute today for the presets and the default month. It does not shift the value. React Aria marks today in the grid with the real clock and the local time zone.',
   },
   {
     name: 'today',
     type: 'string',
     defaultValue: 'undefined',
-    description: 'ISO date to use as today, for tests and fixed previews.',
+    description:
+      'ISO date to use as today, for tests and fixed previews. It drives the presets and the default month. React Aria marks today in the grid with the real clock instead.',
   },
   {
     name: 'open, defaultOpen, onOpenChange',
@@ -886,7 +888,7 @@ export const datePickerApi: ApiProp[] = [
     type: 'Partial<DatePickerLabels>',
     defaultValue: 'English strings',
     description:
-      'Strings that no part renders: announcements (selectedDate, cleared, rejectUnparseable), the hidden hint, the close button, the default preset names (today, yesterday, tomorrow, inSevenDays) and the calendar names (today, selectedSuffix, previousMonth, nextMonth, navigation, monthDropdown, yearDropdown, weekNumber, weekNumberHeader). Names of parts you render are aria-label props instead.',
+      'Strings that no part renders: announcements (selectedDate, cleared, rejectUnparseable), the hidden hint, the close button, the default preset names (today, yesterday, tomorrow, inSevenDays) and the calendar names (todayPrefix, selectedSuffix, previousMonth, nextMonth, navigation, monthDropdown, yearDropdown, weekNumber, weekNumberHeader). todayPrefix starts the name of today in the grid and today names the Today preset, so each has its own key. On React Aria the calendar names are ignored, because React Aria localizes them from the locale. Names of parts you render are aria-label props instead.',
   },
   {
     name: 'onTextReject',

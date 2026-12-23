@@ -74,12 +74,7 @@ const due = {
   output: 'due date submitted (2026-06-15)',
   invalid: async (control: Locator) => control.fill('2030-01-01'),
   invalidMessage: 'Choose a date in 2026 or earlier.',
-  // The date commits on blur, which clears the error message and moves the Submit button. Blur
-  // first, so the click lands where the button is.
-  fill: async (control: Locator, page: Page) => {
-    await control.fill('2026-06-15');
-    await page.keyboard.press('Tab');
-  },
+  fill: async (control: Locator) => control.fill('2026-06-15'),
 } as const;
 
 const cases: FormCase[] = [
@@ -252,5 +247,22 @@ for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
     await page.keyboard.press('Enter');
     await expect(example.getByLabel('Submitted values')).toContainText('2026-03-04');
     await expect(control).toHaveValue('03/04/2026');
+  });
+}
+
+for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
+  test(`date-picker submits with one pointer click after the error is fixed with ${library}`, async ({
+    page,
+  }) => {
+    const example = await openExample(page, `date-picker-${library}`);
+    const control = example.getByLabel('Due date', { exact: true });
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByRole('alert')).toBeVisible();
+    await control.click();
+    await control.pressSequentially('6/15/2026');
+    // The error goes away while typing, before blur, so the button does not move under the click.
+    await expect(example.getByRole('alert')).toHaveCount(0);
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByLabel('Submitted values')).toContainText('2026-06-15');
   });
 }

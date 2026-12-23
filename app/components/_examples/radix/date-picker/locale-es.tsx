@@ -16,6 +16,7 @@ import {
 // Dates, weekdays and the first day of the week come from Intl. Strings that are not dates are yours.
 const labels: Partial<DatePickerLabels> = {
   today: 'Hoy',
+  todayPrefix: 'Hoy',
   yesterday: 'Ayer',
   tomorrow: 'Mañana',
   inSevenDays: 'En 7 días',

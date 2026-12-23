@@ -1,5 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef, useState, type ReactNode } from 'react';
+import { hydrateRoot } from 'react-dom/client';
 import { renderToString as toHtml } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -132,14 +133,33 @@ describe.each(bases)('%s DatePicker', (name, parts) => {
       expect(probe().value).toBe('2026-12-31');
     });
 
-    it('commits typed locale text on blur and reformats it', () => {
+    it('emits a complete date as it is typed and reformats the text on blur', () => {
       const onValueChange = vi.fn();
       render(<Harness parts={parts} locale="en-US" onValueChange={onValueChange} />);
-      type('1/5/2026');
+      type('1/5/202');
       expect(onValueChange).not.toHaveBeenCalled();
-      commitByBlur();
+      type('1/5/2026');
       expect(onValueChange).toHaveBeenCalledExactlyOnceWith('2026-01-05');
+      expect(input().value).toBe('1/5/2026');
+      commitByBlur();
+      expect(onValueChange).toHaveBeenCalledTimes(1);
       expect(input().value).toBe('01/05/2026');
+    });
+
+    it('emits null when the text is emptied and keeps the value when it is unreadable', () => {
+      const onValueChange = vi.fn();
+      render(
+        <Harness
+          parts={parts}
+          locale="en-US"
+          defaultValue="2026-01-05"
+          onValueChange={onValueChange}
+        />
+      );
+      type('someday');
+      expect(onValueChange).not.toHaveBeenCalled();
+      type('');
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith(null);
     });
 
     it('commits on Enter and keeps the key event going so a form can submit', () => {
@@ -522,7 +542,7 @@ describe.each(bases)('%s DatePicker', (name, parts) => {
 
     it('writes no English into the es-ES grid', async () => {
       const spanish = {
-        today: 'Hoy',
+        todayPrefix: 'Hoy',
         selectedSuffix: 'seleccionado',
         previousMonth: 'Ir al mes anterior',
         nextMonth: 'Ir al mes siguiente',
@@ -638,6 +658,23 @@ describe.each(bases)('%s DatePicker', (name, parts) => {
       expect(html).toContain('31/12/2026');
       expect(html).not.toContain('role="grid"');
       expect(html).not.toContain('Today');
+    });
+
+    it('hydrates an open picker without a hydration warning', async () => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const tree = <Harness parts={parts} defaultOpen defaultValue="2026-12-31" locale="es-ES" />;
+      const container = document.createElement('div');
+      container.innerHTML = toHtml(tree);
+      document.body.append(container);
+      let root: ReturnType<typeof hydrateRoot> | undefined;
+      await act(async () => {
+        root = hydrateRoot(container, tree);
+      });
+      expect(await screen.findByRole('grid')).toBeTruthy();
+      expect(errors).not.toHaveBeenCalled();
+      await act(async () => root?.unmount());
+      container.remove();
+      errors.mockRestore();
     });
   });
 });

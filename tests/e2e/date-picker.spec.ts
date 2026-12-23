@@ -1,11 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-// Home and End differ: react-day-picker follows the WAI-ARIA grid pattern (start and end of the
-// week), React Aria moves to the first and last day of the month.
 const bases = [
-  { id: 'base', label: 'Base UI', home: '2027-02-28', end: '2027-03-06' },
-  { id: 'radix', label: 'Radix', home: '2027-02-28', end: '2027-03-06' },
-  { id: 'aria', label: 'React Aria', home: '2027-03-01', end: '2027-03-31' },
+  { id: 'base', label: 'Base UI' },
+  { id: 'radix', label: 'Radix' },
+  { id: 'aria', label: 'React Aria' },
 ] as const;
 
 const MONTHS = [
@@ -92,10 +90,11 @@ for (const base of bases) {
       await expectFocusedDay(page, '2028-03-02');
       await page.keyboard.press('Shift+PageUp');
       await expectFocusedDay(page, '2027-03-02');
+      // Home and End go to the start and end of the week (Sunday to Saturday in en-US) on every base.
       await page.keyboard.press('Home');
-      await expectFocusedDay(page, base.home);
+      await expectFocusedDay(page, '2027-02-28');
       await page.keyboard.press('End');
-      await expectFocusedDay(page, base.end);
+      await expectFocusedDay(page, '2027-03-06');
       // Escape closes and focus returns to the trigger, with the value untouched.
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
@@ -148,6 +147,21 @@ for (const base of bases) {
       await page.keyboard.press('Alt+ArrowDown');
       const dialog = page.getByRole('dialog', { name: 'Choose start date' });
       await expect(dialog).toBeVisible();
+      // The trigger had focus before the dialog opened, so every way out returns there.
+      await expectFocusedDay(page, '2027-03-01');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(section.getByRole('button', { name: 'Choose start date' })).toBeFocused();
+      await input.focus();
+      await page.keyboard.press('Alt+ArrowDown');
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      await expect(dialog).toBeHidden();
+      await expect(input).toHaveValue('03/02/2027');
+      await expect(section.getByRole('button', { name: 'Choose start date' })).toBeFocused();
+      await input.focus();
+      await page.keyboard.press('Alt+ArrowDown');
       await dialog.getByRole('button', { name: 'Close' }).click();
       await expect(dialog).toBeHidden();
     });
@@ -298,42 +312,42 @@ for (const base of bases) {
       await expect(section.locator('p[role="status"]')).toHaveText('Submitted due = (empty)');
     });
 
-    test('reflows at 320px with 40px day cells and no horizontal scroll', async ({ page }) => {
-      await page.setViewportSize({ width: 320, height: 700 });
-      await page.goto(`/e2e/date-picker/${base.id}`);
-      await expect(page.getByLabel('Review date', { exact: true })).toBeVisible();
-      // Coarse pointers get 40px cells, capped so seven columns fit; force that on every browser.
-      await page.addStyleTag({
-        content:
-          '[data-slot="calendar"] { --cell-size: min(2.5rem, calc((100vw - 4rem) / 7)) !important; }',
+    test.describe('on a touch screen', () => {
+      test.use({ hasTouch: true });
+
+      test('reflows at 320px with coarse-pointer day cells and no horizontal scroll', async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 320, height: 700 });
+        await page.goto(`/e2e/date-picker/${base.id}`);
+        await expect(page.getByLabel('Review date', { exact: true })).toBeVisible();
+        // The shipped pointer-coarse rule applies, so no forced size here.
+        await expect
+          .poll(() => page.evaluate(() => window.matchMedia('(pointer: coarse)').matches))
+          .toBe(true);
+        await page.getByRole('button', { name: 'Choose date' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Choose date' });
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('group', { name: 'Presets' })).toBeVisible();
+        const metrics = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }));
+        expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
+        const box = (await dialog.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(320);
+        const days = dialog.getByRole('grid').getByRole('button');
+        for (const target of [days.first(), days.last()]) {
+          const dayBox = (await target.boundingBox())!;
+          expect(dayBox.x).toBeGreaterThanOrEqual(box.x);
+          expect(dayBox.x + dayBox.width).toBeLessThanOrEqual(box.x + box.width + 1);
+        }
+        // Presets wrap instead of overflowing.
+        const presets = dialog.getByRole('group', { name: 'Presets' });
+        const presetsBox = (await presets.boundingBox())!;
+        expect(presetsBox.x + presetsBox.width).toBeLessThanOrEqual(box.x + box.width + 1);
       });
-      await expect
-        .poll(() =>
-          page.evaluate(() => document.querySelector('[data-slot="date-picker-trigger"]') !== null)
-        )
-        .toBe(true);
-      await page.getByRole('button', { name: 'Choose date' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Choose date' });
-      await expect(dialog).toBeVisible();
-      await expect(dialog.getByRole('group', { name: 'Presets' })).toBeVisible();
-      const metrics = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-      }));
-      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
-      const box = (await dialog.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(320);
-      const days = dialog.getByRole('grid').getByRole('button');
-      for (const target of [days.first(), days.last()]) {
-        const dayBox = (await target.boundingBox())!;
-        expect(dayBox.x).toBeGreaterThanOrEqual(box.x);
-        expect(dayBox.x + dayBox.width).toBeLessThanOrEqual(box.x + box.width + 1);
-      }
-      // Presets wrap instead of overflowing.
-      const presets = dialog.getByRole('group', { name: 'Presets' });
-      const presetsBox = (await presets.boundingBox())!;
-      expect(presetsBox.x + presetsBox.width).toBeLessThanOrEqual(box.x + box.width + 1);
     });
 
     test('has the right trigger name and dialog roles', async ({ page }) => {
