@@ -22,7 +22,10 @@ import {
 function UploadList() {
   const { entries } = useFileDropzone();
   const [progress, setProgress] = useState<Record<string, number>>({});
+  const isUploading = entries.some(({ id }) => (progress[id] ?? 0) < 100);
   useEffect(() => {
+    // Nothing to advance once every file is done.
+    if (!isUploading) return;
     const timer = setInterval(() => {
       setProgress((current) => {
         const next = { ...current };
@@ -31,7 +34,7 @@ function UploadList() {
       });
     }, 500);
     return () => clearInterval(timer);
-  }, [entries]);
+  }, [entries, isUploading]);
 
   return (
     <FileDropzoneList>
