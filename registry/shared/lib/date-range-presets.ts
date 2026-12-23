@@ -1,4 +1,12 @@
-import { addDays, addMonths, endOfMonth, startOfMonth, startOfWeek, startOfYear } from './date-iso';
+import {
+  addDays,
+  addMonths,
+  compareIso,
+  endOfMonth,
+  startOfMonth,
+  startOfWeek,
+  startOfYear,
+} from './date-iso';
 
 import type { PresetContext } from './date-presets';
 
@@ -91,4 +99,12 @@ export function getDefaultDateRangePresets(
       value: ({ today }) => ({ start: startOfYear(today), end: today }),
     },
   ];
+}
+
+/** The ends of a range with either end possibly empty, such as the value of a range picker. */
+export type DateRangeEnds = { start: string | null; end: string | null };
+
+/** The range with its ends in order, for the calendar. The committed value is never reordered. */
+export function sortDateRange({ start, end }: DateRangeEnds): DateRangeEnds {
+  return start && end && compareIso(start, end) > 0 ? { start: end, end: start } : { start, end };
 }
