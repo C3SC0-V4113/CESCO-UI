@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   copyButtonApi,
   datePickerApi,
+  dateRangePickerApi,
   passwordInputApi,
   phoneInputApi,
   toggletipApi,
@@ -192,6 +193,15 @@ describe('per-base example imports', () => {
       'presets.tsx',
       'with-field.tsx',
     ],
+    'date-range-picker': [
+      'default.tsx',
+      'form.tsx',
+      'locale-es.tsx',
+      'min-max.tsx',
+      'presets.tsx',
+      'two-months.tsx',
+      'with-field.tsx',
+    ],
     'money-field': ['default.tsx', 'minor-units.tsx', 'whole-amounts.tsx', 'with-field.tsx'],
     'number-field': [
       'currency-es.tsx',
@@ -325,6 +335,18 @@ describe('date picker docs', () => {
   });
 });
 
+describe('date range picker docs', () => {
+  it('documents every root prop of the shared source', () => {
+    const rows = dateRangePickerApi.flatMap(({ name }) => name.split(', '));
+    const own = declaredProps(
+      'registry/shared/components/date-range-picker.tsx',
+      'DateRangePickerCoreProps'
+    );
+    expect(own.length).toBeGreaterThan(15);
+    expect(own.filter((name) => !rows.includes(name))).toEqual([]);
+  });
+});
+
 describe('form guide examples', () => {
   const forms = (['react-hook-form', 'tanstack-form', 'formisch'] as const).flatMap((library) =>
     (
@@ -335,6 +357,7 @@ describe('form guide examples', () => {
         'number-field',
         'money-field',
         'date-picker',
+        'date-range-picker',
       ] as const
     ).map((name) => [library, name] as const)
   );

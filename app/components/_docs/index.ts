@@ -7,6 +7,8 @@ export const componentDocs = {
   'multi-select': () => import('./multi-select').then((module) => module.MultiSelectDocsPage),
   'number-field': () => import('./number-field').then((module) => module.NumberFieldDocsPage),
   'date-picker': () => import('./date-picker').then((module) => module.DatePickerDocsPage),
+  'date-range-picker': () =>
+    import('./date-range-picker').then((module) => module.DateRangePickerDocsPage),
   'password-input': () => import('./password-input').then((module) => module.PasswordInputDocsPage),
   'phone-input': () => import('./phone-input').then((module) => module.PhoneInputDocsPage),
   toggletip: () => import('./toggletip').then((module) => module.ToggletipDocsPage),
