@@ -108,3 +108,48 @@ export type DateRangeEnds = { start: string | null; end: string | null };
 export function sortDateRange({ start, end }: DateRangeEnds): DateRangeEnds {
   return start && end && compareIso(start, end) > 0 ? { start: end, end: start } : { start, end };
 }
+
+/**
+ * Longest range a preset can have when the app passes `isDateDisabled`. Every day of a preset is
+ * checked against it, and a longer one is refused instead of left half checked.
+ */
+export const MAX_PRESET_DAYS = 3660;
+
+/**
+ * True when a day from `start` to `end` is unavailable, so the calendar cannot pick that range. The
+ * ends are included. Stops after `limit` days and then answers `true`: unchecked days are not trusted.
+ */
+export function rangeHasUnavailableDay(
+  start: string,
+  end: string,
+  isUnavailable: (iso: string) => boolean,
+  limit = Number.POSITIVE_INFINITY
+) {
+  let day = start;
+  for (let step = 0; ; step += 1) {
+    if (isUnavailable(day)) return true;
+    if (compareIso(day, end) >= 0) return false;
+    if (step >= limit) return true;
+    day = addDays(day, 1);
+  }
+}
+
+/**
+ * The nearest unavailable day on each side of `anchor`, up to `limit` days away. A day beyond one of
+ * them cannot end a range that starts at the anchor, so the calendar disables it.
+ */
+export function findBlockingDays(
+  anchor: string,
+  isDisabled: (iso: string) => boolean,
+  limit = MAX_PRESET_DAYS
+) {
+  const nearest = (direction: 1 | -1) => {
+    let day = anchor;
+    for (let step = 0; step < limit; step += 1) {
+      day = addDays(day, direction);
+      if (isDisabled(day)) return day;
+    }
+    return null;
+  };
+  return { before: nearest(-1), after: nearest(1) };
+}

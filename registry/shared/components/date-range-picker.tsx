@@ -30,13 +30,15 @@ import {
 import { useDefaultLocale } from '../hooks/use-default-locale';
 import { useMediaQuery } from '../hooks/use-media-query';
 import { formatExampleText, formatIsoLong, formatIsoText, getWeekStartsOn } from '../lib/date-intl';
-import { addDays, compareIso, isIso, normalizeIso, type WeekStart } from '../lib/date-iso';
+import { compareIso, isIso, normalizeIso, type WeekStart } from '../lib/date-iso';
 import {
   DEFAULT_DATE_RANGE_PICKER_LABELS,
   type DateRangePickerLabels,
 } from '../lib/date-range-picker-labels';
 import {
+  MAX_PRESET_DAYS,
   getDefaultDateRangePresets,
+  rangeHasUnavailableDay,
   type DateRangeIso,
   type DateRangePreset,
 } from '../lib/date-range-presets';
@@ -67,7 +69,8 @@ export type DateRangePickerCoreProps = {
   max?: string;
   /**
    * Marks a date as unavailable. It is disabled in the calendar, and a range with an unavailable
-   * day in the middle cannot be picked there. A preset is disabled when an end is outside the limits or an unavailable day falls inside it.
+   * day in the middle cannot be picked there. A preset is disabled when an end is outside the limits
+   * or an unavailable day falls inside it (every day is checked, up to 3660 days).
    */
   isDateDisabled?: (iso: string) => boolean;
   /** BCP 47 locale. Defaults to the runtime locale after hydration and `en-US` while server rendering. */
@@ -131,7 +134,7 @@ export type DateRangePickerState = {
   invalidReason: DateRangeInvalidReason | null;
   /**
    * The start the user has clicked in the calendar while the end is still to be chosen, or `null`.
-   * Tracked on Base UI and Radix. React Aria keeps that anchor inside its calendar, so it is always `null` there.
+   * It is dropped when the calendar closes. React Aria reports its own anchor.
    */
   draft: string | null;
   disabled: boolean;
@@ -157,6 +160,8 @@ export type DateRangePickerContextValue = DateRangePickerState & {
   announce: (message: string) => void;
   /** True when only `isDateDisabled` rejects the date, not `min` and `max`. */
   isUnavailable: (iso: string) => boolean;
+  /** True when the app passed `isDateDisabled`, so the days inside a range have to be checked. */
+  hasUnavailableRule: boolean;
   /** Called by the calendar when the end is chosen. Sets the range, announces it and closes. */
   selectRange: (start: string, end: string) => void;
   /** Called by a preset. Always announces, because the calendar does not. */
@@ -315,9 +320,13 @@ function useDateRangeValue(
   const value = useMemo<DateRangeValue>(() => ({ start, end }), [start, end]);
   const valueRef = useRef(value);
   const onValueChangeRef = useRef(onValueChange);
+  // Bumped after a controlled change, so a parent that keeps the old range takes the picker back to it.
+  const [, setRevision] = useState(0);
   useIsomorphicLayoutEffect(() => {
     valueRef.current = value;
     onValueChangeRef.current = onValueChange;
+    if (startHiddenRef.current) startHiddenRef.current.value = value.start ?? '';
+    if (endHiddenRef.current) endHiddenRef.current.value = value.end ?? '';
   });
   const setValue = useCallback(
     (next: DateRangeValue) => {
@@ -330,6 +339,7 @@ function useDateRangeValue(
       if (endHiddenRef.current) endHiddenRef.current.value = normalized.end ?? '';
       if (!controlled) setInternal(normalized);
       onValueChangeRef.current?.(normalized);
+      if (controlled) setRevision((count) => count + 1);
     },
     [controlled, startHiddenRef, endHiddenRef]
   );
@@ -518,6 +528,7 @@ export function useDateRangePickerCore(
     readOnly,
     required,
     hintId,
+    form,
     triggerRef,
     setOpen,
   };
@@ -580,6 +591,7 @@ export function useDateRangePickerCore(
     triggerRef,
     announce,
     isUnavailable,
+    hasUnavailableRule: props.isDateDisabled !== undefined,
     selectRange,
     selectPreset,
     setDraft,
@@ -594,28 +606,31 @@ export function useDateRangeInputProps(field: DateRangeField, handlers: DatePick
   return useDateTextInputProps(inputs[field], handlers);
 }
 
-/** Longest range checked day by day for unavailable days. Longer ranges only check their ends. */
-const MAX_SCANNED_DAYS = 366;
-
 /**
  * What a preset button needs: its label, whether it is allowed and what a click does. A preset is
  * disabled when an end is outside the limits or unavailable, or when an unavailable day falls inside
- * it (ranges up to a year), because the calendar cannot pick such a range either.
+ * it, because the calendar cannot pick such a range either.
  */
 export function useDateRangePreset(preset: DateRangePreset) {
   const context = useDateRangePickerContext();
-  const { today, locale, weekStartsOn, isDisabled, selectPreset } = context;
+  const {
+    today,
+    locale,
+    weekStartsOn,
+    isDisabled,
+    isUnavailable,
+    hasUnavailableRule,
+    selectPreset,
+  } = context;
   const [todayAtOpen] = useState(today);
   const range = preset.value({ today: todayAtOpen, locale, weekStartsOn });
   const allowed = ({ start, end }: DateRangeIso) => {
     if (!isIso(start) || !isIso(end) || isDisabled(start) || isDisabled(end)) return false;
     if (compareIso(start, end) > 0) return false;
-    let day = start;
-    for (let step = 0; step < MAX_SCANNED_DAYS && compareIso(day, end) < 0; step += 1) {
-      day = addDays(day, 1);
-      if (isDisabled(day)) return false;
-    }
-    return true;
+    // Without a rule the days between the ends are inside `min` and `max` already.
+    return (
+      !hasUnavailableRule || !rangeHasUnavailableDay(start, end, isUnavailable, MAX_PRESET_DAYS)
+    );
   };
   const disabled = context.disabled || context.readOnly || !allowed(range);
   return {

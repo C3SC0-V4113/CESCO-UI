@@ -17,6 +17,8 @@ export type DateRangePickerLabels = Omit<
     selectedRange: (start: string, end: string) => string;
     /** Announced after the first click, while the end is still to be chosen. Not used on React Aria, whose calendar announces it. */
     draftStart: (start: string) => string;
+    /** Announced when a picked range is refused because an unavailable day lies inside it. Used on React Aria, where the calendar cannot block it. */
+    rangeUnavailable: string;
   };
 
 export const DEFAULT_DATE_RANGE_PICKER_LABELS: DateRangePickerLabels = {
@@ -29,4 +31,5 @@ export const DEFAULT_DATE_RANGE_PICKER_LABELS: DateRangePickerLabels = {
   selectedRange: (start, end) =>
     start === end ? `Selected ${start}` : `Selected ${start} to ${end}`,
   draftStart: (start) => `Start date ${start}. Choose an end date.`,
+  rangeUnavailable: 'That range includes an unavailable date. Choose the dates again.',
 };

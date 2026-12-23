@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { useDateRangePickerContext } from './date-range-picker';
 import { createDayPickerIntl } from '../lib/date-intl';
-import { clampIso, dateToIso, isoToDate } from '../lib/date-iso';
-import { sortDateRange } from '../lib/date-range-presets';
+import { clampIso, compareIso, dateToIso, isoToDate } from '../lib/date-iso';
+import { findBlockingDays, sortDateRange } from '../lib/date-range-presets';
 
 import type { DateRange } from 'react-day-picker';
 
@@ -23,7 +23,10 @@ function toDayPickerRange(
   if (draftDate) return { from: draftDate, to: undefined };
   const startDate = start ? isoToDate(start) : null;
   const endDate = end ? isoToDate(end) : null;
-  if (startDate) return { from: startDate, to: endDate ?? undefined };
+  // A committed range with one end shows that day as a one-day range. It is a complete range for
+  // react-day-picker, so the next click starts a new range instead of finishing this one: only the
+  // draft is an unfinished selection.
+  if (startDate) return { from: startDate, to: endDate ?? startDate };
   if (endDate) return { from: endDate, to: endDate };
   return undefined;
 }
@@ -68,6 +71,12 @@ export function useDateRangePickerDayPicker() {
 
   const { start, end } = sortDateRange(value);
   const selected = toDayPickerRange(draft, start, end);
+  // With a start chosen, the days past an unavailable day cannot end the range. They are disabled
+  // like in React Aria, instead of ignoring the click.
+  const blocking = useMemo(
+    () => (draft ? findBlockingDays(draft, isDisabled) : null),
+    [draft, isDisabled]
+  );
 
   return {
     selected,
@@ -86,7 +95,15 @@ export function useDateRangePickerDayPicker() {
     defaultMonth: isoToDate(clampIso(start ?? end ?? todayAtOpen, min, max)) ?? undefined,
     startMonth: min ? (isoToDate(min) ?? undefined) : undefined,
     endMonth: max ? (isoToDate(max) ?? undefined) : undefined,
-    disabled: (date: Date) => isDisabled(dateToIso(date)),
+    disabled: (date: Date) => {
+      const iso = dateToIso(date);
+      if (isDisabled(iso)) return true;
+      if (!blocking) return false;
+      return (
+        (blocking.after !== null && compareIso(iso, blocking.after) > 0) ||
+        (blocking.before !== null && compareIso(iso, blocking.before) < 0)
+      );
+    },
     weekStartsOn,
     lang: locale,
     dir: dir ?? pageDirection,

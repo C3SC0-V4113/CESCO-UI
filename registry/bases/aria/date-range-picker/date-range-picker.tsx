@@ -2,8 +2,15 @@
 
 import { GregorianCalendar, parseDate, toCalendar, type DateValue } from '@internationalized/date';
 import { cn } from 'cn';
-import { useState, type ComponentProps, type ReactNode, type Ref } from 'react';
-import { Dialog, I18nProvider, useLocale } from 'react-aria-components';
+import {
+  useContext,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+} from 'react';
+import { Dialog, I18nProvider, RangeCalendarStateContext, useLocale } from 'react-aria-components';
 
 import { Button } from '@/registry/bases/aria/ui/button';
 import { RangeCalendar } from '@/registry/bases/aria/ui/calendar';
@@ -31,7 +38,7 @@ import {
 } from '@/registry/shared/components/date-range-picker';
 import { withGregory, WEEK_START_NAMES } from '@/registry/shared/lib/date-intl';
 import { addDays, clampIso, startOfWeek } from '@/registry/shared/lib/date-iso';
-import { sortDateRange } from '@/registry/shared/lib/date-range-presets';
+import { rangeHasUnavailableDay, sortDateRange } from '@/registry/shared/lib/date-range-presets';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 
 import type { DateRangePreset } from '@/registry/shared/lib/date-range-presets';
@@ -332,70 +339,134 @@ function DateRangePickerPreset({ preset, onPress, ...props }: DateRangePickerPre
   );
 }
 
-function DateRangePickerCalendar({
+/**
+ * Reads the anchor of the calendar, the day the user picked while the end is still to be chosen, and
+ * hands it to the root as the draft. It renders inside a cell, where React Aria's state is in context.
+ */
+function DraftBridge() {
+  const state = useContext(RangeCalendarStateContext);
+  const { setDraft } = useDateRangePickerContext();
+  const anchor = state?.anchorDate
+    ? toCalendar(state.anchorDate, new GregorianCalendar()).toString()
+    : null;
+  // The calendar already announces the anchor, so the root only tracks it.
+  useEffect(() => setDraft(anchor), [anchor, setDraft]);
+  return null;
+}
+
+function DateRangePickerCalendar(props: DateRangePickerCalendarProps) {
+  const { locale } = useDateRangePickerContext();
+  return (
+    // React Aria reads the calendar system from the locale and the app may use another, so force Gregorian.
+    <I18nProvider locale={withGregory(locale)}>
+      <DateRangePickerCalendarBody {...props} />
+    </I18nProvider>
+  );
+}
+
+function DateRangePickerCalendarBody({
   captionLayout,
   numberOfMonths,
   showWeekNumber,
   className,
 }: DateRangePickerCalendarProps) {
-  const { value, min, max, locale, weekStartsOn, isUnavailable, selectRange, today } =
-    useDateRangePickerContext();
+  const {
+    value,
+    min,
+    max,
+    locale,
+    weekStartsOn,
+    dir,
+    labels,
+    announce,
+    clearDraft,
+    isUnavailable,
+    selectRange,
+    today,
+  } = useDateRangePickerContext();
+  // React Aria takes the direction from the locale, so an app override has to be applied here.
+  const { direction: localeDirection } = useLocale();
+  const direction = dir ?? localeDirection;
   // Read once per open, so a page left open past midnight is right the next time it opens.
   const [todayAtOpen] = useState(today);
   const months = useDateRangeMonths(numberOfMonths);
   // The calendar gets the ends in order, so a typed end before the start still shows. A range with
-  // only one end shows nothing selected: React Aria's calendar keeps its anchor to itself.
+  // only one end shows nothing selected: React Aria's calendar cannot hold half a range.
   const { start, end } = sortDateRange(value);
   // The focused day is controlled so Home and End can follow the WAI-ARIA grid pattern.
   const [focused, setFocused] = useState(() => clampIso(start ?? end ?? todayAtOpen, min, max));
+  // An unfinished click does not outlive the calendar.
+  useEffect(() => clearDraft, [clearDraft]);
 
   return (
-    // React Aria reads the calendar system from the locale and the app may use another, so force Gregorian.
-    <I18nProvider locale={withGregory(locale)}>
-      <div
-        data-slot="date-range-picker-calendar"
-        lang={locale}
-        onKeyDownCapture={(event) => {
-          // React Aria moves Home and End to the first and last day of the month. The other bases
-          // move to the start and end of the week, so do the same here.
-          if (event.key !== 'Home' && event.key !== 'End') return;
-          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-          if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')) {
-            return;
-          }
+    <div
+      data-slot="date-range-picker-calendar"
+      lang={locale}
+      dir={dir}
+      onKeyDownCapture={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')) {
+          return;
+        }
+        // React Aria moves Home and End to the first and last day of the month. The other bases
+        // move to the start and end of the week, so do the same here.
+        if (event.key === 'Home' || event.key === 'End') {
           event.preventDefault();
           event.stopPropagation();
           const weekStart = startOfWeek(focused, weekStartsOn);
           setFocused(clampIso(event.key === 'Home' ? weekStart : addDays(weekStart, 6), min, max));
+          return;
+        }
+        // The left and right arrows follow the direction React Aria reads from the locale. When the
+        // app overrides it, the arrow that points toward the next day is the other one.
+        if (
+          direction !== localeDirection &&
+          (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          const towardEnd = (event.key === 'ArrowRight') === (direction === 'ltr');
+          setFocused(clampIso(addDays(focused, towardEnd ? 1 : -1), min, max));
+        }
+      }}
+    >
+      <RangeCalendar
+        autoFocus
+        focusedValue={parseDate(focused)}
+        onFocusChange={(next: DateValue) =>
+          setFocused(toCalendar(next, new GregorianCalendar()).toString())
+        }
+        value={start && end ? { start: parseDate(start), end: parseDate(end) } : null}
+        onChange={(next) => {
+          const from = toCalendar(next.start, new GregorianCalendar()).toString();
+          const to = toCalendar(next.end, new GregorianCalendar()).toString();
+          // React Aria only looks for unavailable days near the first click, so a range picked
+          // across months can still hold one. Refuse it and say why.
+          if (rangeHasUnavailableDay(from, to, isUnavailable)) {
+            announce(labels.rangeUnavailable);
+            return;
+          }
+          selectRange(from, to);
         }}
-      >
-        <RangeCalendar
-          autoFocus
-          focusedValue={parseDate(focused)}
-          onFocusChange={(next: DateValue) =>
-            setFocused(toCalendar(next, new GregorianCalendar()).toString())
-          }
-          value={start && end ? { start: parseDate(start), end: parseDate(end) } : null}
-          onChange={(next) =>
-            selectRange(
-              toCalendar(next.start, new GregorianCalendar()).toString(),
-              toCalendar(next.end, new GregorianCalendar()).toString()
-            )
-          }
-          minValue={min ? parseDate(min) : undefined}
-          maxValue={max ? parseDate(max) : undefined}
-          isDateUnavailable={(date) => isUnavailable(date.toString())}
-          firstDayOfWeek={WEEK_START_NAMES[weekStartsOn]}
-          captionLayout={captionLayout}
-          numberOfMonths={months}
-          showWeekNumber={showWeekNumber}
-          className={cn(
-            'pointer-coarse:[--cell-size:min(--spacing(10),calc((100vw_-_4rem)/7))]',
-            className
-          )}
-        />
-      </div>
-    </I18nProvider>
+        minValue={min ? parseDate(min) : undefined}
+        maxValue={max ? parseDate(max) : undefined}
+        isDateUnavailable={(date) => isUnavailable(date.toString())}
+        firstDayOfWeek={WEEK_START_NAMES[weekStartsOn]}
+        captionLayout={captionLayout}
+        numberOfMonths={months}
+        showWeekNumber={showWeekNumber}
+        renderCell={({ date, defaultChildren }) => (
+          <>
+            {defaultChildren}
+            {toCalendar(date, new GregorianCalendar()).toString() === focused && <DraftBridge />}
+          </>
+        )}
+        className={cn(
+          'pointer-coarse:[--cell-size:min(--spacing(10),calc((100vw_-_4rem)/7))]',
+          className
+        )}
+      />
+    </div>
   );
 }
 
