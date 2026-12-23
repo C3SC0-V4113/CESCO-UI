@@ -224,7 +224,7 @@ export function parseDateText(text: string, locale: string): ParsedDateText {
 /** Strings of the calendar grid that are not dates. English by default, overridable by the app. */
 export type CalendarStrings = {
   today: string;
-  selected: string;
+  selectedSuffix: string;
   previousMonth: string;
   nextMonth: string;
   navigation: string;
@@ -236,7 +236,7 @@ export type CalendarStrings = {
 
 export const DEFAULT_CALENDAR_STRINGS: CalendarStrings = {
   today: 'Today',
-  selected: 'selected',
+  selectedSuffix: 'selected',
   previousMonth: 'Go to the previous month',
   nextMonth: 'Go to the next month',
   navigation: 'Navigation bar',
@@ -267,7 +267,7 @@ export function createDayPickerIntl(locale: string, strings: CalendarStrings) {
   const dayLabel = (date: Date, modifiers?: DayModifiers) => {
     let label = full(date);
     if (modifiers?.today) label = `${strings.today}, ${label}`;
-    if (modifiers?.selected) label = `${label}, ${strings.selected}`;
+    if (modifiers?.selected) label = `${label}, ${strings.selectedSuffix}`;
     return label;
   };
 

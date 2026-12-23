@@ -136,7 +136,7 @@ describe('createDayPickerIntl', () => {
   const spanish = {
     ...DEFAULT_CALENDAR_STRINGS,
     today: 'Hoy',
-    selected: 'seleccionado',
+    selectedSuffix: 'seleccionado',
     previousMonth: 'Ir al mes anterior',
     nextMonth: 'Ir al mes siguiente',
   };
