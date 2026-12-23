@@ -85,6 +85,40 @@ for (const base of bases) {
       await expect(button).toBeHidden();
     });
 
+    test('hides the table cell button in print', async ({ page }) => {
+      const region = await open(page, base.id, 'example-table-cell');
+      const button = region.getByRole('button', { name: 'Full note for Ana Torres' });
+      await expect(button).toBeVisible();
+      await page.emulateMedia({ media: 'print' });
+      await expect(button).toBeHidden();
+    });
+
+    test('keeps the table cell button and panel when the overflow disappears', async ({ page }) => {
+      const region = await open(page, base.id, 'example-table-cell');
+      const button = region.getByRole('button', { name: 'Full note for Ana Torres' });
+      const panel = page.locator('[data-slot="toggletip-content"]');
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await expect(panel).toBeVisible();
+
+      // Widening the table removes the overflow while the button is focused and open.
+      await region.getByRole('table').evaluate((element) => {
+        element.style.width = '6000px';
+      });
+      await expect(region.locator('[data-slot="truncated-text"]').first()).not.toHaveAttribute(
+        'data-truncated'
+      );
+      await expect(button).toBeVisible();
+      await expect(button).toBeFocused();
+      await expect(panel).toBeVisible();
+
+      await page.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
+      await expect(button).toBeFocused();
+      await button.evaluate((element) => element.blur());
+      await expect(region.getByRole('table').getByRole('button')).toHaveCount(0);
+    });
+
     test('expands and collapses with the keyboard and keeps focus', async ({ page }) => {
       const region = await open(page, base.id, 'example-show-more');
       const text = region.locator('[data-slot="truncated-text"]');
@@ -194,5 +228,44 @@ for (const base of bases) {
       await page.keyboard.press('Escape');
       await expect(tooltip).toBeHidden();
     });
+  });
+}
+
+for (const base of bases) {
+  test.describe(`truncated text without JavaScript on ${base.label}`, () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('shows the full, wrapped text and no controls', async ({ page }) => {
+      await page.goto('/e2e/truncated-text', { waitUntil: 'domcontentloaded' });
+      const fixture = page.locator(`#fixture-${base.id}`);
+      const texts = fixture.locator('[data-slot="truncated-text"]');
+      expect(await texts.count()).toBeGreaterThanOrEqual(7);
+      for (const text of await texts.all()) {
+        await expect(text).not.toHaveAttribute('data-truncated');
+        await expect(text).toHaveCSS('white-space', 'normal');
+        await expect(text).toHaveCSS('overflow', 'visible');
+        const overflow = await text.evaluate((element) => ({
+          x: element.scrollWidth > element.clientWidth,
+          y: element.scrollHeight > element.clientHeight,
+        }));
+        expect(overflow).toEqual({ x: false, y: false });
+      }
+      await expect(fixture.getByRole('button')).toHaveCount(0);
+    });
+  });
+
+  test(`truncated text hydrates without warnings on ${base.label}`, async ({ page }) => {
+    const problems: string[] = [];
+    page.on('console', (message) => {
+      if (['error', 'warning'].includes(message.type())) problems.push(message.text());
+    });
+    page.on('pageerror', (error) => problems.push(error.message));
+    const region = await open(page, base.id, 'preview');
+    await expect(region.locator('[data-slot="truncated-text"]').first()).toHaveAttribute(
+      'data-truncated',
+      ''
+    );
+    await expect(page.locator('#example-table-cell').getByRole('table')).toBeVisible();
+    expect(problems.filter((text) => /hydrat|did not match|mismatch/i.test(text))).toEqual([]);
   });
 }

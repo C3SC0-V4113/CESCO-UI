@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createRef, useRef } from 'react';
+import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -103,6 +104,36 @@ describe('truncated text core', () => {
     expect(view).not.toMatch(/line-clamp-2|truncate\b/);
     expect(view).toContain('wrap-anywhere');
     expect(view).not.toMatch(/tabindex|title=|aria-/i);
+  });
+
+  it('hydrates the server HTML without a mismatch and clamps afterwards', async () => {
+    const tree = (
+      <TruncatedText>
+        <TruncatedTextContent lines={2}>Long text</TruncatedTextContent>
+        <Probe />
+      </TruncatedText>
+    );
+    layout = overflowing;
+    const container = document.createElement('div');
+    document.body.append(container);
+    container.innerHTML = renderToString(tree);
+    expect(container.textContent).toContain('null');
+    expect(screen.getByText('Long text').className).not.toContain('line-clamp');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    renders.length = 0;
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(container, tree);
+    });
+    expect(error).not.toHaveBeenCalled();
+    expect(renders[0]).toBeNull();
+    const content = screen.getByText('Long text');
+    expect(content.className).toContain('line-clamp-2');
+    expect(content.hasAttribute('data-truncated')).toBe(true);
+    expect(screen.getByTestId('state').textContent).toBe('true');
+    act(() => root.unmount());
+    container.remove();
+    error.mockRestore();
   });
 
   it('is null on the first render and settles on the measurement', () => {
@@ -413,6 +444,35 @@ describe.each(compositions)('%s truncated text examples', (_base, { ShowMore, Li
     layout = fits;
     render(<Cell />);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('keeps the cell button while focused or open, and hides it after both end', () => {
+    layout = overflowing;
+    render(<Cell />);
+    const name = 'Full note for Ana Torres';
+    const button = screen.getByRole('button', { name });
+    act(() => button.focus());
+    fireEvent.click(button);
+    expect(screen.getAllByText(/Asked to move the renewal/).length).toBeGreaterThan(0);
+
+    resize(fits);
+    expect(screen.getByRole('button', { name })).toBe(button);
+    expect(button.matches(':focus')).toBe(true);
+    expect(screen.getAllByText(/Asked to move the renewal/).length).toBeGreaterThan(0);
+    // The short row never had a button.
+    expect(screen.queryByRole('button', { name: /Luis Vega/ })).toBeNull();
+
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name })).toBe(button);
+    act(() => button.blur());
+    expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  it('hides the cell button in print', () => {
+    layout = overflowing;
+    render(<Cell />);
+    const button = screen.getByRole('button', { name: 'Full note for Ana Torres' });
+    expect(button.matches('[class~="print:hidden"] *')).toBe(true);
   });
 
   it('puts the tooltip on a link with its own name and no extra tab stop', () => {
