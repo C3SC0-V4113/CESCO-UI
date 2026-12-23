@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** Waits for a number of rendered frames, which is time the marquee has really run. */
@@ -117,10 +118,31 @@ test.describe('with motion', () => {
     const before = await offset(section);
     await frames(page, 30);
     expect(await offset(section)).toEqual(before);
+    // Resume continues the same animation from where it stopped, it does not restart it.
+    const stopped = await track(section).evaluate((element) => {
+      const animation = element.getAnimations()[0]!;
+      (window as unknown as { __kept: Animation }).__kept = animation;
+      return animation.currentTime as number;
+    });
+    expect(stopped).toBeGreaterThan(0);
     await toggle(section).click();
     await expect(toggle(section)).toHaveAccessibleName('Pause marquee');
     await expect.poll(() => playState(section)).toBe('running');
-    await expect.poll(async () => (await offset(section)).x).not.toBe(before.x);
+    await expect
+      .poll(() =>
+        track(section).evaluate((element) => {
+          const animation = element.getAnimations()[0]!;
+          return {
+            same: animation === (window as unknown as { __kept: Animation }).__kept,
+            advanced: (animation.currentTime as number) > 0,
+          };
+        })
+      )
+      .toEqual({ same: true, advanced: true });
+    const resumed = await track(section).evaluate(
+      (e) => e.getAnimations()[0]!.currentTime as number
+    );
+    expect(resumed).toBeGreaterThanOrEqual(stopped);
   });
 
   test('works from the keyboard and keeps focus on the same button', async ({ page }) => {
@@ -137,25 +159,38 @@ test.describe('with motion', () => {
     expect(await playState(section)).toBe('running');
   });
 
-  test('tabbing never lands in a copy, even if one holds a focusable element', async ({ page }) => {
+  test('tabbing never lands in a copy, and a button outside the copies is the positive control', async ({
+    page,
+  }) => {
     const section = await open(page, 'default');
-    await section
-      .locator('[data-slot="marquee-clone"]')
-      .first()
-      .evaluate((clone) => {
-        const link = document.createElement('a');
-        link.href = '#x';
-        link.textContent = 'trap';
-        clone.append(link);
-      });
+    // The control button sits in the real list, which is neither inert nor hidden. The trap button
+    // sits in a copy. Same markup, different place.
+    await section.evaluate((root) => {
+      const make = (id: string) => {
+        const control = document.createElement('button');
+        control.type = 'button';
+        control.id = id;
+        control.textContent = id;
+        return control;
+      };
+      root.querySelector('[data-slot="marquee-list"]')!.append(make('control-link'));
+      root.querySelector('[data-slot="marquee-clone"]')!.append(make('trap-link'));
+    });
+    // A direct focus attempt works on the control and is refused on the trap.
+    await page.evaluate(() => document.getElementById('control-link')!.focus());
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('control-link');
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.evaluate(() => document.getElementById('trap-link')!.focus());
+    expect(await page.evaluate(() => document.activeElement?.id)).not.toBe('trap-link');
+    // Walking the page with Tab reaches the control, and never the trap.
     await page.locator('body').click({ position: { x: 1, y: 1 } });
-    for (let index = 0; index < 12; index += 1) {
+    const visited: string[] = [];
+    for (let index = 0; index < 40; index += 1) {
       await page.keyboard.press('Tab');
-      const insideCopy = await page.evaluate(
-        () => document.activeElement?.closest('[inert], [aria-hidden="true"]') !== null
-      );
-      expect(insideCopy).toBe(false);
+      visited.push(await page.evaluate(() => document.activeElement?.id ?? ''));
     }
+    expect(visited).toContain('control-link');
+    expect(visited).not.toContain('trap-link');
   });
 
   test('pauses on hover only when asked, and never clears the user pause', async ({ page }) => {
@@ -229,8 +264,11 @@ test.describe('with motion', () => {
 
   for (const [id, axis, gap] of [
     ['default', 'x', 16],
+    ['end', 'x', 16],
     ['rtl', 'x', 16],
+    ['rtl-end', 'x', 16],
     ['vertical', 'y', 16],
+    ['vertical-end', 'y', 16],
   ] as const) {
     for (const width of [1280, 390]) {
       test(`${id} closes the loop without a seam at ${width}px`, async ({ page }) => {
@@ -251,6 +289,11 @@ test.describe('with motion', () => {
         // The first and last tile meet with the same gap as the items inside one tile.
         await seek(section, CYCLE - 1);
         await expectEvenSpacing(section, axis, gap);
+        // At any moment of the cycle the track covers the whole viewport, edge to edge.
+        for (const time of [0, 7_000, 13_000, 20_000, 27_000, 33_000, CYCLE - 1]) {
+          await seek(section, time);
+          await expectCovered(section, axis, gap);
+        }
       });
     }
   }
@@ -372,7 +415,9 @@ test.describe('without JavaScript', () => {
     await expect(section.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
     await expect(section.locator('[data-slot="marquee-toggle"]')).toHaveCount(0);
     await expect(track(section)).toHaveCSS('animation-name', 'none');
-    await expect(section.locator('[data-slot="marquee-probe"]')).toBeHidden();
+    // The text is in the document once: no inert measuring copy either.
+    await expect(section.locator('ul')).toHaveCount(1);
+    await expect(section.locator('[data-slot="marquee-probe"]')).toHaveCount(0);
   });
 });
 
@@ -411,6 +456,9 @@ for (const base of bases) {
       await expect(preview.getByRole('button', { name: 'Play marquee' })).toBeVisible();
       await expect(preview.locator('[data-slot="marquee"]')).toHaveAttribute('data-paused', '');
       await expect.poll(() => playState(preview)).toBe('paused');
+      await preview.getByRole('button', { name: 'Play marquee' }).click();
+      await expect(preview.locator('[data-slot="marquee"]')).not.toHaveAttribute('data-paused');
+      await expect.poll(() => playState(preview)).toBe('running');
     });
 
     test('the vertical example moves on the block axis', async ({ page }) => {
@@ -445,3 +493,195 @@ async function visible(section: Locator) {
       .map(({ text, position }) => ({ text, position }));
   });
 }
+
+/** The track covers the viewport edge to edge: no blank strip at either end. */
+async function expectCovered(section: Locator, axis: 'x' | 'y', gap: number) {
+  const { port, items } = await section.evaluate((root, vertical) => {
+    const viewport = root.querySelector('[data-slot="marquee-viewport"]')!.getBoundingClientRect();
+    const rects = [
+      ...root.querySelectorAll('[data-slot="marquee-content"] [data-slot="marquee-item"]'),
+    ].map((item) => item.getBoundingClientRect());
+    return {
+      port: vertical ? [viewport.top, viewport.bottom] : [viewport.left, viewport.right],
+      items: rects.map((rect) => (vertical ? [rect.top, rect.bottom] : [rect.left, rect.right])),
+    };
+  }, axis === 'y');
+  const start = Math.min(...items.map(([from]) => from!));
+  const end = Math.max(...items.map(([, to]) => to!));
+  // Items are separated by the gap, and the last one is followed by one.
+  expect(start).toBeLessThanOrEqual(port[0]! + 1);
+  expect(end + gap).toBeGreaterThanOrEqual(port[1]! - 1);
+}
+
+test.describe('the pause control is required', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('a toggle inside the viewport never starts the motion', async ({ page }) => {
+    await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+    const section = page.locator('#fixture-toggle-inside');
+    await expect(section.locator('[data-slot="marquee-viewport"]')).toBeVisible();
+    await frames(page, 20);
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
+    await expect(track(section)).toHaveCSS('animation-name', 'none');
+    await expect(section.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
+    await expect(toggle(section)).toHaveCount(0);
+  });
+
+  test('a controlled marquee without onPausedChange stays static', async ({ page }) => {
+    await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+    const section = page.locator('#fixture-controlled');
+    await expect(section.locator('[data-slot="marquee-viewport"]')).toBeVisible();
+    await frames(page, 20);
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
+    await expect(track(section)).toHaveCSS('animation-name', 'none');
+    await expect(toggle(section)).toHaveCount(0);
+  });
+
+  test('more than 20 items stay one static list with no measuring copy', async ({ page }) => {
+    await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+    const section = page.locator('#fixture-many');
+    await expect(section.getByRole('listitem')).toHaveCount(21);
+    await frames(page, 20);
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
+    await expect(section.locator('ul')).toHaveCount(1);
+    await expect(toggle(section)).toHaveCount(0);
+  });
+
+  test('an inner root without a toggle keeps its static fallback inside an enhanced one', async ({
+    page,
+  }) => {
+    await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+    const section = page.locator('#fixture-nested');
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(1);
+    const inner = section.locator('#inner');
+    await expect(inner.locator('[data-slot="marquee-content"]')).toHaveCSS(
+      'animation-name',
+      'none'
+    );
+    await expect(inner.locator('[data-slot="marquee-content"]')).not.toHaveCSS('display', 'flex');
+    await expect(inner.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
+    expect(
+      await inner.locator('[data-slot="marquee-content"]').evaluate((e) => e.getAnimations().length)
+    ).toBe(0);
+    // And the outer root does not take the inner one's state: pausing it leaves the inner alone.
+    await section.getByRole('button', { name: 'Pause marquee' }).click();
+    await expect(inner.locator('[data-slot="marquee-content"]')).not.toHaveAttribute('data-paused');
+  });
+
+  test('keeps a focused toggle, unavailable, when the viewport needs too many copies', async ({
+    page,
+  }) => {
+    const section = await open(page, 'default');
+    await toggle(section).focus();
+    await page.setViewportSize({ width: 6000, height: 900 });
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
+    await expect(toggle(section)).toBeFocused();
+    await expect(toggle(section)).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Tab');
+    await expect(toggle(section)).toHaveCount(0);
+  });
+});
+
+test.describe('direction follows the real row', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  for (const [id, sign] of [
+    ['rtl-auto', 1],
+    ['rtl-nested', -1],
+  ] as const) {
+    test(`${id} moves ${sign > 0 ? 'right' : 'left'} and never uncovers the viewport`, async ({
+      page,
+    }) => {
+      const section = await open(page, id);
+      const first = await seek(section, 5_000);
+      const second = await seek(section, 10_000);
+      expect(Math.sign(second.x - first.x)).toBe(sign);
+      for (const time of [0, 9_000, 21_000, 31_000, CYCLE - 1]) {
+        await seek(section, time);
+        await expectCovered(section, 'x', 16);
+      }
+    });
+  }
+});
+
+test.describe('touch', () => {
+  test.use({ reducedMotion: 'no-preference', hasTouch: true });
+
+  test('a tap on the toggle pauses and resumes', async ({ page }) => {
+    const section = await open(page, 'default');
+    await toggle(section).tap();
+    await expect.poll(() => playState(section)).toBe('paused');
+    await expect(toggle(section)).toHaveAccessibleName('Play marquee');
+    await toggle(section).tap();
+    await expect.poll(() => playState(section)).toBe('running');
+  });
+});
+
+test.describe('accessibility tree', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('exposes one list of seven items and no copies', async ({ page }) => {
+    const section = await open(page, 'default');
+    await expect(section.locator('[data-slot="marquee-content"]')).toMatchAriaSnapshot(`
+      - list:
+        - listitem: Invoices
+        - listitem: Payments
+        - listitem: Subscriptions
+        - listitem: Refunds
+        - listitem: Reports
+        - listitem: Webhooks
+        - listitem: Exports
+    `);
+    await expect(section.getByRole('list')).toHaveCount(1);
+  });
+
+  test('has no axe violations', async ({ page }) => {
+    const section = await open(page, 'default');
+    const results = await new AxeBuilder({ page }).include('#fixture-default').analyze();
+    expect(results.violations).toEqual([]);
+    await expect(section.getByRole('button', { name: 'Pause marquee' })).toBeVisible();
+  });
+});
+
+test('the vertical bound is dropped in print and the list is whole', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const section = await open(page, 'vertical');
+  const viewport = section.locator('[data-slot="marquee-viewport"]');
+  const bounded = await viewport.evaluate((element) => element.getBoundingClientRect().height);
+  await page.emulateMedia({ media: 'print' });
+  await expect(track(section)).toHaveCSS('animation-name', 'none');
+  const printed = await viewport.evaluate((element) => ({
+    height: element.getBoundingClientRect().height,
+    scroll: element.scrollHeight,
+    client: element.clientHeight,
+  }));
+  expect(printed.scroll).toBeLessThanOrEqual(printed.client);
+  expect(printed.height).not.toBe(bounded);
+  await expect(section.locator('[data-slot="marquee-clone"]').first()).toBeHidden();
+});
+
+test('reduced motion before hydration shows the whole list and no button, and keeps it after', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/_next/static/**/*.js', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/e2e/marquee', { waitUntil: 'commit' });
+  const section = page.locator('#fixture-default');
+  await expect(section.getByRole('listitem')).toHaveCount(7);
+  for (const item of await section.getByRole('listitem').all()) await expect(item).toBeVisible();
+  await expect(toggle(section)).toHaveCount(0);
+  await expect(track(section)).toHaveCSS('animation-name', 'none');
+  release();
+  await expect(section.locator('[data-slot="marquee"]')).toBeVisible();
+  await frames(page, 20);
+  await expect(toggle(section)).toHaveCount(0);
+  await expect(section.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
+  await expect(track(section)).toHaveCSS('animation-name', 'none');
+  await context.close();
+});

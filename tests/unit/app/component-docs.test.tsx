@@ -220,7 +220,7 @@ describe('per-base example imports', () => {
       'with-field.tsx',
     ],
     'truncated-text': ['default.tsx', 'link-tooltip.tsx', 'show-more.tsx', 'table-cell.tsx'],
-    marquee: ['default.tsx', 'status.tsx', 'vertical.tsx'],
+    marquee: ['default.tsx', 'vertical.tsx'],
     'phone-input': [
       'composition.tsx',
       'default-country.tsx',

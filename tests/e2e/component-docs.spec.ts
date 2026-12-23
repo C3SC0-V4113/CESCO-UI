@@ -86,7 +86,7 @@ const pages = [
     example: '#example-vertical',
     codeMarker: '@/components/marquee',
     apiRow: 'MarqueeContent attributes',
-    examples: ['Vertical', 'Reading the state'],
+    examples: ['Vertical'],
   },
   {
     name: 'date-picker',

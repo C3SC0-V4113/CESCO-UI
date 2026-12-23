@@ -46,6 +46,7 @@ let tile = 300;
 let port = 1000;
 let reducedMotion = false;
 let vertical = false;
+let rtl = false;
 const mediaListeners = new Set<() => void>();
 
 function resize(next: { tile?: number; port?: number }) {
@@ -82,6 +83,7 @@ beforeEach(() => {
   port = 1000;
   reducedMotion = false;
   vertical = false;
+  rtl = false;
   mediaListeners.clear();
   FakeResizeObserver.instances = [];
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
@@ -105,6 +107,8 @@ beforeEach(() => {
     const slot = this.getAttribute('data-slot');
     if (slot === 'marquee-probe') return rect(tile, vertical);
     if (slot === 'marquee-extent') return rect(port, vertical);
+    // The mark sits at the inline start of the port: its left edge, or its right edge in RTL.
+    if (slot === 'marquee-direction') return { ...rect(1, false), left: rtl ? port - 1 : 0 };
     return rect(0, vertical);
   });
 });
@@ -164,6 +168,10 @@ describe.each(bases)('marquee on the %s button', (base) => {
     expect(view).not.toContain('data-slot="marquee-toggle"');
     expect(view).not.toContain('data-tiles');
     expect(view).toContain('data-slot="marquee-list"');
+    // The text is rendered once: no measuring copy on the server either.
+    expect(view).not.toContain('data-slot="marquee-probe"');
+    expect(view).not.toContain('data-slot="marquee-extent"');
+    expect(view.match(/<ul/g)).toHaveLength(1);
   });
 
   it('hydrates the server HTML without a mismatch and then starts the motion', async () => {
@@ -215,6 +223,9 @@ describe.each(bases)('marquee on the %s button', (base) => {
     render(<Tree list={many} />);
     expect(root().hasAttribute('data-enhanced')).toBe(false);
     expect(screen.getAllByRole('listitem')).toHaveLength(21);
+    // Over budget, the text is rendered once: no measuring copy either.
+    expect(screen.queryByTestId('marquee-probe')).toBeNull();
+    expect(screen.getAllByTestId('marquee-list')).toHaveLength(1);
   });
 
   it('keeps the static list for an unmeasurable layout and for no items', () => {
@@ -399,6 +410,57 @@ describe.each(bases)('marquee on the %s button', (base) => {
     expect(screen.getByTestId('marquee-viewport').hasAttribute('data-fade')).toBe(false);
   });
 
+  it('gives the real list an explicit role, since list-style none drops it in Safari', () => {
+    render(<Tree />);
+    expect(screen.getByTestId('marquee-list').getAttribute('role')).toBe('list');
+  });
+
+  it('measures the real direction of the row and exposes it on the track', () => {
+    const { unmount } = render(<Tree />);
+    expect(screen.getByTestId('marquee-content').getAttribute('data-inline-direction')).toBe('ltr');
+    unmount();
+    rtl = true;
+    render(<Tree />);
+    expect(screen.getByTestId('marquee-content').getAttribute('data-inline-direction')).toBe('rtl');
+  });
+
+  it('puts the state on each part, so one root never styles another', () => {
+    render(
+      <Tree rootProps={{ direction: 'end', shouldPauseOnHover: true, isDefaultPaused: true }} />
+    );
+    for (const slot of ['marquee-viewport', 'marquee-content']) {
+      const part = screen.getByTestId(slot);
+      expect(part.hasAttribute('data-enhanced')).toBe(true);
+      expect(part.hasAttribute('data-paused')).toBe(true);
+    }
+    expect(screen.getByTestId('marquee-content').getAttribute('data-direction')).toBe('end');
+    expect(screen.getByTestId('marquee-viewport').hasAttribute('data-pause-on-hover')).toBe(true);
+  });
+
+  it('never moves with the toggle inside the viewport, where it is clipped with the content', () => {
+    const { MarqueeRoot, MarqueeViewport, MarqueeContent, MarqueeToggle } = marquee;
+    render(
+      <MarqueeRoot>
+        <MarqueeViewport>
+          <MarqueeContent items={items} />
+          <MarqueeToggle />
+        </MarqueeViewport>
+      </MarqueeRoot>
+    );
+    expect(root().hasAttribute('data-enhanced')).toBe(false);
+    expect(clones()).toHaveLength(0);
+    expect(toggleButton()).toBeNull();
+  });
+
+  it('stays static when the state is controlled without onPausedChange', () => {
+    const { rerender } = render(<Tree rootProps={{ isPaused: false }} />);
+    expect(root().hasAttribute('data-enhanced')).toBe(false);
+    expect(toggleButton()).toBeNull();
+    rerender(<Tree rootProps={{ isPaused: false, onPausedChange: vi.fn() }} />);
+    expect(root().hasAttribute('data-enhanced')).toBe(true);
+    expect(toggleButton()).not.toBeNull();
+  });
+
   it('removes the toggle when reduced motion is on and reports it', () => {
     reducedMotion = true;
     render(<Tree />);
@@ -461,12 +523,9 @@ describe('marquee registry item', () => {
 
   it('is a shared-only item with no per-base file', () => {
     expect(item.files.some((file) => file.path.includes('{base}'))).toBe(false);
-    expect(item.files.map((file) => file.path)).toEqual([
-      'registry/shared/hooks/use-media-query.ts',
-      'registry/shared/components/marquee.tsx',
-    ]);
+    expect(item.files.map((file) => file.path)).toEqual(['registry/shared/components/marquee.tsx']);
     expect(item.dependencies).toContain('cn');
-    expect(item.registryDependencies).toEqual(['button']);
+    expect(item.registryDependencies).toEqual(['button', '@cesco/use-media-query']);
   });
 
   it('ships the keyframes, the motion rules and the same CSS as the site', async () => {
@@ -503,7 +562,9 @@ describe('marquee registry item', () => {
     >;
     const rules = Object.keys(motion).join('\n');
     expect(rules).toContain('data-enhanced');
-    expect(rules).toContain("[dir='rtl']");
+    expect(rules).toContain('data-inline-direction');
+    // Every rule is scoped to the part that owns the state, never to a root ancestor.
+    expect(rules).not.toMatch(/\[data-slot="marquee"\]/);
     expect(JSON.stringify(css)).not.toMatch(/will-change|left|top|width|margin/);
   });
 });

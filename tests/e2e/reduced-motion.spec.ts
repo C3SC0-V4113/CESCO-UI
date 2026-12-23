@@ -161,8 +161,15 @@ test.describe('reduced motion', () => {
       await expect(preview.locator('[data-slot="marquee"]')).not.toHaveAttribute('data-enhanced');
       await expect(preview.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
       await expect(preview.locator('[data-slot="marquee-toggle"]')).toHaveCount(0);
-      for (const item of await preview.getByRole('listitem').all())
-        await expect(item).toBeVisible();
+      const items = preview.getByRole('listitem');
+      expect(await items.count()).toBeGreaterThan(0);
+      const port = (await preview.locator('[data-slot="marquee-viewport"]').boundingBox())!;
+      for (const item of await items.all()) {
+        const box = (await item.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(port.x - 1);
+        expect(box.x + box.width).toBeLessThanOrEqual(port.x + port.width + 1);
+        expect(box.y + box.height).toBeLessThanOrEqual(port.y + port.height + 1);
+      }
     });
   }
 

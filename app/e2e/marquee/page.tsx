@@ -17,6 +17,17 @@ const items = [
   'Exports',
 ];
 
+const many = Array.from({ length: 21 }, (_, index) => `Item ${index + 1}`);
+const arabic = [
+  'الفواتير',
+  'المدفوعات',
+  'الاشتراكات',
+  'المبالغ المستردة',
+  'التقارير',
+  'الخطافات',
+  'التصدير',
+];
+
 // Server-rendered fixtures, so the e2e suite can check the static list without JavaScript.
 export default function MarqueeE2EPage() {
   if (process.env.PLAYWRIGHT_E2E !== '1') notFound();
@@ -83,6 +94,61 @@ export default function MarqueeE2EPage() {
             <MarqueeContent items={items.slice(0, 4)} />
           </MarqueeViewport>
           <MarqueeToggle />
+        </MarqueeRoot>
+      </section>
+      <section id="fixture-toggle-inside" aria-label="Toggle inside">
+        <MarqueeRoot>
+          <MarqueeViewport>
+            <MarqueeContent items={items} />
+            <MarqueeToggle />
+          </MarqueeViewport>
+        </MarqueeRoot>
+      </section>
+      <section id="fixture-controlled" aria-label="Controlled">
+        <MarqueeRoot isPaused={false}>
+          <MarqueeViewport>
+            <MarqueeContent items={items} />
+          </MarqueeViewport>
+          <MarqueeToggle />
+        </MarqueeRoot>
+      </section>
+      <section id="fixture-many" aria-label="Many">
+        <MarqueeRoot>
+          <MarqueeViewport>
+            <MarqueeContent items={many} />
+          </MarqueeViewport>
+          <MarqueeToggle />
+        </MarqueeRoot>
+      </section>
+      <section id="fixture-rtl-auto" dir="auto" aria-label="RTL auto">
+        <MarqueeRoot>
+          <MarqueeViewport>
+            <MarqueeContent items={arabic} />
+          </MarqueeViewport>
+          <MarqueeToggle />
+        </MarqueeRoot>
+      </section>
+      <section id="fixture-rtl-nested" dir="rtl" aria-label="RTL nested">
+        <div dir="ltr">
+          <MarqueeRoot>
+            <MarqueeViewport>
+              <MarqueeContent items={items} />
+            </MarqueeViewport>
+            <MarqueeToggle />
+          </MarqueeRoot>
+        </div>
+      </section>
+      <section id="fixture-nested" aria-label="Nested">
+        <MarqueeRoot>
+          <MarqueeViewport>
+            <MarqueeContent items={items} />
+          </MarqueeViewport>
+          <MarqueeToggle />
+          <MarqueeRoot id="inner">
+            <MarqueeViewport>
+              <MarqueeContent items={items} />
+            </MarqueeViewport>
+          </MarqueeRoot>
         </MarqueeRoot>
       </section>
     </main>
