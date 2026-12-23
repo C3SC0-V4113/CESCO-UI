@@ -49,36 +49,44 @@ function useDebouncedValue<T>(value: T, delay: number) {
   return debounced;
 }
 
-// The loaded pages of one search. An answer to an older search is ignored.
+// The loaded pages of one search. An answer that belongs to an older search is ignored.
 function usePagedPeople(query: string) {
-  const [page, setPage] = useState({ query: '', options: [] as Person[], total: 0 });
-  const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [page, setPage] = useState({
+    search: 0,
+    query: '',
+    options: [] as Person[],
+    total: 0,
+    more: 'idle' as 'idle' | 'loading' | 'error',
+  });
   const latest = useRef(0);
   const failedOnce = useRef(false);
 
   useEffect(() => {
-    const id = ++latest.current;
+    const search = ++latest.current;
     void fetchPeople(query, 0).then(({ options, total }) => {
-      if (id !== latest.current) return;
-      setPage({ query, options, total });
-      setMore('idle');
+      if (search === latest.current) setPage({ search, query, options, total, more: 'idle' });
     });
   }, [query]);
 
+  const setMore = (search: number, more: 'idle' | 'loading' | 'error') =>
+    setPage((current) => (current.search === search ? { ...current, more } : current));
+
   const loadMore = () => {
-    const id = latest.current;
+    // The page asks for its own search, and its answer only counts while that search is current.
+    const { search, query: text } = page;
     const offset = page.options.length;
     // The third page fails once, to show the Retry row.
     const fail = offset === 100 && !failedOnce.current;
     failedOnce.current ||= fail;
-    setMore('loading');
-    fetchPeople(page.query, offset, fail).then(
-      ({ options }) => {
-        if (id !== latest.current) return;
-        setPage((current) => ({ ...current, options: [...current.options, ...options] }));
-        setMore('idle');
-      },
-      () => id === latest.current && setMore('error')
+    setMore(search, 'loading');
+    fetchPeople(text, offset, fail).then(
+      ({ options }) =>
+        setPage((current) =>
+          current.search === search
+            ? { ...current, options: [...current.options, ...options], more: 'idle' }
+            : current
+        ),
+      () => setMore(search, 'error')
     );
   };
 
@@ -87,7 +95,7 @@ function usePagedPeople(query: string) {
     total: page.total,
     // Loading until the results answer the text that is typed now.
     loading: page.query !== query,
-    more,
+    more: page.more,
     loadMore,
   };
 }
