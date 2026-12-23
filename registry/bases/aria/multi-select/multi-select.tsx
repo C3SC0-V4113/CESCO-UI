@@ -56,12 +56,15 @@ import {
   SelectValue,
 } from '@/registry/bases/aria/ui/select';
 import {
+  MultiSelectBulkContent,
   MultiSelectLoadingRow,
   MultiSelectRoot as SharedRoot,
+  useBulkRow,
   useMultiSelect,
   useMultiSelectSearchOwner,
   useMultiSelectTagInput,
   type MultiSelectBaseProps,
+  type MultiSelectBulkState,
   type MultiSelectFreeTagProps,
   type MultiSelectInternalProps,
   type MultiSelectNoFreeTagProps,
@@ -73,9 +76,15 @@ import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 import {
   CREATE_KEY,
   MultiSelectSearchProvider,
-  isCreateItem,
+  VisibleOptionsProvider,
+  bulkKey,
   createItemQuery,
+  isBulkItem,
+  isCreateItem,
+  makeBulkItem,
+  parseBulkKey,
   useMultiSelectSearch,
+  visibleOptions,
 } from '@/registry/shared/lib/multi-select-search';
 
 export { useMultiSelect };
@@ -87,11 +96,13 @@ export type {
 } from '@/registry/shared/components/multi-select';
 
 type Option = MultiSelectOption<Value>;
+type BooleanProp = boolean;
 interface ListGroup {
   id: string;
   label: string;
   children: Option[];
-  actions?: boolean;
+  /** A synthetic group of action rows: Create, or the Select all row. */
+  actions?: 'create' | 'bulk';
 }
 type ListItem = Option | ListGroup;
 // What the list renders and who filters it. In 'library' mode React Aria filters the options by
@@ -156,39 +167,113 @@ interface ListModelInput {
   filterLocally: boolean;
   filtering: ListModel['filtering'];
   actionsLabel: string;
+  bulkActionsLabel: string;
+  /** Rows of the Select all and group toggle parts, already hidden while loading or empty. */
+  selectAllItem: Option | null;
+  groupSelect: boolean;
+  visible: readonly Option[];
 }
 
 // The rows to show: the options (filtered here when Create is on), grouped like the options, plus
 // the Create row, alone in an "Actions" group when options are grouped.
 function buildListModel(input: ListModelInput): ListModel {
-  const { options, query, matches, createItem, filterLocally, filtering, actionsLabel } = input;
+  const {
+    options,
+    query,
+    matches,
+    createItem,
+    filterLocally,
+    filtering,
+    actionsLabel,
+    bulkActionsLabel,
+    selectAllItem,
+    groupSelect,
+    visible: visibleRows,
+  } = input;
   const visible = filterLocally
     ? options.filter((option) => matches(option.label, query))
     : options;
   const grouped = options.some((item) => item.group !== undefined);
   const actions: ListGroup[] = createItem
-    ? [{ id: 'multi-select-actions', label: actionsLabel, children: [createItem], actions: true }]
+    ? [
+        {
+          id: 'multi-select-actions',
+          label: actionsLabel,
+          children: [createItem],
+          actions: 'create',
+        },
+      ]
     : [];
+  const bulkActions: ListGroup[] =
+    grouped && selectAllItem
+      ? [
+          {
+            id: 'multi-select-bulk-actions',
+            label: bulkActionsLabel,
+            children: [selectAllItem],
+            actions: 'bulk',
+          },
+        ]
+      : [];
   const items: ListItem[] = grouped
     ? [
+        ...bulkActions,
         ...Array.from(new Set(visible.map((item) => item.group ?? ''))).map((group) => ({
           id: groupKey(group),
           label: group,
-          children: visible.filter((item) => (item.group ?? '') === group),
+          children: [
+            // A group toggle is the first row of a group that has a visible option.
+            ...(groupSelect &&
+            group !== '' &&
+            visibleRows.some((item) => (item.group ?? '') === group)
+              ? [makeBulkItem({ kind: 'group', group }, group)]
+              : []),
+            ...visible.filter((item) => (item.group ?? '') === group),
+          ],
         })),
         ...actions,
       ]
-    : createItem
-      ? [...visible, createItem]
-      : [...visible];
+    : [...(selectAllItem ? [selectAllItem] : []), ...visible, ...(createItem ? [createItem] : [])];
   return { items, rowCount: visible.length + (createItem ? 1 : 0), filtering };
 }
+
+// A bulk row has nothing to act on, or the limit is full and it would only add.
+function bulkDisabledKeys(
+  items: readonly ListItem[],
+  visible: readonly Option[],
+  state: ReturnType<typeof useMultiSelect>
+) {
+  const rows = items.flatMap((entry) => ('children' in entry ? entry.children : [entry]));
+  return rows.flatMap((row) => {
+    const target = isBulkItem(row) ? parseBulkKey(bulkKeyOf(row)) : null;
+    if (!target) return [];
+    const scope =
+      target.kind === 'group'
+        ? visible.filter((item) => (item.group ?? '') === target.group)
+        : visible;
+    const status = state.getGroupState(scope);
+    const full =
+      state.maxSelected !== undefined &&
+      state.value.length >= state.maxSelected &&
+      status.state !== 'all';
+    return status.total === 0 || full ? [bulkKey(target)] : [];
+  });
+}
+const bulkKeyOf = (item: Option) => String(item.value).slice(1);
 
 function Provider({ children, presentation }: { children: ReactNode; presentation: Presentation }) {
   const state = useMultiSelect();
   const { query, onSearchChange, selectFromList, createItem, createFromList, queryRevision } =
     useMultiSelectSearchOwner();
   const { contains } = useFilter({ sensitivity: 'base' });
+  const visible = useMemo(
+    () => visibleOptions(state.options, query, state.filter, contains),
+    [state.options, query, state.filter, contains]
+  );
+  const { setVisibleOptions } = state;
+  useEffect(() => setVisibleOptions(visible), [setVisibleOptions, visible]);
+  const bulkReady = !state.loading && visible.length > 0;
+  const bulkActive = state.bulkParts.selectAll || state.bulkParts.groupSelect;
   const searchContext = useMemo(
     () => ({ query, onSearchChange, queryRevision }),
     [query, onSearchChange, queryRevision]
@@ -211,6 +296,16 @@ function Provider({ children, presentation }: { children: ReactNode; presentatio
   const setValue = (next: readonly (string | number)[]) => {
     if (highlightTimer.current) clearTimeout(highlightTimer.current);
     if (state.formResetting.current) return;
+    // A bulk row is an action: never selected, the list and the search text stay as they are.
+    const bulk = next.map((key) => parseBulkKey(String(key))).find((target) => target !== null);
+    if (bulk) {
+      state.toggleGroup(
+        bulk.kind === 'group'
+          ? visible.filter((item) => (item.group ?? '') === bulk.group)
+          : visible
+      );
+      return;
+    }
     // The Create row is never part of the selection: run onCreate and let its result decide.
     if (next.some((key) => String(key) === CREATE_KEY)) {
       createFromList();
@@ -252,12 +347,20 @@ function Provider({ children, presentation }: { children: ReactNode; presentatio
     query,
     matches: contains,
     createItem,
-    filterLocally: state.filter && state.creatable,
-    filtering: state.filter && !state.creatable ? 'library' : 'controlled',
+    filterLocally: state.filter && (state.creatable || bulkActive),
+    filtering: state.filter && !state.creatable && !bulkActive ? 'library' : 'controlled',
     actionsLabel: state.labels.actions,
+    bulkActionsLabel: state.labels.bulkActions,
+    selectAllItem:
+      bulkReady && state.bulkParts.selectAll
+        ? makeBulkItem({ kind: 'all' }, state.labels.selectAll)
+        : null,
+    groupSelect: bulkReady && state.bulkParts.groupSelect,
+    visible,
   });
   const disabledKeys = [
     ...(state.creating ? [CREATE_KEY] : []),
+    ...bulkDisabledKeys(listModel.items, visible, state),
     ...state.options
       .filter(
         (item) =>
@@ -302,9 +405,13 @@ function Provider({ children, presentation }: { children: ReactNode; presentatio
     );
   return (
     <MultiSelectSearchProvider value={searchContext}>
-      <ListModelContext.Provider value={listModel}>
-        <ListStateRefContext.Provider value={listStateRef}>{control}</ListStateRefContext.Provider>
-      </ListModelContext.Provider>
+      <VisibleOptionsProvider value={visible}>
+        <ListModelContext.Provider value={listModel}>
+          <ListStateRefContext.Provider value={listStateRef}>
+            {control}
+          </ListStateRefContext.Provider>
+        </ListModelContext.Provider>
+      </VisibleOptionsProvider>
     </MultiSelectSearchProvider>
   );
 }
@@ -609,22 +716,42 @@ export function MultiSelectSearch(props: ComponentProps<'input'>) {
 export function MultiSelectList({
   children,
   createItem,
+  bulkItem,
+  selectAll = false,
+  groupSelect = false,
 }: {
   children: (option: Option) => ReactNode;
   /** Customize the Create row. Defaults to `<MultiSelectCreate item={item} />`. */
   createItem?: (item: Option) => ReactNode;
+  /** Customize the Select all and group toggle rows. Defaults to `<MultiSelectBulkItem item={item} />`. */
+  bulkItem?: (item: Option) => ReactNode;
+  /** Adds a Select all / Deselect all row on top of the list. */
+  selectAll?: BooleanProp;
+  /** Turns each group header into a tri-state toggle for the options of the group. */
+  groupSelect?: BooleanProp;
 }) {
   const presentation = usePresentation();
   const model = useListModel();
+  const { registerBulkParts } = useMultiSelect();
+  useEffect(
+    () => registerBulkParts({ selectAll, groupSelect }),
+    [registerBulkParts, selectAll, groupSelect]
+  );
   const renderItem = (item: Option) =>
-    isCreateItem(item)
-      ? (createItem?.(item) ?? <MultiSelectCreate key={CREATE_KEY} item={item} />)
-      : children(item);
+    isBulkItem(item)
+      ? (bulkItem?.(item) ?? <MultiSelectBulkItem key={bulkKeyOf(item)} item={item} />)
+      : isCreateItem(item)
+        ? (createItem?.(item) ?? <MultiSelectCreate key={CREATE_KEY} item={item} />)
+        : children(item);
   const renderEntry = (item: ListItem) =>
     'children' in item ? (
       <ListBoxSection id={item.id} items={item.children} data-slot="multi-select-group">
         <Header
-          className={item.actions ? 'sr-only' : 'px-2 py-1.5 text-xs text-muted-foreground'}
+          className={
+            item.actions || item.children.some(isBulkItem)
+              ? 'sr-only'
+              : 'px-2 py-1.5 text-xs text-muted-foreground'
+          }
           data-slot="multi-select-label"
         >
           {item.label}
@@ -686,6 +813,35 @@ export function MultiSelectCreate({
       />
       <span className="min-w-0 truncate">{item.label}</span>
     </>
+  );
+  return presentation === 'trigger' ? (
+    <SelectItem {...props}>{content}</SelectItem>
+  ) : (
+    <ComboboxItem {...props}>{content}</ComboboxItem>
+  );
+}
+export interface MultiSelectBulkItemProps {
+  item: Option;
+  /** Replace the row content. A function receives the tri-state and the action text. */
+  children?: ReactNode | ((state: MultiSelectBulkState) => ReactNode);
+}
+
+/**
+ * The Select all row and the group toggles. They are option rows that act instead of being
+ * selected: the state is in the accessible name and `data-state` (all, some, none), not in
+ * `aria-checked`. `MultiSelectList` renders them when `selectAll` / `groupSelect` is set.
+ */
+export function MultiSelectBulkItem({ item, children }: MultiSelectBulkItemProps) {
+  const presentation = usePresentation();
+  const { bulk } = useBulkRow(item);
+  const props = {
+    id: bulkKeyOf(item),
+    textValue: bulk.label,
+    'data-slot': bulk.kind === 'all' ? 'multi-select-select-all' : 'multi-select-group-select',
+    'data-state': bulk.state,
+  };
+  const content = (typeof children === 'function' ? children(bulk) : children) ?? (
+    <MultiSelectBulkContent bulk={bulk} />
   );
   return presentation === 'trigger' ? (
     <SelectItem {...props}>{content}</SelectItem>

@@ -23,6 +23,51 @@ export function createItemQuery(item: unknown): string | undefined {
 export function isCreateItem(item: unknown): boolean {
   return typeof item === 'object' && item !== null && createItems.has(item);
 }
+// Bulk rows ("Select all", a group toggle) are internal option rows like Create: they travel
+// through each base's collection, are never part of the selection and never reach the form.
+// Their value/key encodes what they act on, so no lookup table is needed.
+export const BULK_KEY_PREFIX = 'multi-select-bulk:';
+const BULK_VALUE_PREFIX = '\u0000' + BULK_KEY_PREFIX;
+export type BulkTarget = { kind: 'all' } | { kind: 'group'; group: string };
+export const bulkKey = (target: BulkTarget) =>
+  target.kind === 'all'
+    ? `${BULK_KEY_PREFIX}all`
+    : `${BULK_KEY_PREFIX}group:${encodeURIComponent(target.group)}`;
+export function parseBulkKey(key: string): BulkTarget | null {
+  if (!key.startsWith(BULK_KEY_PREFIX)) return null;
+  const rest = key.slice(BULK_KEY_PREFIX.length);
+  if (rest === 'all') return { kind: 'all' };
+  return rest.startsWith('group:')
+    ? { kind: 'group', group: decodeURIComponent(rest.slice('group:'.length)) }
+    : null;
+}
+export function makeBulkItem(
+  target: BulkTarget,
+  label: string
+): MultiSelectOption<MultiSelectValue> {
+  return { value: `\u0000${bulkKey(target)}`, label };
+}
+/** What a bulk row acts on, or null for any other item. */
+export function bulkItemTarget(item: unknown): BulkTarget | null {
+  if (typeof item !== 'object' || item === null || !('value' in item)) return null;
+  const value = (item as { value: unknown }).value;
+  return typeof value === 'string' && value.startsWith(BULK_VALUE_PREFIX)
+    ? parseBulkKey(value.slice(1))
+    : null;
+}
+export const isBulkItem = (item: unknown) => bulkItemTarget(item) !== null;
+/** The options a search leaves on screen. Consumer-owned options (`filter` false) are all visible. */
+export function visibleOptions<O extends { label: string }>(
+  options: readonly O[],
+  query: string,
+  filter: boolean,
+  matches: (text: string, query: string) => boolean
+): O[] {
+  return filter ? options.filter((option) => matches(option.label, query)) : [...options];
+}
+const VisibleOptionsContext = createContext<readonly MultiSelectOption<MultiSelectValue>[]>([]);
+export const VisibleOptionsProvider = VisibleOptionsContext.Provider;
+export const useVisibleOptions = () => useContext(VisibleOptionsContext);
 export const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const hasEnabledActiveOption = (input: HTMLInputElement) => {

@@ -20,11 +20,13 @@ import {
 
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
 import {
+  bulkItemTarget,
   escapeRegExp,
   hasEnabledActiveOption,
   makeCreateItem,
   sameText,
   useMultiSelectSearch,
+  useVisibleOptions,
 } from '@/registry/shared/lib/multi-select-search';
 
 export type MultiSelectValue = string | number;
@@ -63,6 +65,18 @@ export interface MultiSelectLabels {
   tagInvalid: (tag: string) => string;
   /** Announced after several tags were pasted at once. */
   tagsAdded: (added: number, skipped: number, count: number) => string;
+  /** The Select all row, while some visible option is not selected. */
+  selectAll: string;
+  /** The Select all row, once every visible option is selected. */
+  deselectAll: string;
+  /** A group toggle row, while some option of the group is not selected. */
+  selectGroup: (group: string) => string;
+  /** A group toggle row, once every option of the group is selected. */
+  deselectGroup: (group: string) => string;
+  /** Screen reader text of a partly selected group toggle. */
+  groupProgress: (selected: number, total: number) => string;
+  /** Accessible name of the group that holds the Select all row when options are grouped. */
+  bulkActions: string;
 }
 
 const defaultMultiSelectLabels: MultiSelectLabels = {
@@ -85,6 +99,12 @@ const defaultMultiSelectLabels: MultiSelectLabels = {
   tagInvalid: (tag) => `${tag} cannot be added`,
   tagsAdded: (added, skipped, count) =>
     `${added} added${skipped ? `, ${skipped} skipped` : ''}, ${count} selected`,
+  selectAll: 'Select all',
+  deselectAll: 'Deselect all',
+  selectGroup: (group) => `Select ${group}`,
+  deselectGroup: (group) => `Deselect ${group}`,
+  groupProgress: (selected, total) => `${selected} of ${total} selected`,
+  bulkActions: 'Bulk actions',
 };
 
 const emptyValues: readonly MultiSelectValue[] = [];
@@ -205,6 +225,19 @@ export type MultiSelectRootProps<T extends MultiSelectValue = string> = MultiSel
 export type MultiSelectInternalProps<T extends MultiSelectValue = string> =
   MultiSelectBaseProps<T> & MultiSelectFreeTagProps & { presentation?: Presentation };
 
+export type MultiSelectGroupState = 'all' | 'some' | 'none';
+export interface MultiSelectGroupStatus {
+  state: MultiSelectGroupState;
+  /** Selected options among the eligible ones (enabled) of the group. */
+  selected: number;
+  /** Eligible (enabled) options of the group. */
+  total: number;
+}
+export interface MultiSelectBulkParts {
+  selectAll: boolean;
+  groupSelect: boolean;
+}
+
 interface MultiSelectContextValue {
   options: readonly MultiSelectOption<MultiSelectValue>[];
   value: readonly MultiSelectValue[];
@@ -234,6 +267,25 @@ interface MultiSelectContextValue {
   cancelCreate: () => void;
   /** Adds typed or pasted tags. Calls `onCommitted` once the selection was confirmed. */
   addTags: (tokens: readonly string[], onCommitted?: () => void) => void;
+  /**
+   * Selects every enabled option that is visible (passes the search, loaded) up to `maxSelected`.
+   * Pass `items` to act on your own list. Announces the new count once. Returns true when it changed.
+   */
+  selectAll: (items?: readonly MultiSelectOption<MultiSelectValue>[]) => boolean;
+  /** Clears the whole selection, free and created values included. Announces the count once. */
+  clearAll: () => boolean;
+  /**
+   * Selects the enabled options of `items` that are not selected yet (up to `maxSelected`), or
+   * deselects them when all are selected. Announces the new count once. Returns true when it changed.
+   */
+  toggleGroup: (items: readonly MultiSelectOption<MultiSelectValue>[]) => boolean;
+  /** Tri-state of `items`: all, some or none of the enabled options selected. */
+  getGroupState: (items: readonly MultiSelectOption<MultiSelectValue>[]) => MultiSelectGroupStatus;
+  /** Internal: the providers tell the root which options the search leaves visible. */
+  setVisibleOptions: (items: readonly MultiSelectOption<MultiSelectValue>[]) => void;
+  /** Internal: which bulk rows the list renders. */
+  bulkParts: MultiSelectBulkParts;
+  registerBulkParts: (parts: Partial<MultiSelectBulkParts>) => void;
   setValue: (value: MultiSelectValue[]) => void;
   removeValue: (value: MultiSelectValue, restoreFocus?: boolean) => void;
   /** Applies a selection coming from the option list. Returns true when it changed. */
@@ -725,6 +777,119 @@ function useSelectedOptions<T extends MultiSelectValue>(
   return { selectedOptionCache, selectedOptions };
 }
 
+// The bulk helpers: select the visible options, toggle a group, clear everything. Each change is one
+// selection update with one announcement.
+function useBulkActions(args: {
+  options: readonly MultiSelectOption<MultiSelectValue>[];
+  selected: readonly MultiSelectValue[];
+  applyValue: (next: MultiSelectValue[], announcer: Announcer) => MultiSelectValue[] | null;
+  disabled: boolean;
+  loading: boolean;
+  maxSelected: number | undefined;
+  labels: MultiSelectLabels;
+}) {
+  const {
+    options,
+    selected,
+    applyValue,
+    disabled,
+    loading,
+    maxSelected,
+    labels: mergedLabels,
+  } = args;
+  const visibleRef = useRef<readonly MultiSelectOption<MultiSelectValue>[]>(options);
+  const setVisibleOptions = useCallback((items: readonly MultiSelectOption<MultiSelectValue>[]) => {
+    visibleRef.current = items;
+  }, []);
+  const [bulkParts, setBulkParts] = useState<MultiSelectBulkParts>({
+    selectAll: false,
+    groupSelect: false,
+  });
+  const registerBulkParts = useCallback((parts: Partial<MultiSelectBulkParts>) => {
+    setBulkParts((current) => {
+      const next = { ...current, ...parts };
+      return next.selectAll === current.selectAll && next.groupSelect === current.groupSelect
+        ? current
+        : next;
+    });
+  }, []);
+  const getGroupState = useCallback(
+    (items: readonly MultiSelectOption<MultiSelectValue>[]): MultiSelectGroupStatus => {
+      const current = new Set<MultiSelectValue>(selected);
+      const eligible = items.filter((option) => !option.disabled);
+      const count = eligible.filter((option) => current.has(option.value)).length;
+      return {
+        state:
+          eligible.length > 0 && count === eligible.length ? 'all' : count === 0 ? 'none' : 'some',
+        selected: count,
+        total: eligible.length,
+      };
+    },
+    [selected]
+  );
+  const toggleItems = useCallback(
+    (items: readonly MultiSelectOption<MultiSelectValue>[], select: boolean) => {
+      if (loading || disabled) return false;
+      // One message for a whole bulk change, never one per option.
+      const announceBulk: Announcer = (_previous, next) => mergedLabels.selectedCount(next.length);
+      const eligible = items.filter((option) => !option.disabled);
+      if (!select) {
+        const drop = new Set(eligible.map((option) => option.value));
+        return (
+          applyValue(
+            selected.filter((item) => !drop.has(item)),
+            announceBulk
+          ) !== null
+        );
+      }
+      const current = new Set<MultiSelectValue>(selected);
+      const room =
+        maxSelected === undefined ? Infinity : Math.max(0, maxSelected - selected.length);
+      const added = new Set<MultiSelectValue>();
+      for (const option of eligible) {
+        if (added.size >= room) break;
+        if (!current.has(option.value) && !added.has(option.value)) added.add(option.value);
+      }
+      return added.size > 0 && applyValue([...selected, ...added], announceBulk) !== null;
+    },
+    [applyValue, disabled, loading, maxSelected, mergedLabels, selected]
+  );
+  const selectAll = useCallback(
+    (items?: readonly MultiSelectOption<MultiSelectValue>[]) =>
+      toggleItems(items ?? visibleRef.current, true),
+    [toggleItems]
+  );
+  const toggleGroup = useCallback(
+    (items: readonly MultiSelectOption<MultiSelectValue>[]) =>
+      toggleItems(items, getGroupState(items).state !== 'all'),
+    [getGroupState, toggleItems]
+  );
+  const clearAll = useCallback(() => {
+    if (disabled) return false;
+    return applyValue([], (_previous, next) => mergedLabels.selectedCount(next.length)) !== null;
+  }, [applyValue, disabled, mergedLabels]);
+  return useMemo(
+    () => ({
+      selectAll,
+      clearAll,
+      toggleGroup,
+      getGroupState,
+      setVisibleOptions,
+      bulkParts,
+      registerBulkParts,
+    }),
+    [
+      selectAll,
+      clearAll,
+      toggleGroup,
+      getGroupState,
+      setVisibleOptions,
+      bulkParts,
+      registerBulkParts,
+    ]
+  );
+}
+
 export function MultiSelectRoot<T extends MultiSelectValue = string>({
   presentation = 'chips',
   freeTags: freeTagsProp = false,
@@ -882,6 +1047,15 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     setExtraLabels,
     proposedRef,
   });
+  const bulk = useBulkActions({
+    options,
+    selected,
+    applyValue,
+    disabled,
+    loading,
+    maxSelected,
+    labels: mergedLabels,
+  });
   const handleReset = () => {
     pendingAnnouncement.current = null;
     // A create still running must not touch the restored selection.
@@ -949,6 +1123,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       requestCreate,
       cancelCreate,
       addTags,
+      ...bulk,
       setValue,
       removeValue,
       commitSelection,
@@ -975,6 +1150,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
       requestCreate,
       cancelCreate,
       addTags,
+      bulk,
       setValue,
       removeValue,
       commitSelection,
@@ -1032,5 +1208,97 @@ export function MultiSelectLoadingRow() {
       />
       {labels.loading}
     </div>
+  );
+}
+
+export interface MultiSelectBulkState {
+  kind: 'all' | 'group';
+  /** The group a group toggle acts on. */
+  group?: string;
+  /** Tri-state of the options the row acts on. */
+  state: MultiSelectGroupState;
+  selected: number;
+  total: number;
+  /** The accessible action text, for example "Select all" or "Deselect Fruits". */
+  label: string;
+}
+
+/** State of a Select all or group toggle row, read from the options the search leaves visible. */
+export function useBulkRow(item: MultiSelectOption<MultiSelectValue>) {
+  const { getGroupState, labels, maxSelected, value } = useMultiSelect();
+  const visible = useVisibleOptions();
+  const target = bulkItemTarget(item) ?? { kind: 'all' as const };
+  const group = target.kind === 'group' ? target.group : undefined;
+  const items = group === undefined ? visible : visible.filter((o) => (o.group ?? '') === group);
+  const status = getGroupState(items);
+  const bulk: MultiSelectBulkState = {
+    kind: target.kind,
+    group,
+    ...status,
+    label:
+      group === undefined
+        ? status.state === 'all'
+          ? labels.deselectAll
+          : labels.selectAll
+        : status.state === 'all'
+          ? labels.deselectGroup(group)
+          : labels.selectGroup(group),
+  };
+  // Nothing to act on, or the limit is full and the row would only add.
+  const full = maxSelected !== undefined && value.length >= maxSelected && status.state !== 'all';
+  return { bulk, disabled: status.total === 0 || full };
+}
+
+/** Default content of a bulk row: a tri-state box and the text. The box is decorative. */
+export function MultiSelectBulkContent({ bulk }: { bulk: MultiSelectBulkState }) {
+  const { labels } = useMultiSelect();
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        data-slot="multi-select-bulk-indicator"
+        data-state={bulk.state}
+        className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-input text-primary-foreground data-[state=all]:border-primary data-[state=all]:bg-primary data-[state=some]:border-primary data-[state=some]:bg-primary"
+      >
+        {bulk.state === 'all' && (
+          <IconPlaceholder
+            lucide="CheckIcon"
+            tabler="IconCheck"
+            hugeicons="Tick02Icon"
+            phosphor="CheckIcon"
+            remixicon="RiCheckLine"
+            className="size-3"
+          />
+        )}
+        {bulk.state === 'some' && (
+          <IconPlaceholder
+            lucide="MinusIcon"
+            tabler="IconMinus"
+            hugeicons="MinusSignIcon"
+            phosphor="MinusIcon"
+            remixicon="RiSubtractLine"
+            className="size-3"
+          />
+        )}
+      </span>
+      {bulk.group === undefined ? (
+        <span className="min-w-0 truncate">{bulk.label}</span>
+      ) : (
+        <>
+          <span aria-hidden="true" className="min-w-0 truncate font-medium">
+            {bulk.group}
+          </span>
+          <span className="sr-only">{bulk.label}</span>
+        </>
+      )}
+      {bulk.state === 'some' && (
+        <span className="sr-only">{labels.groupProgress(bulk.selected, bulk.total)}</span>
+      )}
+      {bulk.group !== undefined && (
+        <span aria-hidden="true" className="ml-auto text-xs text-muted-foreground tabular-nums">
+          {bulk.selected}/{bulk.total}
+        </span>
+      )}
+    </>
   );
 }
