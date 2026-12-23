@@ -15,6 +15,7 @@ import {
   type ComponentType,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from 'react';
 
 import {
@@ -143,7 +144,8 @@ interface InternalContext extends FileDropzoneState {
   /** Returns a check that turns false when the intake was cancelled by a reset, a clear, unmount or disabling. */
   beginIntake: () => () => boolean;
   syncVersion: number;
-  setMirror: (input: HTMLInputElement | null) => void;
+  /** Counts a hidden mirror input in or out, so the owners of all of them can reset the value. */
+  trackMirror: (input: HTMLInputElement, present: boolean) => void;
   setTrigger: (element: HTMLElement | null) => void;
   registerRemove: (id: string, element: HTMLElement | null) => void;
   removeWithFocus: (id: string) => void;
@@ -326,19 +328,22 @@ function useAnnouncer() {
  * cancelled the reset. The owner is resolved when the reset is dispatched, because the browser
  * can change it without a render: a form mounted later, or replaced by one with the same id.
  */
-function useFormReset(resolveOwner: () => HTMLFormElement | null, onReset: () => void) {
+function useFormReset(
+  resolveOwners: () => (HTMLFormElement | null)[],
+  root: RefObject<HTMLElement | null>,
+  onReset: () => void
+) {
   const latestReset = useRef(onReset);
-  const latestOwner = useRef(resolveOwner);
+  const latestOwners = useRef(resolveOwners);
   useEffect(() => {
     latestReset.current = onReset;
-    latestOwner.current = resolveOwner;
+    latestOwners.current = resolveOwners;
   });
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   // Other listeners run after this one, so the outcome of the reset is read on the next task.
   const schedule = useCallback((event: Event) => {
-    if (!(event.target instanceof HTMLFormElement) || event.target !== latestOwner.current()) {
-      return;
-    }
+    const { target } = event;
+    if (!(target instanceof HTMLFormElement) || !latestOwners.current().includes(target)) return;
     const timer = setTimeout(() => {
       timers.current.delete(timer);
       if (!event.defaultPrevented) latestReset.current();
@@ -348,13 +353,17 @@ function useFormReset(resolveOwner: () => HTMLFormElement | null, onReset: () =>
   useEffect(() => {
     const controller = new AbortController();
     const pending = timers.current;
-    document.addEventListener('reset', schedule, { capture: true, signal: controller.signal });
+    const options = { capture: true, signal: controller.signal };
+    document.addEventListener('reset', schedule, options);
+    // A reset does not cross a shadow boundary, so a dropzone inside one listens there too.
+    const scope = root.current?.getRootNode();
+    if (scope instanceof ShadowRoot) scope.addEventListener('reset', schedule, options);
     return () => {
       controller.abort();
       for (const timer of pending) clearTimeout(timer);
       pending.clear();
     };
-  }, [schedule]);
+  }, [schedule, root]);
 }
 
 /** Where focus goes when a Remove button leaves the page: the next Remove, the previous one or Browse. */
@@ -430,9 +439,10 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
 /** Tracks the root element and the hidden mirror input, and forwards the root ref. */
 function useRoot(ref: Ref<HTMLDivElement> | undefined) {
   const root = useRef<HTMLDivElement | null>(null);
-  const mirror = useRef<HTMLInputElement | null>(null);
-  const setMirror = useCallback((input: HTMLInputElement | null) => {
-    mirror.current = input;
+  const mirrors = useRef(new Set<HTMLInputElement>());
+  const trackMirror = useCallback((input: HTMLInputElement, present: boolean) => {
+    if (present) mirrors.current.add(input);
+    else mirrors.current.delete(input);
   }, []);
   const setRoot = useCallback(
     (element: HTMLDivElement | null) => {
@@ -441,7 +451,7 @@ function useRoot(ref: Ref<HTMLDivElement> | undefined) {
     },
     [ref]
   );
-  return { root, setRoot, mirror, setMirror };
+  return { root, setRoot, mirrors, trackMirror };
 }
 
 /** The ids of the optional text parts that are mounted, so Browse only points at what exists. */
@@ -481,7 +491,7 @@ function FileDropzone({
   const [isDragging, setDragging] = useState(false);
   const registered = useRegisteredParts();
   const [syncVersion, setSyncVersion] = useState(0);
-  const { root, setRoot, mirror, setMirror } = useRoot(ref);
+  const { root, setRoot, mirrors, trackMirror } = useRoot(ref);
   const baseId = useId();
 
   const { labels, constraints } = useResolvedLabels(labelOverrides, {
@@ -644,10 +654,14 @@ function FileDropzone({
     return () => isMounted.current && started === generation.current && !latest.current.disabled;
   }, []);
 
-  // A native form reset restores the default value. The owner is the hidden input's own form, which
-  // may sit outside the root, and the enclosing form only when there is no hidden input.
+  // A native form reset restores the default value. The owners are the forms of the hidden inputs,
+  // which may sit outside the root, and the enclosing form only when there is no hidden input.
   useFormReset(
-    () => (mirror.current ? mirror.current.form : (root.current?.closest('form') ?? null)),
+    () =>
+      mirrors.current.size > 0
+        ? Array.from(mirrors.current, (input) => input.form)
+        : [root.current?.closest('form') ?? null],
+    root,
     () => {
       if (!isMounted.current) return;
       const current = latest.current;
@@ -690,7 +704,7 @@ function FileDropzone({
       setDragging,
       beginIntake,
       syncVersion,
-      setMirror,
+      trackMirror,
       setTrigger,
       registerRemove,
       removeWithFocus,
@@ -719,7 +733,7 @@ function FileDropzone({
       setTrigger,
       registerRemove,
       removeWithFocus,
-      setMirror,
+      trackMirror,
     ]
   );
 
@@ -918,15 +932,16 @@ function FileDropzoneInput({
   form?: string;
   ref?: Ref<HTMLInputElement>;
 }) {
-  const { files, disabled, multiple, syncVersion, setMirror } = useFileDropzoneInternal();
+  const { files, disabled, multiple, syncVersion, trackMirror } = useFileDropzoneInternal();
   const element = useRef<HTMLInputElement | null>(null);
   const setElement = useCallback(
     (input: HTMLInputElement | null) => {
+      if (element.current) trackMirror(element.current, false);
       element.current = input;
-      setMirror(input);
+      if (input) trackMirror(input, true);
       assignRef(ref, input);
     },
-    [ref, setMirror]
+    [ref, trackMirror]
   );
   useEffect(() => {
     const input = element.current;
