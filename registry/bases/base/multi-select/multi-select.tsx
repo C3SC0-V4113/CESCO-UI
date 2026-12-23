@@ -136,6 +136,8 @@ function Provider({
     createFromList,
     queryRevision,
     isStaleClear,
+    armStaleClear,
+    disarmStaleClear,
   } = search;
   const searchValue = useMemo(
     () => ({ query, onSearchChange, queryRevision }),
@@ -198,7 +200,14 @@ function Provider({
               (presentation !== 'chips' || state.keepSearchOnSelect || !selectionCommitted.current)
             )
               eventDetails.cancel();
-            else setOpen(nextOpen);
+            else {
+              if (nextOpen) disarmStaleClear();
+              setOpen(nextOpen);
+            }
+          }}
+          onOpenChangeComplete={() => {
+            // The primitive's own clear follows this callback synchronously, so end the guard after it.
+            queueMicrotask(disarmStaleClear);
           }}
           onInputValueChange={(next, eventDetails) => {
             if (eventDetails.isItemPress) {
@@ -229,7 +238,10 @@ function Provider({
               selectionCommitted.current = false;
               createFromList((cleared) => {
                 selectionCommitted.current = true;
-                if (presentation === 'chips' && cleared) setOpen(false);
+                if (presentation === 'chips' && cleared) {
+                  armStaleClear();
+                  setOpen(false);
+                }
               });
               return;
             }
@@ -248,8 +260,10 @@ function Provider({
                   presentation === 'chips' &&
                   !state.keepSearchOnSelect &&
                   queryAtSelection.trim() !== ''
-                )
+                ) {
+                  armStaleClear();
                   setOpen(false);
+                }
               });
             } else state.setValue(next);
           }}

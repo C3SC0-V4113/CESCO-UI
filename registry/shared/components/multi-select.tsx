@@ -338,6 +338,16 @@ export function useMultiSelectSearchOwner() {
     },
     [inputValue, onInputValueChange]
   );
+  /**
+   * Call right before the adapter closes the list after clearing the text. Until the close cycle
+   * ends, the primitive's own clear is dropped when the text was set again meanwhile.
+   */
+  const armStaleClear = () => {
+    staleClearGuard.current = true;
+  };
+  const disarmStaleClear = () => {
+    staleClearGuard.current = false;
+  };
   /** True for a primitive clear that only reports the close of a Create, after the text moved on. */
   const isStaleClear = (next: string, reason: string) => {
     const stale = staleClearGuard.current && next === '' && reason === 'input-clear';
@@ -375,10 +385,8 @@ export function useMultiSelectSearchOwner() {
     requestCreate(activation, () => {
       const unchanged = queryRef.current.trim() === activation;
       const cleared = !keepSearchOnSelect && unchanged;
-      if (cleared) {
-        onSearchChange('');
-        staleClearGuard.current = true;
-      } else if (keepSearchOnSelect && unchanged) setDoneQuery(activation);
+      if (cleared) onSearchChange('');
+      else if (keepSearchOnSelect && unchanged) setDoneQuery(activation);
       onCommitted?.(cleared);
     });
   };
@@ -392,6 +400,8 @@ export function useMultiSelectSearchOwner() {
     createFromList,
     queryRevision,
     isStaleClear,
+    armStaleClear,
+    disarmStaleClear,
   };
 }
 
