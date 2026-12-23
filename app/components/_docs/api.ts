@@ -1016,7 +1016,7 @@ export const dateRangePickerApi: ApiProp[] = [
     type: '(iso: string) => boolean',
     defaultValue: 'undefined',
     description:
-      'Marks a date as unavailable. It is disabled in the calendar, and a range that would cross it cannot be picked there (React Aria disables the days past it, and the other bases ignore the click). Presets with an unavailable end, or an unavailable day inside (up to a year), are disabled. A typed unavailable end is committed and reported as "unavailable".',
+      'Marks a date as unavailable. It is disabled in the calendar, and a range that would cross it cannot be picked there (the days past it are disabled while the first click is open, and React Aria also refuses a range picked across months with an announcement). Presets with an unavailable end, or an unavailable day inside (up to 3660 days, longer ones are refused), are disabled. A typed unavailable end is committed and reported as "unavailable".',
   },
   {
     name: 'locale',
@@ -1095,7 +1095,7 @@ export const dateRangePickerApi: ApiProp[] = [
     type: 'Partial<DateRangePickerLabels>',
     defaultValue: 'English strings',
     description:
-      'Strings that no part renders: announcements (selectedRange, draftStart, cleared, rejectUnparseable), the hidden hint, the close button, the default preset names (today, yesterday, last7Days, last30Days, thisWeek, thisMonth, lastMonth, yearToDate) and the calendar names (todayPrefix, selectedSuffix, previousMonth, nextMonth, navigation, monthDropdown, yearDropdown, weekNumber, weekNumberHeader). Names of parts you render are aria-label props instead. On React Aria the calendar names are ignored: its calendar localizes them from the locale, and it announces the chosen range and the first click itself, so draftStart is not used there.',
+      'Strings that no part renders: announcements (selectedRange, draftStart, rangeUnavailable, cleared, rejectUnparseable), the hidden hint, the close button, the default preset names (today, yesterday, last7Days, last30Days, thisWeek, thisMonth, lastMonth, yearToDate) and the calendar names (todayPrefix, selectedSuffix, previousMonth, nextMonth, navigation, monthDropdown, yearDropdown, weekNumber, weekNumberHeader). Names of parts you render are aria-label props instead. On React Aria the calendar names are ignored: its calendar localizes them from the locale, and it announces the chosen range and the first click itself, so draftStart is not used there. rangeUnavailable is spoken on React Aria only, when a range picked across months holds an unavailable day.',
   },
   {
     name: 'onTextReject',
@@ -1187,6 +1187,6 @@ export const dateRangePickerPartsApi: ApiProp[] = [
     type: '() => DateRangePickerState',
     defaultValue: '—',
     description:
-      'For custom parts: value, setValue, clear, open, setOpen, startText, endText, locale, weekStartsOn, today(), min, max, isDisabled(iso), format(iso), formatExample, invalidReason (null, "out-of-range", "unavailable" or "order"), draft (the start of an unfinished click; always null on React Aria), disabled and readOnly.',
+      'For custom parts: value, setValue, clear, open, setOpen, startText, endText, locale, weekStartsOn, today(), min, max, isDisabled(iso), format(iso), formatExample, invalidReason (null, "out-of-range", "unavailable" or "order"), draft (the start of an unfinished click, on every base), disabled and readOnly.',
   },
 ];

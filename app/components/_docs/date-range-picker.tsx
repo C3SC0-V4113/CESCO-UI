@@ -166,7 +166,10 @@ export function DateRangePickerDocsPage({ base }: { base: ComponentBase }) {
             In the calendar the first click starts a range and is not emitted. The second click
             commits both ends and closes. A click before the first swaps them. With a complete range
             open, a click starts a new one instead of extending it. Escape or an outside click
-            discards an unfinished click. A range cannot cross an unavailable day.
+            discards an unfinished click. A range cannot cross an unavailable day: while a start is
+            chosen, the days past one are disabled, and React Aria also refuses a range picked
+            across months with an announcement. A committed range with one end shows that day, and
+            the next click starts a new range.
           </li>
           <li>
             If the typed end is before the start, the calendar shows the two in order while the
@@ -188,12 +191,22 @@ export function DateRangePickerDocsPage({ base }: { base: ComponentBase }) {
             presets do not animate.
           </li>
           <li>
-            On Base UI and Radix the picker announces the first click and the chosen range through a
-            polite live region. React Aria&apos;s calendar announces both itself, so on that base
-            the region speaks for presets, clear and rejected text only. React Aria also localizes
-            the calendar names from the locale and ignores those entries of <code>labels</code>, and
-            it marks today from the real clock, not from <code>today</code> or <code>timeZone</code>
-            .
+            On every base the picker tracks the first click as <code>draft</code>. On Base UI and
+            Radix it announces the first click and the chosen range through a polite live region.
+            React Aria&apos;s calendar announces both itself, so on that base the region speaks for
+            presets, clear, rejected text and a refused range only. React Aria also localizes the
+            calendar names from the locale and ignores those entries of <code>labels</code>, and it
+            marks today from the real clock, not from <code>today</code> or <code>timeZone</code>.
+          </li>
+          <li>
+            Known limitation: the middle of a selected range is painted by the shipped calendar with{' '}
+            <code>bg-muted</code>, which is about 1.09:1 against the popover in the light theme and
+            1.18:1 in the dark one, below the 3:1 that WCAG 1.4.11 asks for the state of a control.
+            The ends are a filled primary (above 3:1) and the middle text keeps 4.5:1, and every day
+            in the range has <code>aria-selected</code>, so the range is also exposed to assistive
+            technology and bounded by its strong ends. The picker does not restyle the vendored
+            calendar. The upstream issue is drafted, and the e2e will assert 3:1 once the calendar
+            styling is corrected.
           </li>
           <li>
             Always show the format in text next to the field, as in With Field. The placeholders
