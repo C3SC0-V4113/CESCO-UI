@@ -983,7 +983,7 @@ export const marqueeApi: ApiProp[] = [
     type: 'div props',
     defaultValue: '—',
     description:
-      'The Provider and a plain div, with no landmark or role. Holds one MarqueeViewport, one MarqueeContent inside it and one MarqueeToggle. Give it an aria-label if the content needs a name.',
+      'The Provider and a plain div, with no landmark or role. Holds one MarqueeViewport with one MarqueeContent as its direct child, and one MarqueeToggle beside the viewport, never inside it. If the content needs a name, give the root an appropriate role together with its aria-label.',
   },
   {
     name: 'orientation',
@@ -997,7 +997,7 @@ export const marqueeApi: ApiProp[] = [
     type: "'start' | 'end'",
     defaultValue: '"start"',
     description:
-      '"start" moves the content toward the inline start: left in LTR, right in RTL (read from the dir attribute of the nearest ancestor that has one), and up when vertical. "end" is the opposite. Vertical motion does not depend on the text direction.',
+      '"start" moves the content toward the inline start: left in LTR, right in RTL (measured from the real direction of the row, so dir, dir=\"auto\" and CSS direction all work), and up when vertical. "end" is the opposite. Vertical motion does not depend on the text direction.',
   },
   {
     name: 'gap',
@@ -1018,7 +1018,7 @@ export const marqueeApi: ApiProp[] = [
     type: 'boolean, boolean, (paused: boolean) => void',
     defaultValue: 'undefined, false, undefined',
     description:
-      "The user's pause choice, controlled or uncontrolled. The marquee starts moving by default only once it is ready; isDefaultPaused starts it paused.",
+      "The user's pause choice, controlled or uncontrolled. A controlled marquee needs onPausedChange: without it Pause could do nothing, so the list stays static. The marquee starts moving by default only once it is ready; isDefaultPaused starts it paused.",
   },
   {
     name: 'MarqueeViewport attributes',

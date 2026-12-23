@@ -27,11 +27,6 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/marquee/vertical')),
     aria: lazy(() => import('../_examples/aria/marquee/vertical')),
   },
-  status: {
-    base: lazy(() => import('../_examples/base/marquee/status')),
-    radix: lazy(() => import('../_examples/radix/marquee/status')),
-    aria: lazy(() => import('../_examples/aria/marquee/status')),
-  },
 };
 
 export function MarqueeDocsPage({ base }: { base: ComponentBase }) {
@@ -53,13 +48,6 @@ export function MarqueeDocsPage({ base }: { base: ComponentBase }) {
         'The content moves along the block axis and the viewport is clipped to its size. direction="end" moves it down.',
       source: readExampleSource(base, 'marquee', 'vertical.tsx'),
       preview: renderPreview(previews.vertical),
-    },
-    status: {
-      title: 'Reading the state',
-      description:
-        'useMarquee reports the pause choice and the reduced motion preference. The marquee here starts paused.',
-      source: readExampleSource(base, 'marquee', 'status.tsx'),
-      preview: renderPreview(previews.status),
     },
   });
   const sections: PageSectionLink[] = [
@@ -123,6 +111,12 @@ export function MarqueeDocsPage({ base }: { base: ComponentBase }) {
             Up to 20 items and eight copies. A wider viewport or a longer list shows the static
             list, never a truncated one. In a vertical marquee set <code>size</code> on the
             viewport; it is the height while moving and is ignored in the static list.
+          </li>
+          <li>
+            The marquee only starts when the toggle is mounted outside the viewport and, if the
+            state is controlled, when <code>onPausedChange</code> is wired. Otherwise a toggle
+            clipped with the content, or a Pause that does nothing, would break WCAG 2.2.2, so the
+            list stays static.
           </li>
           <li>
             Resizing adds or removes copies without restarting the motion. Changing the items, the
