@@ -11,16 +11,19 @@ import {
 } from '@/app/components/_docs/code';
 import { defineExamples } from '@/app/components/_docs/types';
 
+import LabelPickerFormisch from './_examples/formisch/label-picker';
 import MoneyFieldFormisch from './_examples/formisch/money-field';
 import MultiSelectFormisch from './_examples/formisch/multi-select';
 import NumberFieldFormisch from './_examples/formisch/number-field';
 import PasswordInputFormisch from './_examples/formisch/password-input';
 import PhoneInputFormisch from './_examples/formisch/phone-input';
+import LabelPickerReactHookForm from './_examples/react-hook-form/label-picker';
 import MoneyFieldReactHookForm from './_examples/react-hook-form/money-field';
 import MultiSelectReactHookForm from './_examples/react-hook-form/multi-select';
 import NumberFieldReactHookForm from './_examples/react-hook-form/number-field';
 import PasswordInputReactHookForm from './_examples/react-hook-form/password-input';
 import PhoneInputReactHookForm from './_examples/react-hook-form/phone-input';
+import LabelPickerTanStackForm from './_examples/tanstack-form/label-picker';
 import MoneyFieldTanStackForm from './_examples/tanstack-form/money-field';
 import MultiSelectTanStackForm from './_examples/tanstack-form/multi-select';
 import NumberFieldTanStackForm from './_examples/tanstack-form/number-field';
@@ -53,6 +56,12 @@ const reactHookForm = defineExamples({
     description: 'Require between one and three selected items.',
     source: readFormExampleSource('react-hook-form', 'multi-select'),
     preview: <MultiSelectReactHookForm />,
+  },
+  'label-picker-react-hook-form': {
+    title: 'Label Picker',
+    description: 'Store label ids, create a label from the search text and require one to three.',
+    source: readFormExampleSource('react-hook-form', 'label-picker'),
+    preview: <LabelPickerReactHookForm />,
   },
   'number-field-react-hook-form': {
     title: 'Number Field',
@@ -87,6 +96,12 @@ const tanstackForm = defineExamples({
     source: readFormExampleSource('tanstack-form', 'multi-select'),
     preview: <MultiSelectTanStackForm />,
   },
+  'label-picker-tanstack-form': {
+    title: 'Label Picker',
+    description: 'Store label ids, create a label from the search text and require one to three.',
+    source: readFormExampleSource('tanstack-form', 'label-picker'),
+    preview: <LabelPickerTanStackForm />,
+  },
   'number-field-tanstack-form': {
     title: 'Number Field',
     description: 'Require a number between 1 and 99. Empty is null, never NaN.',
@@ -119,6 +134,12 @@ const formisch = defineExamples({
     description: 'Require between one and three selected items.',
     source: readFormExampleSource('formisch', 'multi-select'),
     preview: <MultiSelectFormisch />,
+  },
+  'label-picker-formisch': {
+    title: 'Label Picker',
+    description: 'Store label ids, create a label from the search text and require one to three.',
+    source: readFormExampleSource('formisch', 'label-picker'),
+    preview: <LabelPickerFormisch />,
   },
   'number-field-formisch': {
     title: 'Number Field',
