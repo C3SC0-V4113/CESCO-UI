@@ -1,0 +1,148 @@
+import { lazy, type ComponentType } from 'react';
+
+import { ComponentDocPage } from '@/app/components/_components/component-doc-page';
+import {
+  ApiReference,
+  ComponentPreview,
+  ExamplesSection,
+  FormSection,
+  InstallationSection,
+  UsageSection,
+} from '@/app/components/_components/docs-sections';
+
+import { labelPickerApi } from './api';
+import { readExampleSource } from './code';
+import { defineExamples } from './types';
+
+import type { PageSectionLink } from '@/app/components/_components/on-this-page';
+import type { ComponentBase } from '@/app/components/_components/types';
+
+const previews = {
+  default: {
+    base: lazy(() => import('../_examples/base/label-picker/default')),
+    radix: lazy(() => import('../_examples/radix/label-picker/default')),
+    aria: lazy(() => import('../_examples/aria/label-picker/default')),
+  },
+  creatable: {
+    base: lazy(() => import('../_examples/base/label-picker/creatable')),
+    radix: lazy(() => import('../_examples/radix/label-picker/creatable')),
+    aria: lazy(() => import('../_examples/aria/label-picker/creatable')),
+  },
+};
+
+export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
+  const renderPreview = (variants: Record<ComponentBase, ComponentType>) => {
+    const Preview = variants[base];
+    return <Preview />;
+  };
+  const examples = defineExamples({
+    default: {
+      title: 'Default',
+      description:
+        'Select only. You own the labels and the value is an array of label ids. Each chip and row has a decorative swatch; the name is always text.',
+      source: readExampleSource(base, 'label-picker', 'default.tsx'),
+      preview: renderPreview(previews.default),
+    },
+    creatable: {
+      title: 'Creatable',
+      description:
+        'Pass onCreate to offer a Create row. The draft carries the typed name and the next palette color (the first one no label uses, then round-robin), and the row previews that color. You assign the id and store the label.',
+      source: readExampleSource(base, 'label-picker', 'creatable.tsx'),
+      preview: renderPreview(previews.creatable),
+    },
+  });
+  const sections: PageSectionLink[] = [
+    { id: 'preview', title: 'Preview' },
+    { id: 'installation', title: 'Installation' },
+    { id: 'usage', title: 'Usage' },
+    { id: 'composition', title: 'Composition' },
+    { id: 'colors', title: 'Colors' },
+    { id: 'examples', title: 'Examples' },
+    ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
+    { id: 'form', title: 'Form' },
+    { id: 'api-reference', title: 'API reference' },
+  ];
+
+  return (
+    <ComponentDocPage
+      name="label-picker"
+      title="Label Picker"
+      description="A composable picker for your own labels, with color swatches, built on Multi Select."
+      base={base}
+      sections={sections}
+    >
+      <ComponentPreview example={examples[0]} />
+      <InstallationSection name="label-picker" />
+      <p className="text-sm text-muted-foreground">
+        Label Picker depends on <code>@cesco/multi-select</code>, so the <code>@cesco</code>{' '}
+        registry must be configured in <code>components.json</code> even when you install by URL.
+        The install also adds the <code>--label-*</code> color custom properties to your CSS.
+      </p>
+      <UsageSection
+        usage={`import {
+  LabelPickerChipList,
+  LabelPickerChips,
+  LabelPickerContent,
+  LabelPickerEmpty,
+  LabelPickerInput,
+  LabelPickerList,
+  LabelPickerRoot,
+} from '@/components/label-picker';
+
+<LabelPickerRoot options={labels} value={ids} onValueChange={setIds}>
+  <LabelPickerChips>
+    <LabelPickerChipList />
+    <LabelPickerInput aria-label="Labels" />
+  </LabelPickerChips>
+  <LabelPickerContent>
+    <LabelPickerEmpty />
+    <LabelPickerList />
+  </LabelPickerContent>
+</LabelPickerRoot>`}
+      />
+      <section id="composition" aria-labelledby="composition-heading" className="min-w-0 space-y-3">
+        <h2 id="composition-heading" className="text-xl font-semibold tracking-tight">
+          Composition
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          The parts you mount decide what the picker can do. Select-only is the usage above;{' '}
+          <code>onCreate</code> on the root adds Create. Your labels live in <code>options</code> (
+          <code>labels</code> is the UI strings), the picker keeps no copy, and the value is an
+          array of ids. The parts wrap the Multi Select parts, so search, async options, limits and
+          the form <code>name</code> behave the same, and <code>useMultiSelect</code> still works.
+          Editing and deleting labels will arrive as further opt-in parts that read the same state.
+        </p>
+      </section>
+      <section id="colors" aria-labelledby="colors-heading" className="min-w-0 space-y-3">
+        <h2 id="colors-heading" className="text-xl font-semibold tracking-tight">
+          Colors
+        </h2>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+          <li>
+            A color is <code>{'{ token }'}</code> (one of blue, green, orange, purple, red, teal,
+            yellow, pink, indigo, gray) or <code>{'{ hex }'}</code> from your own data.
+          </li>
+          <li>
+            Tokens read <code>--label-&lt;name&gt;</code> and{' '}
+            <code>--label-&lt;name&gt;-foreground</code>, defined for light and dark. Every pair
+            keeps at least 4.5:1 contrast.
+          </li>
+          <li>
+            The swatch is decorative and the name is always text, so color is never the only signal.
+            Chips stay neutral; only the dot carries the color.
+          </li>
+          <li>New labels get the first palette color that no label uses, then go round-robin.</li>
+        </ul>
+      </section>
+      <ExamplesSection examples={examples.slice(1)} />
+      <FormSection title="Label Picker">
+        <p className="text-sm text-muted-foreground">
+          The form value is the array of label ids. Pass <code>value</code> and{' '}
+          <code>onValueChange</code> from your form library, and <code>invalid</code> for the error
+          state. With <code>name</code> the ids are also submitted natively.
+        </p>
+      </FormSection>
+      <ApiReference props={labelPickerApi} />
+    </ComponentDocPage>
+  );
+}

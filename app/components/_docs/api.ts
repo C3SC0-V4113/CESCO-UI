@@ -756,3 +756,104 @@ export const moneyFieldApi: ApiProp[] = [
       'Accepts locale, min, max, step, clampOnBlur, disabled, name and the rest of the number field root props.',
   },
 ];
+
+export const labelPickerApi: ApiProp[] = [
+  {
+    name: 'options',
+    type: 'readonly Label<Id>[]',
+    defaultValue: 'required',
+    description:
+      'Your labels: { id, name, color, description?, disabled? }. The picker never stores them. Create, rename or delete by changing this array. Note that labels is the UI strings, options is your data.',
+  },
+  {
+    name: 'value / defaultValue',
+    type: 'readonly Id[]',
+    defaultValue: '[]',
+    description:
+      'Controlled or initial selection, as label ids. A selected id that is not in options is kept and shown with its last known name, or the id.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: Id[]) => void',
+    defaultValue: 'undefined',
+    description: 'Called with the selected ids when the selection changes.',
+  },
+  {
+    name: 'onCreate',
+    type: '(draft: LabelDraft) => Label<Id> | null | void | Promise<...>',
+    defaultValue: 'undefined',
+    description:
+      'Adds a Create row when the search text matches no label. The draft has the typed name and the next palette color. Return the created label with your id, or nothing to cancel. A rejection keeps the text and announces labels.createFailed.',
+  },
+  {
+    name: 'palette',
+    type: 'readonly PaletteEntry[]',
+    defaultValue: 'the ten --label-* colors',
+    description:
+      'The colors a token resolves to, and the colors new labels cycle through: the first one no label uses, then round-robin.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<LabelPickerLabels>',
+    defaultValue: 'English strings',
+    description:
+      'Every user-facing and screen reader string, the multi-select strings with label wording. Pass only the ones you change.',
+  },
+  {
+    name: 'name',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'Submits the selected ids through hidden native selects, as multi-select does.',
+  },
+  {
+    name: 'disabled / invalid / maxSelected',
+    type: 'boolean / boolean / number',
+    defaultValue: 'false / false / undefined',
+    description: 'Same as multi-select.',
+  },
+  {
+    name: 'loading / filter / inputValue / onInputValueChange',
+    type: 'boolean / boolean / string / (value: string) => void',
+    defaultValue: 'false / true / undefined / undefined',
+    description: 'Search and async options, same as multi-select.',
+  },
+  {
+    name: 'presentation',
+    type: '"chips" | "trigger"',
+    defaultValue: '"chips"',
+    description: 'Inline chips with a search input, or a summary button that opens the popup.',
+  },
+  {
+    name: 'LabelPickerChipList max',
+    type: 'number',
+    defaultValue: 'undefined',
+    description: 'Shows at most this many chips, then a +N badge.',
+  },
+  {
+    name: 'LabelPickerList children / hasSelectAll',
+    type: '(label: Label) => ReactNode / boolean',
+    defaultValue: 'LabelPickerItem / false',
+    description:
+      'The render function is optional: rows default to a swatch, the name and a muted description. Give custom rows a key.',
+  },
+  {
+    name: 'LabelPickerItem label / children',
+    type: 'Label / ReactNode',
+    defaultValue: 'required / undefined',
+    description: 'One row. Children replace the text next to the swatch.',
+  },
+  {
+    name: 'LabelSwatch color',
+    type: 'LabelColor',
+    defaultValue: 'required',
+    description:
+      'A decorative dot (aria-hidden) for { token } or { hex }. The color reaches it through the --label-color custom property.',
+  },
+  {
+    name: 'useLabelPicker()',
+    type: '{ options, byId, selected, palette, resolveColor, manage }',
+    defaultValue: '-',
+    description:
+      'Read-only state for custom parts. resolveColor(label) returns the CSS color and a foreground. useMultiSelect() stays available for search and selection state.',
+  },
+];

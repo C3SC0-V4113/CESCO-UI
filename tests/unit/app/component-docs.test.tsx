@@ -153,6 +153,7 @@ describe('per-base example imports', () => {
       'native-props.tsx',
       'with-text.tsx',
     ],
+    'label-picker': ['creatable.tsx', 'default.tsx'],
     'multi-select': [
       'async-search.tsx',
       'composed-async.tsx',
@@ -267,9 +268,16 @@ describe('per-base example imports', () => {
 
 describe('form guide examples', () => {
   const forms = (['react-hook-form', 'tanstack-form', 'formisch'] as const).flatMap((library) =>
-    (['phone-input', 'password-input', 'multi-select', 'number-field', 'money-field'] as const).map(
-      (name) => [library, name] as const
-    )
+    (
+      [
+        'phone-input',
+        'password-input',
+        'multi-select',
+        'label-picker',
+        'number-field',
+        'money-field',
+      ] as const
+    ).map((name) => [library, name] as const)
   );
 
   it.each(forms)('shows an installable import for %s %s', (library, name) => {
