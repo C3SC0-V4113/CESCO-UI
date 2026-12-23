@@ -523,3 +523,82 @@ for (const base of bases) {
     });
   });
 }
+
+/** Where the focused element is, to tell which way an arrow key moved focus without reading dates. */
+async function focusPosition(page: Page) {
+  return page.evaluate(() => {
+    const { x, y } = document.activeElement!.getBoundingClientRect();
+    return { x: Math.round(x), y: Math.round(y) };
+  });
+}
+
+/** True when `after` is the next day of `before` in a grid laid out in `direction`: beside it or on a later row. */
+function isNextDay(
+  before: { x: number; y: number },
+  after: { x: number; y: number },
+  direction: 'ltr' | 'rtl'
+) {
+  if (after.y > before.y) return true;
+  if (after.y < before.y) return false;
+  return direction === 'ltr' ? after.x > before.x : after.x < before.x;
+}
+
+for (const base of bases) {
+  test.describe(`date range picker directions on ${base.label}`, () => {
+    test('the arrows follow a right to left page with an English locale', async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-06-17T12:00:00'));
+      const section = await openExample(page, base.id, 'default');
+      await page.evaluate(() => {
+        document.documentElement.dir = 'rtl';
+      });
+      await section.getByRole('button', { name: 'Choose dates' }).click();
+      await expect(page.getByRole('dialog', { name: 'Choose dates' })).toBeVisible();
+      await expectFocusInGrid(page);
+      const before = await focusPosition(page);
+      await page.keyboard.press('ArrowLeft');
+      await expect.poll(async () => isNextDay(before, await focusPosition(page), 'rtl')).toBe(true);
+      const next = await focusPosition(page);
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(async () => isNextDay(await focusPosition(page), next, 'rtl')).toBe(true);
+    });
+
+    test.describe('with an Arabic locale on a left to right page', () => {
+      test.use({ locale: 'ar-EG' });
+
+      test('the arrows follow the rendered grid, not the locale', async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-06-17T12:00:00'));
+        const section = await openExample(page, base.id, 'default');
+        await section.locator('button[aria-haspopup="dialog"]').click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await expectFocusInGrid(page);
+        const before = await focusPosition(page);
+        await page.keyboard.press('ArrowRight');
+        await expect
+          .poll(async () => isNextDay(before, await focusPosition(page), 'ltr'))
+          .toBe(true);
+        const next = await focusPosition(page);
+        await page.keyboard.press('ArrowLeft');
+        await expect.poll(async () => isNextDay(await focusPosition(page), next, 'ltr')).toBe(true);
+      });
+    });
+
+    test('one arrow leads back from a blocked day on a right to left page', async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-06-15T12:00:00'));
+      const section = await openExample(page, base.id, 'min-max');
+      await page.evaluate(() => {
+        document.documentElement.dir = 'rtl';
+      });
+      await section.getByRole('button', { name: 'Choose dates' }).click();
+      await expect(page.getByRole('dialog', { name: 'Choose dates' })).toBeVisible();
+      await expectFocusedDay(page, '2026-06-15');
+      // June 19 is unavailable. The left arrow moves toward the end of the month in this layout.
+      for (const iso of ['2026-06-16', '2026-06-17', '2026-06-18']) {
+        await page.keyboard.press('ArrowLeft');
+        await expectFocusedDay(page, iso);
+      }
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowRight');
+      await expectFocusedDay(page, '2026-06-18');
+    });
+  });
+}
