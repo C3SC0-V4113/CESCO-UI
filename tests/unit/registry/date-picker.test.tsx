@@ -650,6 +650,31 @@ describe.each(bases)('%s DatePicker', (name, parts) => {
     });
   });
 
+  describe('input method editors', () => {
+    it('commits a date composed with an IME at the end of the composition, before blur', () => {
+      const onValueChange = vi.fn();
+      render(<Harness parts={parts} locale="en-US" onValueChange={onValueChange} />);
+      act(() => input().focus());
+      fireEvent.compositionStart(input());
+      // Chromium fires the last `input` event before `compositionend`.
+      fireEvent.change(input(), { target: { value: '06/20/2026' } });
+      expect(onValueChange).not.toHaveBeenCalled();
+      fireEvent.compositionEnd(input());
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith('2026-06-20');
+      expect(probe().value).toBe('2026-06-20');
+    });
+
+    it('leaves half-composed text alone until it is a date', () => {
+      const onValueChange = vi.fn();
+      render(<Harness parts={parts} locale="en-US" onValueChange={onValueChange} />);
+      act(() => input().focus());
+      fireEvent.compositionStart(input());
+      fireEvent.change(input(), { target: { value: '06/2' } });
+      fireEvent.compositionEnd(input());
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+  });
+
   describe('server rendering', () => {
     it('renders the text, no calendar and no clock-dependent markup on the server', () => {
       const html = toHtml(

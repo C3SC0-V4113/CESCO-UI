@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type CompositionEvent,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -639,6 +640,15 @@ export function useDateTextInputProps(
     assignRef(ref, node);
   };
 
+  // A complete date, or an empty field, reaches the form as it is typed, like number-field. The
+  // text stays as typed until blur. Half-typed text and unreadable text leave the value alone, so
+  // the form never moves under the pointer when blur commits.
+  const emitTypedDate = (text: string) => {
+    const parsed = parseDateText(text, context.locale);
+    if (parsed.kind === 'value') context.setValue(parsed.iso);
+    else if (parsed.kind === 'empty') context.setValue(null);
+  };
+
   return {
     ref: setRefs,
     id: id ?? context.inputId,
@@ -665,19 +675,16 @@ export function useDateTextInputProps(
         context.commitText();
         return;
       }
-      // A complete date, or an empty field, reaches the form as it is typed, like number-field. The
-      // text stays as typed until blur. Half-typed text and unreadable text leave the value alone, so
-      // the form never moves under the pointer when blur commits.
       if (composingRef.current) return;
-      const parsed = parseDateText(text, context.locale);
-      if (parsed.kind === 'value') context.setValue(parsed.iso);
-      else if (parsed.kind === 'empty') context.setValue(null);
+      emitTypedDate(text);
     },
     onCompositionStart() {
       composingRef.current = true;
     },
-    onCompositionEnd() {
+    onCompositionEnd(event: CompositionEvent<HTMLInputElement>) {
       composingRef.current = false;
+      // Chromium fires the last `input` before `compositionend`, so that text was skipped above.
+      emitTypedDate(event.currentTarget.value);
     },
     onFocus(event: FocusEvent<HTMLInputElement>) {
       context.setFocused(true);
