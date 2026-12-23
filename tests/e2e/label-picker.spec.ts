@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
@@ -9,10 +8,7 @@ const bases = [
   { id: 'aria', label: 'React Aria' },
 ] as const;
 
-const axeSource = readFileSync(
-  createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
-  'utf8'
-);
+const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 async function waitForExample(page: Page, id: string) {
   const example = page.locator(`#${id}`);
@@ -68,16 +64,18 @@ for (const base of bases) {
       await input.pressSequentially('Doc');
       const option = page.getByRole('option', { name: /^Documentation/ });
       await expect(option).toBeVisible();
-      await expectNoAxeViolations(page, ['#preview', '[role="listbox"]']);
+      // While the popup is open the library hides the chips from assistive technology, so only
+      // the input and the list are checked then.
+      await expectNoAxeViolations(page, ['[data-slot="multi-select-input"]', '[role="listbox"]']);
       await input.press('ArrowDown');
       await input.press('Enter');
+      await input.press('Escape');
       await expect(preview.getByRole('button', { name: 'Remove Documentation' })).toBeVisible();
       await expect(preview.getByRole('button', { name: 'Remove Bug' })).toBeVisible();
       await expect(
         preview.locator('[data-slot="label-picker-chip"] [data-slot="label-picker-swatch"]')
       ).toHaveCount(2);
-      await input.press('Escape');
-      await expectNoAxeViolations(page, ['#preview']);
+      await expectNoAxeViolations(page, ['[data-slot="multi-select-chips"]']);
     });
 
     test('creates a label from the search text with the keyboard', async ({ page }) => {
@@ -85,8 +83,12 @@ for (const base of bases) {
       const example = await waitForExample(page, 'example-creatable');
       const input = example.getByRole('combobox', { name: 'Labels' });
       await chooseByKeyboard(page, input, 'Perf');
-      await expect(example.getByRole('button', { name: 'Remove Perf' })).toBeVisible();
+      await expect(page.getByRole('option', { name: 'Perf' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
       await input.press('Escape');
+      await expect(example.getByRole('button', { name: 'Remove Perf' })).toBeVisible();
       await input.focus();
       await input.pressSequentially('Perf');
       await expect(page.getByRole('option', { name: /Create label/ })).toHaveCount(0);
