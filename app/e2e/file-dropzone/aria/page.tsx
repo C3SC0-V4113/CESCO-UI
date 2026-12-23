@@ -9,6 +9,7 @@ import {
   FileDropzonePrompt,
   FileDropzoneTrigger,
 } from '@/registry/bases/aria/file-dropzone/file-dropzone';
+import { Button } from '@/registry/bases/aria/ui/button';
 
 // A bare page for the reflow, forced-colors and disabled checks, so only the dropzone decides the width.
 export default function FileDropzoneE2EPage() {
@@ -27,7 +28,7 @@ export default function FileDropzoneE2EPage() {
           <FileDropzoneList />
         </FileDropzone>
         <form id="external-form">
-          <button type="reset">Reset external</button>
+          <Button type="reset">Reset external</Button>
         </form>
       </section>
       <FileDropzone disabled className="max-w-md">
