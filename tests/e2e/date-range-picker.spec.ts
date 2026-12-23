@@ -35,7 +35,8 @@ async function openExample(page: Page, base: string, example: string) {
 /** The ISO date of the focused day button, read from its accessible name ('' when it is not a day). */
 async function focusedDay(page: Page) {
   const label = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
-  const match = /([A-Z][a-z]+) (\d{1,2}), (\d{4})/.exec(label);
+  // React Aria prefixes the range ("Selected Range: Monday, March 1 to Friday, March 5, 2027, ..."), so read the last date.
+  const match = [...label.matchAll(/([A-Z][a-z]+) (\d{1,2}), (\d{4})/g)].at(-1);
   if (!match) return '';
   const month = String(MONTHS.indexOf(match[1]!) + 1).padStart(2, '0');
   return `${match[3]}-${month}-${match[2]!.padStart(2, '0')}`;
@@ -63,6 +64,10 @@ const inputsOf = (section: Locator, start = 'Start date', end = 'End date') => (
 });
 
 for (const base of bases) {
+  // React Aria moves focus one day on after the start, to show a range is being chosen.
+  const afterStart = base.id === 'aria' ? '2026-06-16' : '2026-06-15';
+  const stepsToEnd = base.id === 'aria' ? 2 : 3;
+
   test.describe(`date range picker on ${base.label}`, () => {
     test('follows the APG keyboard flow, moving DOM focus with the arrow keys', async ({
       page,
@@ -149,9 +154,8 @@ for (const base of bases) {
       await expectFocusedDay(page, '2026-06-15');
       await page.keyboard.press('Enter');
       await expect(dialog).toBeVisible();
-      await page.keyboard.press('ArrowRight');
-      await page.keyboard.press('ArrowRight');
-      await page.keyboard.press('ArrowRight');
+      await expectFocusedDay(page, afterStart);
+      for (let step = 0; step < stepsToEnd; step += 1) await page.keyboard.press('ArrowRight');
       await expectFocusedDay(page, '2026-06-18');
       await page.keyboard.press('Enter');
       await expect(dialog).toBeHidden();
@@ -200,7 +204,10 @@ for (const base of bases) {
       await expect(trigger).toBeFocused();
       // A preset.
       await trigger.click();
-      await dialog.getByRole('button', { name: 'Today' }).click();
+      await dialog
+        .getByRole('group', { name: 'Presets' })
+        .getByRole('button', { name: 'Today' })
+        .click();
       await expect(dialog).toBeHidden();
       await expect(trigger).toBeFocused();
       // A completed range.
@@ -283,7 +290,10 @@ for (const base of bases) {
       // The calendar shows the two in order.
       await section.getByRole('button', { name: 'Choose stay dates' }).click();
       const dialog = page.getByRole('dialog', { name: 'Choose stay dates' });
-      await expect(dialog.getByRole('gridcell', { selected: true })).toHaveCount(10);
+      // Feb 20 to Mar 1 is ten days. Two months also show the days outside each month, so count at least that.
+      await expect
+        .poll(() => dialog.getByRole('gridcell', { selected: true }).count())
+        .toBeGreaterThanOrEqual(10);
       await page.keyboard.press('Escape');
       await expect(start).toHaveValue('03/01/2027');
       // Fixing the end clears the error.
@@ -384,7 +394,7 @@ for (const base of bases) {
       const dialog = page.getByRole('dialog', { name: 'Elegir fechas' });
       await expect(dialog).toContainText(/diciembre/i);
       await expect(
-        dialog.getByRole('button', { name: /jueves, 31 de diciembre de 2026/ })
+        dialog.getByRole('button', { name: /jueves, 31 de diciembre de 2026/ }).first()
       ).toBeVisible();
       await expect(dialog.getByRole('group', { name: 'Atajos' })).toBeVisible();
       await expect(page.locator(':focus')).toHaveAccessibleName(/lunes, 28 de diciembre de 2026/);
@@ -463,28 +473,39 @@ for (const base of bases) {
           innerWidth: window.innerWidth,
         }));
         expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
-        const box = (await dialog.boundingBox())!;
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(320);
-        const days = dialog.getByRole('grid').getByRole('button');
-        for (const target of [days.first(), days.last()]) {
-          const dayBox = (await target.boundingBox())!;
-          expect(dayBox.x).toBeGreaterThanOrEqual(box.x);
-          expect(dayBox.x + dayBox.width).toBeLessThanOrEqual(box.x + box.width + 1);
+        // Measure in one pass, so the popover entrance cannot move the boxes between reads.
+        const layout = await dialog.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const rect = (node: Element) => {
+            const { x, y, width } = node.getBoundingClientRect();
+            return { x, y, right: x + width };
+          };
+          return {
+            box: { x: box.x, right: box.right },
+            presets: [...element.querySelectorAll('[data-slot="date-range-picker-preset"]')].map(
+              rect
+            ),
+            days: [
+              ...element.querySelectorAll('[role="grid"] button, [role="grid"] [role="button"]'),
+            ]
+              .filter((node) => node.getBoundingClientRect().width > 0)
+              .map(rect),
+          };
+        });
+        expect(layout.box.x).toBeGreaterThanOrEqual(0);
+        expect(layout.box.right).toBeLessThanOrEqual(320);
+        for (const target of [layout.days.at(0)!, layout.days.at(-1)!]) {
+          expect(target.x).toBeGreaterThanOrEqual(layout.box.x - 1);
+          expect(target.right).toBeLessThanOrEqual(layout.box.right + 1);
         }
         // Presets wrap into rows instead of overflowing, and every one stays inside the dialog.
-        const presetBoxes = await presets.getByRole('button').evaluateAll((buttons) =>
-          buttons.map((button) => {
-            const { x, y, width } = button.getBoundingClientRect();
-            return { x, y, right: x + width };
-          })
-        );
-        for (const { x, right } of presetBoxes) {
-          expect(x).toBeGreaterThanOrEqual(box.x - 1);
-          expect(right).toBeLessThanOrEqual(box.x + box.width + 1);
+        for (const { x, right } of layout.presets) {
+          expect(x).toBeGreaterThanOrEqual(layout.box.x - 1);
+          expect(right).toBeLessThanOrEqual(layout.box.right + 1);
         }
-        expect(new Set(presetBoxes.map(({ y }) => Math.round(y))).size).toBeGreaterThan(1);
+        expect(new Set(layout.presets.map(({ y }) => Math.round(y))).size).toBeGreaterThan(1);
         // Coarse-pointer day cells are 40px, or less only to fit seven columns.
+        const days = dialog.getByRole('grid').getByRole('button');
         const cell = (await days.nth(10).boundingBox())!;
         expect(cell.width).toBeGreaterThanOrEqual(34);
       });
