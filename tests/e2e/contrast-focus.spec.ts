@@ -288,3 +288,70 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     await expect(chips).toHaveCSS('outline-style', 'solid');
   });
 }
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`date picker parts keep a single, visible focus indicator on ${base}`, async ({ page }) => {
+    await page.goto(`/components/${base}/date-picker`);
+    const preview = page.locator('#preview');
+    await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    // The input group carries the indicator; the inner input has none.
+    const input = preview.getByLabel('Due date', { exact: true });
+    await input.focus();
+    await expect(input).toHaveCSS('outline-style', 'none');
+    const group = input.locator('xpath=..');
+    await expect(group).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(group, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(input);
+
+    // Keyboard focus on the trigger.
+    const trigger = preview.getByRole('button', { name: 'Choose date' });
+    await page.keyboard.press('Tab');
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(trigger, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(trigger);
+
+    // Keyboard focus on a day, and the selected day against the popover (1.4.11).
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Choose date' });
+    await expect(dialog).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.closest('[role="grid"]') !== null))
+      .toBe(true);
+    const day = page.locator(':focus');
+    await expect(day).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(day, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(day);
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await trigger.click();
+    const selected = dialog.getByRole('button', { name: /selected/ }).first();
+    await expect(selected).toBeVisible();
+    const ratio = await selected.evaluate((element) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      const channels = (value: string) => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = value;
+        context.fillRect(0, 0, 1, 1);
+        return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3), (c) => c / 255);
+      };
+      const luminance = (rgb: number[]) => {
+        const [r, g, b] = rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+      };
+      const popup = element.closest('[data-slot="popover-content"]')!;
+      // React Aria paints the selected state on an inner element of the cell.
+      const painted = element.querySelector('[data-selected-single="true"]') ?? element;
+      const first = luminance(channels(getComputedStyle(painted).backgroundColor));
+      const second = luminance(channels(getComputedStyle(popup).backgroundColor));
+      return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+    });
+    expect(ratio).toBeGreaterThanOrEqual(3);
+  });
+}

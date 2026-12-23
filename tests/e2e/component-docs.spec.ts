@@ -79,6 +79,21 @@ const pages = [
     apiRow: 'TruncatedTextContent attributes',
     examples: ['Show more', 'Table cell', 'Link with a tooltip'],
   },
+  {
+    name: 'date-picker',
+    title: 'Date Picker',
+    input: '#due-date',
+    example: '#example-presets',
+    codeMarker: '@/components/date-picker',
+    apiRow: 'DatePickerGroup',
+    examples: [
+      'With Field',
+      'Presets',
+      'Min, max and unavailable dates',
+      'Locale es-ES',
+      'Native form',
+    ],
+  },
 ] as const;
 
 for (const component of pages) {
