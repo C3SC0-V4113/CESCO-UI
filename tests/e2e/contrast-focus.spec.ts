@@ -1,5 +1,23 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+// Dispatches a drag event whose DataTransfer keeps effectAllowed, which React Aria needs and
+// Playwright's own dataTransfer serialization drops.
+async function dragEvent(area: Locator, type: string, kind: 'file' | 'text' = 'file') {
+  await area.evaluate(
+    (element, [eventType, dataKind]) => {
+      const data = new DataTransfer();
+      if (dataKind === 'file') data.items.add(new File(['x'], 'a.txt'));
+      else data.setData('text/plain', 'just text');
+      // Chromium keeps effectAllowed at none on a constructed DataTransfer, unlike a real drag.
+      Object.defineProperty(data, 'effectAllowed', { value: 'all' });
+      element.dispatchEvent(
+        new DragEvent(eventType, { bubbles: true, cancelable: true, dataTransfer: data })
+      );
+    },
+    [type, kind]
+  );
+}
+
 async function contrast(locator: Locator, foreground: 'color' | 'outlineColor' | 'borderTopColor') {
   return locator.evaluate((element, property) => {
     const canvas = document.createElement('canvas');
@@ -393,13 +411,7 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     await expectSingleIndicator(trigger);
 
     // The active border is solid and meets the 3:1 non-text contrast.
-    const transfer = await page.evaluateHandle(() => {
-      const data = new DataTransfer();
-      data.items.add(new File(['x'], 'a.txt'));
-      data.effectAllowed = 'all';
-      return data;
-    });
-    await area.dispatchEvent('dragenter', { dataTransfer: transfer });
+    await dragEvent(area, 'dragenter');
     await expect(area).toHaveAttribute('data-dragging', '');
     await expect(area).toHaveCSS('border-top-style', 'solid');
     await expect.poll(() => contrast(area, 'borderTopColor')).toBeGreaterThanOrEqual(3);

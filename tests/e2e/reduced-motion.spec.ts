@@ -1,5 +1,23 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+// Dispatches a drag event whose DataTransfer keeps effectAllowed, which React Aria needs and
+// Playwright's own dataTransfer serialization drops.
+async function dragEvent(area: Locator, type: string, kind: 'file' | 'text' = 'file') {
+  await area.evaluate(
+    (element, [eventType, dataKind]) => {
+      const data = new DataTransfer();
+      if (dataKind === 'file') data.items.add(new File(['x'], 'a.txt'));
+      else data.setData('text/plain', 'just text');
+      // Chromium keeps effectAllowed at none on a constructed DataTransfer, unlike a real drag.
+      Object.defineProperty(data, 'effectAllowed', { value: 'all' });
+      element.dispatchEvent(
+        new DragEvent(eventType, { bubbles: true, cancelable: true, dataTransfer: data })
+      );
+    },
+    [type, kind]
+  );
+}
+
 async function expectUploadMotion(isReduced: boolean, title: Locator, indicator: Locator) {
   if (isReduced) {
     await expect(title).toHaveCSS('animation-name', 'none');
@@ -287,17 +305,11 @@ for (const base of ['base', 'radix', 'aria'] as const) {
       );
       const area = section.locator('[data-slot="file-dropzone-area"]');
       // The drag state and the list never animate, whatever the preference.
-      const transfer = await page.evaluateHandle(() => {
-        const data = new DataTransfer();
-        data.items.add(new File(['x'], 'a.txt'));
-        data.effectAllowed = 'all';
-        return data;
-      });
-      await area.dispatchEvent('dragenter', { dataTransfer: transfer });
+      await dragEvent(area, 'dragenter');
       await expect(area).toHaveAttribute('data-dragging', '');
       await expect(area).toHaveCSS('transition-duration', '0s');
       await expect(area).toHaveCSS('animation-name', 'none');
-      await area.dispatchEvent('dragleave', { dataTransfer: transfer });
+      await dragEvent(area, 'dragleave');
 
       const [chooser] = await Promise.all([
         page.waitForEvent('filechooser'),

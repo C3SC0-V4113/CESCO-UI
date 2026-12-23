@@ -1,5 +1,23 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+// Dispatches a drag event whose DataTransfer keeps effectAllowed, which React Aria needs and
+// Playwright's own dataTransfer serialization drops.
+async function dragEvent(area: Locator, type: string, kind: 'file' | 'text' = 'file') {
+  await area.evaluate(
+    (element, [eventType, dataKind]) => {
+      const data = new DataTransfer();
+      if (dataKind === 'file') data.items.add(new File(['x'], 'a.txt'));
+      else data.setData('text/plain', 'just text');
+      // Chromium keeps effectAllowed at none on a constructed DataTransfer, unlike a real drag.
+      Object.defineProperty(data, 'effectAllowed', { value: 'all' });
+      element.dispatchEvent(
+        new DragEvent(eventType, { bubbles: true, cancelable: true, dataTransfer: data })
+      );
+    },
+    [type, kind]
+  );
+}
+
 const bases = [
   { id: 'base', label: 'Base UI' },
   { id: 'radix', label: 'Radix' },
@@ -94,24 +112,15 @@ for (const base of bases) {
     test('shows the drag state only for file drags and adds a dropped file', async ({ page }) => {
       const section = await openExample(page, base.id, 'default');
       const area = section.locator('[data-slot="file-dropzone-area"]');
-      const dragData = (kind: 'file' | 'text') =>
-        page.evaluateHandle((type) => {
-          const transfer = new DataTransfer();
-          if (type === 'file') transfer.items.add(new File(['hello'], 'dropped.txt'));
-          else transfer.setData('text/plain', 'just text');
-          transfer.effectAllowed = 'all';
-          return transfer;
-        }, kind);
-      await area.dispatchEvent('dragenter', { dataTransfer: await dragData('text') });
-      await area.dispatchEvent('dragover', { dataTransfer: await dragData('text') });
+      await dragEvent(area, 'dragenter', 'text');
+      await dragEvent(area, 'dragover', 'text');
       await expect(area).not.toHaveAttribute('data-dragging');
-      const transfer = await dragData('file');
-      await area.dispatchEvent('dragenter', { dataTransfer: transfer });
-      await area.dispatchEvent('dragover', { dataTransfer: transfer });
+      await dragEvent(area, 'dragenter');
+      await dragEvent(area, 'dragover');
       await expect(area).toHaveAttribute('data-dragging', '');
       await expect(area.getByText('Drop to add files')).toBeVisible();
       await expect(status(section)).toHaveText('');
-      await area.dispatchEvent('dragleave', { dataTransfer: transfer });
+      await dragEvent(area, 'dragleave');
       await expect(area).not.toHaveAttribute('data-dragging');
       await area.drop({ files: [pdf('dropped.pdf')] });
       await expect(files(section)).toHaveCount(1);
@@ -190,7 +199,7 @@ for (const base of bases) {
       });
       await expect(page.locator('[data-slot="file-dropzone-item"]')).toHaveCount(0);
 
-      const disabled = page.getByRole('group', { name: 'Disabled upload' });
+      const disabled = page.locator('[data-slot="file-dropzone-area"]').last();
       await expect(disabled.getByRole('button', { name: 'Browse files' })).toBeDisabled();
       await disabled.drop({ files: [pdf('nope.pdf')] });
       await expect(page.locator('[data-slot="file-dropzone-item"]')).toHaveCount(0);
@@ -221,13 +230,7 @@ for (const base of bases) {
       await page.emulateMedia({ forcedColors: 'active' });
       await page.goto(`/e2e/file-dropzone/${base.id}`);
       const area = page.locator('[data-slot="file-dropzone-area"]').first();
-      const transfer = await page.evaluateHandle(() => {
-        const data = new DataTransfer();
-        data.items.add(new File(['x'], 'a.txt'));
-        data.effectAllowed = 'all';
-        return data;
-      });
-      await area.dispatchEvent('dragenter', { dataTransfer: transfer });
+      await dragEvent(area, 'dragenter');
       await expect(area).toHaveAttribute('data-dragging', '');
       await expect(area).toHaveCSS('border-top-style', 'solid');
       await expect(area).toHaveCSS('outline-style', 'solid');
