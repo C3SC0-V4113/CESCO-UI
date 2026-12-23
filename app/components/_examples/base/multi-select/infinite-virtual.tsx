@@ -20,6 +20,11 @@ interface Person {
   label: string;
 }
 
+// Declared outside the component so the rows are not rendered again by every update.
+const renderPerson = (option: { value: string | number; label: string }) => (
+  <MultiSelectItem key={option.value} option={option} />
+);
+
 const PAGE_SIZE = 50;
 const everyone: Person[] = Array.from({ length: 10_000 }, (_, index) => ({
   value: `person-${index + 1}`,
@@ -121,9 +126,7 @@ export default function InfiniteVirtualExample() {
       </MultiSelectChips>
       <MultiSelectContent>
         <MultiSelectEmpty />
-        <MultiSelectVirtualList hasSelectAll>
-          {(option) => <MultiSelectItem key={option.value} option={option} />}
-        </MultiSelectVirtualList>
+        <MultiSelectVirtualList hasSelectAll>{renderPerson}</MultiSelectVirtualList>
         <MultiSelectLoadMore
           hasMore={people.options.length < people.total}
           total={people.total}
