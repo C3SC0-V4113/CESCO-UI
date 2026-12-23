@@ -367,11 +367,9 @@ for (const base of bases) {
       await expect(dialog.getByRole('button', { name: /Friday, June 19, 2026/ })).toBeDisabled();
       await expect(dialog.getByRole('button', { name: /previous/i })).toBeDisabled();
       await dialog.getByRole('button', { name: /Monday, June 15, 2026/ }).click();
-      // June 19 is unavailable, so a range to June 22 cannot be completed.
-      // React Aria disables the days past it, so a plain click would wait. Dispatch the click instead.
-      await dialog
-        .getByRole('button', { name: /Monday, June 22, 2026/ })
-        .evaluate((element) => (element as HTMLElement).click());
+      // June 19 is unavailable, so the days past it cannot end the range. They are disabled on every base.
+      await expect(dialog.getByRole('button', { name: /Monday, June 22, 2026/ })).toBeDisabled();
+      await expect(dialog.getByRole('button', { name: /Thursday, June 18, 2026/ })).toBeEnabled();
       await expect(dialog).toBeVisible();
       await expect(start).toHaveValue('');
       await expect(end).toHaveValue('');

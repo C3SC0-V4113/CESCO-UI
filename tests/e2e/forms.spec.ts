@@ -350,3 +350,36 @@ for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
     await expect(example.getByLabel('Submitted values')).toContainText('2026-06-15 to 2026-06-20');
   });
 }
+
+/** Types like an IME: the last `input` arrives before `compositionend`, as in Chromium. */
+async function compose(input: Locator, text: string) {
+  await input.focus();
+  await input.evaluate((element, composed) => {
+    const field = element as HTMLInputElement;
+    field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    setValue.call(field, composed);
+    field.dispatchEvent(
+      new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', data: composed })
+    );
+    field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: composed }));
+  }, text);
+}
+
+for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
+  test(`date-range-picker submits with one pointer click after dates composed with an IME with ${library}`, async ({
+    page,
+  }) => {
+    const example = await openExample(page, `date-range-picker-${library}`);
+    const start = example.getByLabel('Start date', { exact: true });
+    const end = endInput(start);
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByRole('alert')).toBeVisible();
+    await compose(start, '6/15/2026');
+    await compose(end, '6/20/2026');
+    // The range reaches the form when each composition ends, so the error is gone before blur.
+    await expect(example.getByRole('alert')).toHaveCount(0);
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByLabel('Submitted values')).toContainText('2026-06-15 to 2026-06-20');
+  });
+}

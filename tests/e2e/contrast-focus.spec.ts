@@ -450,6 +450,8 @@ for (const theme of ['light', 'dark'] as const) {
       // The middle keeps readable text. Its muted fill is below 3:1 against the popover, so the
       // selected state is also exposed through aria-selected and bounded by the strong ends. The
       // shipped calendar paints it, so this is recorded here and in the docs instead of restyled.
+      // Measured in Chromium: 1.09:1 in light and 1.18:1 in dark. When the upstream calendar styling
+      // is corrected, replace the annotation with `expect(middle.fillAgainstPopup).toBeGreaterThanOrEqual(3)`.
       expect(middle.textAgainstFill).toBeGreaterThanOrEqual(4.5);
       test.info().annotations.push({
         type: 'range-middle-fill-contrast',
