@@ -11,8 +11,8 @@ import {
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type CompositionEvent,
+  type ChangeEvent,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -286,9 +286,12 @@ function useDatePickerValue(
   const value = normalizeIso(controlled ? valueProp : internalValue);
   const valueRef = useRef(value);
   const onValueChangeRef = useRef(onValueChange);
+  // Bumped after a controlled change, so a parent that keeps the old value takes the picker back to it.
+  const [, setRevision] = useState(0);
   useIsomorphicLayoutEffect(() => {
     valueRef.current = value;
     onValueChangeRef.current = onValueChange;
+    if (hiddenInputRef.current) hiddenInputRef.current.value = value ?? '';
   });
   const setValue = useCallback(
     (next: string | null) => {
@@ -299,6 +302,7 @@ function useDatePickerValue(
       if (hiddenInputRef.current) hiddenInputRef.current.value = normalized ?? '';
       if (!controlled) setInternalValue(normalized);
       onValueChangeRef.current?.(normalized);
+      if (controlled) setRevision((count) => count + 1);
     },
     [controlled, hiddenInputRef]
   );
@@ -397,9 +401,11 @@ export function useDatePickerText({
   const [text, setText] = useState(formatted);
   const textRef = useRef(text);
   const [focused, setFocused] = useState(false);
-  const [synced, setSynced] = useState({ value, formatted });
-  if (synced.value !== value || synced.formatted !== formatted) {
-    setSynced({ value, formatted });
+  // Finishing an edit also syncs, so a parent that kept the old value of a controlled picker wins.
+  const [resync, setResync] = useState(0);
+  const [synced, setSynced] = useState({ value, formatted, resync });
+  if (synced.value !== value || synced.formatted !== formatted || synced.resync !== resync) {
+    setSynced({ value, formatted, resync });
     const parsed = parseDateText(text, locale);
     const editingSameValue =
       focused &&
@@ -418,6 +424,7 @@ export function useDatePickerText({
   }, []);
 
   const commitText = useCallback(() => {
+    setResync((count) => count + 1);
     const parsed = parseDateText(textRef.current, locale);
     if (parsed.kind === 'empty') {
       updateText('');
@@ -599,6 +606,8 @@ export type DateTextInputBinding = {
   required: boolean;
   inputId: string;
   hintId: string;
+  /** The id of the form the picker belongs to, when it is not inside one. */
+  form?: string;
   updateText: (text: string) => void;
   commitText: () => void;
   /** Sets the committed ISO date of this input, or `null`. */
@@ -660,6 +669,8 @@ export function useDateTextInputProps(
     dir: 'ltr' as const,
     value: context.text,
     placeholder: placeholder ?? context.formatExample,
+    // The form owner of the input is the one of the hidden inputs, so Enter submits it and Reset reaches it.
+    form: context.form,
     disabled: context.disabled,
     readOnly: context.readOnly,
     'aria-required': context.required || undefined,

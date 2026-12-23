@@ -650,7 +650,7 @@ describe.each(bases)('%s DatePicker', (name, parts) => {
     });
   });
 
-  describe('input method editors', () => {
+  describe('input method editors and controlled parents', () => {
     it('commits a date composed with an IME at the end of the composition, before blur', () => {
       const onValueChange = vi.fn();
       render(<Harness parts={parts} locale="en-US" onValueChange={onValueChange} />);
@@ -672,6 +672,51 @@ describe.each(bases)('%s DatePicker', (name, parts) => {
       fireEvent.change(input(), { target: { value: '06/2' } });
       fireEvent.compositionEnd(input());
       expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it('resets a form that is associated by id from outside it', () => {
+      render(
+        <>
+          <form id="outside" data-slot="form" />
+          <Harness
+            parts={parts}
+            locale="en-US"
+            name="due"
+            form="outside"
+            defaultValue="2026-12-01"
+          />
+        </>
+      );
+      const form = screen.getByTestId('form') as HTMLFormElement;
+      expect(input().form).toBe(form);
+      type('01/01/2027');
+      commitByBlur();
+      expect(new FormData(form).get('due')).toBe('2027-01-01');
+      act(() => form.reset());
+      expect(input().value).toBe('12/01/2026');
+      expect(new FormData(form).get('due')).toBe('2026-12-01');
+    });
+
+    it('takes the picker back to the value of a parent that declines the update', () => {
+      const onValueChange = vi.fn();
+      render(
+        <form data-slot="form">
+          <Harness
+            parts={parts}
+            locale="en-US"
+            name="due"
+            value="2027-01-02"
+            onValueChange={onValueChange}
+          />
+        </form>
+      );
+      const form = screen.getByTestId('form') as HTMLFormElement;
+      type('01/08/2027');
+      commitByBlur();
+      expect(onValueChange).toHaveBeenCalledWith('2027-01-08');
+      expect(input().value).toBe('01/02/2027');
+      expect(probe().value).toBe('2027-01-02');
+      expect(new FormData(form).get('due')).toBe('2027-01-02');
     });
   });
 
