@@ -7,22 +7,22 @@ import path from 'node:path';
  * path and keeps its relative import.
  */
 export function getRegistryTargets(source, base) {
-  return new Map(
-    JSON.parse(source.replaceAll('{base}', base)).items.flatMap((item) =>
-      (item.files ?? []).map((file) => {
-        const isAliasedHook = file.type === 'registry:hook' && !file.target;
-        return [
-          file.path,
-          {
-            target: isAliasedHook
-              ? `hooks/${path.posix.basename(file.path)}`
-              : (file.target ?? file.path),
-            isAliasedHook,
-          },
-        ];
-      })
-    )
-  );
+  const targets = new Map();
+  for (const item of JSON.parse(source.replaceAll('{base}', base)).items) {
+    for (const file of item.files ?? []) {
+      const isAliasedHook = file.type === 'registry:hook' && !file.target;
+      // Two items can ship the same source file. A targetless hook is where a dependency installs
+      // it, so an item that pins a target for the same file never replaces that entry.
+      if (targets.get(file.path)?.isAliasedHook && !isAliasedHook) continue;
+      targets.set(file.path, {
+        target: isAliasedHook
+          ? `hooks/${path.posix.basename(file.path)}`
+          : (file.target ?? file.path),
+        isAliasedHook,
+      });
+    }
+  }
+  return targets;
 }
 
 /** The alias import of a targetless hook that another item ships, or undefined. */

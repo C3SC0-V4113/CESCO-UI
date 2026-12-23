@@ -15,6 +15,21 @@ const source = JSON.stringify({
   ],
 });
 
+describe('registry targets with a duplicated file', () => {
+  const shared = { path: 'registry/shared/hooks/dup.ts', type: 'registry:hook' };
+  const pinned = { ...shared, target: 'hooks/dup.ts' };
+
+  it.each([
+    ['the targetless item first', [shared, pinned]],
+    ['the targetless item last', [pinned, shared]],
+  ])('keeps the targetless entry with %s', (_, files) => {
+    const source = JSON.stringify({ items: files.map((file) => ({ name: 'x', files: [file] })) });
+    const entry = getRegistryTargets(source, 'base').get(shared.path);
+    expect(entry?.isAliasedHook).toBe(true);
+    expect(aliasedHookImport(entry)).toBe('@/hooks/dup');
+  });
+});
+
 describe('registry targets', () => {
   const targets = getRegistryTargets(source, 'base');
 
