@@ -3,7 +3,7 @@
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 
-import { buttonVariants } from '@/registry/bases/radix/ui/button';
+import { Button } from '@/registry/bases/radix/ui/button';
 import {
   TruncatedText,
   TruncatedTextContent,
@@ -33,11 +33,12 @@ function ShowMoreButton({
 
   return (
     <div className="print:hidden">
-      <button
+      <Button
         type="button"
+        variant="link"
+        size="xs"
         aria-expanded={isExpanded}
         aria-controls={controls}
-        className={buttonVariants({ variant: 'link', size: 'xs' })}
         onClick={onToggle}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -54,7 +55,7 @@ function ShowMoreButton({
         ) : (
           <ChevronDownIcon data-icon="inline-end" />
         )}
-      </button>
+      </Button>
     </div>
   );
 }
