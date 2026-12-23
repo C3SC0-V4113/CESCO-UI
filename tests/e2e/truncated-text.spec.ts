@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const bases = [
   { id: 'base', label: 'Base UI' },
@@ -22,7 +22,7 @@ async function open(page: Page, base: string, example: string) {
 for (const base of bases) {
   test.describe(`truncated text on ${base.label}`, () => {
     test('detects a long string and a short string in a real layout', async ({ page }) => {
-      const region = await open(page, base.id, 'preview');
+      const region = await open(page, base.id, 'example-detect');
       const texts = region.locator('[data-slot="truncated-text"]');
       await expect(texts).toHaveCount(3);
       await expect(region.getByText('Truncated: yes')).toHaveCount(2);
@@ -44,7 +44,7 @@ for (const base of bases) {
     });
 
     test('measures again when the container is resized', async ({ page }) => {
-      const region = await open(page, base.id, 'preview');
+      const region = await open(page, base.id, 'example-detect');
       const shortText = region.locator('[data-slot="truncated-text"]').nth(1);
       await expect(shortText).not.toHaveAttribute('data-truncated');
       await shortText.evaluate((element) => {
@@ -59,7 +59,7 @@ for (const base of bases) {
     });
 
     test('shows the full text when printing', async ({ page }) => {
-      const region = await open(page, base.id, 'preview');
+      const region = await open(page, base.id, 'example-detect');
       const texts = region.locator('[data-slot="truncated-text"]');
       await expect(texts.nth(0)).toHaveAttribute('data-truncated', '');
       await page.emulateMedia({ media: 'print' });
@@ -235,23 +235,65 @@ for (const base of bases) {
   test.describe(`truncated text without JavaScript on ${base.label}`, () => {
     test.use({ javaScriptEnabled: false });
 
-    test('shows the full, wrapped text and no controls', async ({ page }) => {
+    test('is clamped from the server HTML and has no controls', async ({ page }) => {
       await page.goto('/e2e/truncated-text', { waitUntil: 'domcontentloaded' });
       const fixture = page.locator(`#fixture-${base.id}`);
       const texts = fixture.locator('[data-slot="truncated-text"]');
-      expect(await texts.count()).toBeGreaterThanOrEqual(7);
+      expect(await texts.count()).toBeGreaterThanOrEqual(9);
       for (const text of await texts.all()) {
         await expect(text).not.toHaveAttribute('data-truncated');
-        await expect(text).toHaveCSS('white-space', 'normal');
-        await expect(text).toHaveCSS('overflow', 'visible');
-        const overflow = await text.evaluate((element) => ({
-          x: element.scrollWidth > element.clientWidth,
-          y: element.scrollHeight > element.clientHeight,
-        }));
-        expect(overflow).toEqual({ x: false, y: false });
+        await expect(text).toHaveCSS('overflow', 'hidden');
       }
+
+      // The simple path: a single line and a three line paragraph, with no root and no hook.
+      const [oneLine, paragraph] = await texts.all();
+      await expect(oneLine!).toHaveCSS('white-space', 'nowrap');
+      await expect(oneLine!).toHaveCSS('text-overflow', 'ellipsis');
+      expect(await oneLine!.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
+        true
+      );
+      const paragraphBox = await paragraph!.evaluate((element) => ({
+        scroll: element.scrollHeight,
+        client: element.clientHeight,
+        lineHeight: parseFloat(getComputedStyle(element).lineHeight),
+      }));
+      expect(paragraphBox.scroll).toBeGreaterThan(paragraphBox.client);
+      expect(paragraphBox.client).toBeLessThanOrEqual(paragraphBox.lineHeight * 3 + 1);
       await expect(fixture.getByRole('button')).toHaveCount(0);
     });
+  });
+
+  test(`truncated text keeps its size from the server HTML to the hydrated page on ${base.label}`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const measure = async (javaScriptEnabled: boolean) => {
+      const context = await browser.newContext({ javaScriptEnabled, baseURL });
+      const page = await context.newPage();
+      await page.goto('/e2e/truncated-text', { waitUntil: 'domcontentloaded' });
+      return { context, page, fixture: page.locator(`#fixture-${base.id}`) };
+    };
+    const read = (fixture: Locator) =>
+      fixture.locator('[data-slot="truncated-text"]').evaluateAll((elements) =>
+        elements.map((element) => {
+          const { width, height } = element.getBoundingClientRect();
+          return { size: [Math.round(width), Math.round(height)], className: element.className };
+        })
+      );
+
+    const withoutScript = await measure(false);
+    const server = await read(withoutScript.fixture);
+    await withoutScript.context.close();
+
+    const withScript = await measure(true);
+    // The measured examples report the overflow once the page has hydrated.
+    await expect(withScript.fixture.locator('[data-truncated]').first()).toBeAttached();
+    await withScript.page.evaluate(() => document.fonts.ready);
+    const hydrated = await read(withScript.fixture);
+    await withScript.context.close();
+
+    expect(server.length).toBeGreaterThanOrEqual(9);
+    expect(hydrated).toEqual(server);
   });
 
   test(`truncated text hydrates without warnings on ${base.label}`, async ({ page }) => {
@@ -260,7 +302,7 @@ for (const base of bases) {
       if (['error', 'warning'].includes(message.type())) problems.push(message.text());
     });
     page.on('pageerror', (error) => problems.push(error.message));
-    const region = await open(page, base.id, 'preview');
+    const region = await open(page, base.id, 'example-detect');
     await expect(region.locator('[data-slot="truncated-text"]').first()).toHaveAttribute(
       'data-truncated',
       ''

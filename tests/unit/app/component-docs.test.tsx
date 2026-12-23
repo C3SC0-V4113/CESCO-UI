@@ -211,7 +211,13 @@ describe('per-base example imports', () => {
       'rich-content.tsx',
       'with-field.tsx',
     ],
-    'truncated-text': ['default.tsx', 'link-tooltip.tsx', 'show-more.tsx', 'table-cell.tsx'],
+    'truncated-text': [
+      'default.tsx',
+      'detect.tsx',
+      'link-tooltip.tsx',
+      'show-more.tsx',
+      'table-cell.tsx',
+    ],
     'phone-input': [
       'composition.tsx',
       'default-country.tsx',
@@ -284,13 +290,21 @@ describe('per-base example imports', () => {
 
 describe('truncated text docs', () => {
   it('documents the exports and defaults of the shared source', () => {
-    const path = 'registry/shared/components/truncated-text.tsx';
+    const path = 'registry/shared/components/truncated-text-static.tsx';
     const rows = new Set(truncatedTextApi.map(({ name }) => name));
-    for (const name of ['TruncatedText', 'useTruncatedText', 'lines', 'width']) {
+    for (const name of [
+      'TruncatedText',
+      'TruncatedTextContent',
+      'TruncatedTextStatic',
+      'truncatedTextVariants',
+      'useTruncatedText',
+      'lines',
+      'width',
+    ]) {
       expect(rows.has(name)).toBe(true);
     }
-    expect(declaredProps(path, 'TruncatedTextContentProps')).toEqual(['lines', 'width']);
-    const defaults = sourceParameterDefaults(path, 'TruncatedTextContent');
+    expect(declaredProps(path, 'TruncatedTextStaticProps')).toEqual(['lines', 'width']);
+    const defaults = sourceParameterDefaults(path, 'TruncatedTextStatic');
     for (const name of ['lines', 'width']) {
       const row = truncatedTextApi.find((item) => item.name === name);
       expect(row?.defaultValue).toBe(defaults.get(name)?.replaceAll("'", '"'));
