@@ -94,6 +94,15 @@ const pages = [
       'Native form',
     ],
   },
+  {
+    name: 'rich-text-editor',
+    title: 'Rich Text Editor',
+    input: '#preview [data-slot="rich-text-editor"]',
+    example: '#example-form',
+    codeMarker: '@/components/rich-text-editor',
+    apiRow: 'RichTextEditorToolbar',
+    examples: ['Native form'],
+  },
 ] as const;
 
 for (const component of pages) {

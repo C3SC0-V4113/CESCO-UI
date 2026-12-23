@@ -1,0 +1,278 @@
+'use client';
+
+import { useState, type FormEvent, type ReactNode } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Field, FieldLabel } from '@/components/ui/field';
+
+import type * as BaseParts from '@/registry/bases/base/rich-text-editor/rich-text-editor';
+
+export type Parts = typeof BaseParts;
+
+const ALL = ['bold', 'italic', 'underline', 'strike', 'code', 'history'] as const;
+
+function Value({ parts, id }: { parts: Parts; id: string }) {
+  const state = parts.useRichTextEditor();
+  return (
+    <output data-testid={`${id}-value`} className="block text-xs break-all">
+      {state.value}
+    </output>
+  );
+}
+
+function FullToolbar({ parts }: { parts: Parts }) {
+  const {
+    RichTextEditorToolbar,
+    RichTextEditorBold,
+    RichTextEditorItalic,
+    RichTextEditorUnderline,
+    RichTextEditorStrike,
+    RichTextEditorCode,
+    RichTextEditorSeparator,
+    RichTextEditorUndo,
+    RichTextEditorRedo,
+  } = parts;
+  return (
+    <RichTextEditorToolbar>
+      <RichTextEditorBold />
+      <RichTextEditorItalic />
+      <RichTextEditorUnderline />
+      <RichTextEditorStrike />
+      <RichTextEditorCode />
+      <RichTextEditorSeparator />
+      <RichTextEditorUndo />
+      <RichTextEditorRedo />
+    </RichTextEditorToolbar>
+  );
+}
+
+function Basic({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent } = parts;
+  return (
+    <section aria-label="Basic" className="space-y-1">
+      <button type="button">Before basic</button>
+      <Field>
+        <FieldLabel id="basic-label">Basic</FieldLabel>
+        <RichTextEditorRoot features={ALL}>
+          <FullToolbar parts={parts} />
+          <RichTextEditorContent aria-labelledby="basic-label" placeholder="Type here" />
+          <Value parts={parts} id="basic" />
+        </RichTextEditorRoot>
+      </Field>
+      <button type="button">After basic</button>
+    </section>
+  );
+}
+
+function Echo({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent } = parts;
+  const [value, setValue] = useState('<p>abcdef</p>');
+  const [calls, setCalls] = useState(0);
+  return (
+    <section aria-label="Echo" className="space-y-1">
+      <Field>
+        <FieldLabel id="echo-label">Echo</FieldLabel>
+        <RichTextEditorRoot
+          features={['bold']}
+          value={value}
+          onValueChange={(next) => {
+            setCalls((count) => count + 1);
+            setValue(next);
+          }}
+        >
+          <RichTextEditorContent aria-labelledby="echo-label" />
+        </RichTextEditorRoot>
+      </Field>
+      <output data-testid="echo-calls">{calls}</output>
+      <output data-testid="echo-value" className="block text-xs break-all">
+        {value}
+      </output>
+      <Button type="button" onClick={() => setValue('<p>external</p>')}>
+        Set external value
+      </Button>
+    </section>
+  );
+}
+
+function NativeForm({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent, RichTextEditorInput } = parts;
+  const [ready, setReady] = useState(false);
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubmitted(JSON.stringify([...new FormData(event.currentTarget).entries()]));
+  };
+  return (
+    <section aria-label="Native form" className="space-y-1">
+      <form onSubmit={handleSubmit} data-testid="native-form">
+        <Field>
+          <FieldLabel id="native-label">Native</FieldLabel>
+          <RichTextEditorRoot features={ALL} defaultValue="<p>default</p>" onReadyChange={setReady}>
+            <FullToolbar parts={parts} />
+            <RichTextEditorContent aria-labelledby="native-label" />
+            <RichTextEditorInput name="notes" />
+            <Value parts={parts} id="native" />
+          </RichTextEditorRoot>
+        </Field>
+        <Button type="submit" disabled={!ready}>
+          Submit native
+        </Button>
+        <Button type="reset" disabled={!ready}>
+          Reset native
+        </Button>
+      </form>
+      <output data-testid="native-submitted" className="block text-xs break-all">
+        {submitted}
+      </output>
+      <output data-testid="native-ready">{String(ready)}</output>
+    </section>
+  );
+}
+
+function External({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent, RichTextEditorInput } = parts;
+  const [owner, setOwner] = useState('form-a');
+  const [showLate, setShowLate] = useState(false);
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubmitted(
+      `${event.currentTarget.id}:${JSON.stringify([...new FormData(event.currentTarget).entries()])}`
+    );
+  };
+  return (
+    <section aria-label="External form" className="space-y-1">
+      <Field>
+        <FieldLabel id="external-label">External</FieldLabel>
+        <RichTextEditorRoot features={['bold']} defaultValue="<p>external default</p>">
+          <RichTextEditorContent aria-labelledby="external-label" />
+          <RichTextEditorInput name="notes" form={owner} />
+        </RichTextEditorRoot>
+      </Field>
+      <form id="form-a" onSubmit={handleSubmit} />
+      <form id="form-b" onSubmit={handleSubmit} />
+      {showLate && <form id="late-form" onSubmit={handleSubmit} />}
+      <Button type="submit" form="form-a">
+        Submit form A
+      </Button>
+      <Button type="reset" form="form-a">
+        Reset form A
+      </Button>
+      <Button type="submit" form="form-b">
+        Submit form B
+      </Button>
+      <Button type="reset" form="form-b">
+        Reset form B
+      </Button>
+      <Button type="submit" form="late-form">
+        Submit late form
+      </Button>
+      <Button type="reset" form="late-form">
+        Reset late form
+      </Button>
+      <Button type="button" onClick={() => setOwner('form-b')}>
+        Use form B
+      </Button>
+      <Button type="button" onClick={() => setOwner('late-form')}>
+        Use late form
+      </Button>
+      <Button type="button" onClick={() => setShowLate(true)}>
+        Add late form
+      </Button>
+      <output data-testid="external-submitted" className="block text-xs break-all">
+        {submitted}
+      </output>
+    </section>
+  );
+}
+
+function States({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent, RichTextEditorInput } = parts;
+  const sections: [string, ReactNode][] = [
+    [
+      'Disabled',
+      <RichTextEditorRoot key="d" features={ALL} disabled defaultValue="<p>disabled text</p>">
+        <FullToolbar parts={parts} />
+        <RichTextEditorContent aria-label="Disabled editor" />
+        <RichTextEditorInput name="disabled-notes" />
+      </RichTextEditorRoot>,
+    ],
+    [
+      'Read-only',
+      <RichTextEditorRoot key="r" features={ALL} readOnly defaultValue="<p>read only text</p>">
+        <FullToolbar parts={parts} />
+        <RichTextEditorContent aria-label="Read-only editor" />
+        <RichTextEditorInput name="readonly-notes" />
+      </RichTextEditorRoot>,
+    ],
+  ];
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  return (
+    <form
+      aria-label="States"
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSubmitted(JSON.stringify([...new FormData(event.currentTarget).entries()]));
+      }}
+    >
+      {sections.map(([title, node]) => (
+        <div key={title}>
+          <p className="text-sm">{title}</p>
+          {node}
+        </div>
+      ))}
+      <Button type="submit">Submit states</Button>
+      <output data-testid="states-submitted" className="block text-xs break-all">
+        {submitted}
+      </output>
+    </form>
+  );
+}
+
+function Paste({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent } = parts;
+  return (
+    <section aria-label="Paste" className="space-y-1">
+      <Field>
+        <FieldLabel id="paste-label">Paste</FieldLabel>
+        <RichTextEditorRoot features={['bold']}>
+          <RichTextEditorContent aria-labelledby="paste-label" />
+          <Value parts={parts} id="paste" />
+        </RichTextEditorRoot>
+      </Field>
+    </section>
+  );
+}
+
+function Blur({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent } = parts;
+  const [blurs, setBlurs] = useState(0);
+  return (
+    <section aria-label="Blur" className="space-y-1">
+      <Field>
+        <FieldLabel id="blur-label">Blur</FieldLabel>
+        <RichTextEditorRoot features={ALL} onBlur={() => setBlurs((count) => count + 1)}>
+          <FullToolbar parts={parts} />
+          <RichTextEditorContent aria-labelledby="blur-label" />
+        </RichTextEditorRoot>
+      </Field>
+      <output data-testid="blur-count">{blurs}</output>
+      <button type="button">Outside blur</button>
+    </section>
+  );
+}
+
+export function Scenarios({ parts }: { parts: Parts }) {
+  return (
+    <main className="max-w-xl space-y-6 p-4">
+      <Basic parts={parts} />
+      <Echo parts={parts} />
+      <NativeForm parts={parts} />
+      <External parts={parts} />
+      <States parts={parts} />
+      <Paste parts={parts} />
+      <Blur parts={parts} />
+    </main>
+  );
+}
