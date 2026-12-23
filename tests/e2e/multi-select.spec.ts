@@ -1025,6 +1025,40 @@ for (const base of bases) {
       expect(Number(posinset)).toBeGreaterThan(50);
     });
 
+    test('keeps the highlighted row mounted when the list is scrolled away from it', async ({
+      page,
+    }) => {
+      const { input } = await openList(page);
+      await input.press('ArrowDown');
+      await input.press('ArrowDown');
+      const activeId = input;
+      await expect(activeId).toHaveAttribute('aria-activedescendant');
+      await page.evaluate(() => {
+        const scroller =
+          document.querySelector('[data-slot="multi-select-virtual-scroller"]') ??
+          document.querySelector('[role="listbox"]');
+        if (scroller) scroller.scrollTop = 600;
+      });
+      await expect(page.getByRole('option', { name: 'Person 00018' })).toBeAttached();
+      await expect(page.locator(`[id="${activeId}"]`)).toBeAttached();
+      await expect(input).toHaveAttribute('aria-activedescendant', activeId!);
+    });
+
+    test('keeps the loading row inside a short popup', async ({ page }) => {
+      await page.setViewportSize({ width: 1000, height: 300 });
+      await openList(page);
+      const loading = page.locator('[data-slot="multi-select-loading-more"]');
+      await expect(async () => {
+        await scrollToEnd(page);
+        await expect(loading).toBeVisible({ timeout: 500 });
+      }).toPass({ timeout: 15_000 });
+      const clipped = await loading.evaluate((row) => {
+        const popup = row.closest('[data-slot="multi-select-content"]')!;
+        return row.getBoundingClientRect().bottom - popup.getBoundingClientRect().bottom;
+      });
+      expect(clipped).toBeLessThanOrEqual(1);
+    });
+
     test('keeps the list open on PageDown and End', async ({ page }) => {
       const { input } = await openList(page);
       for (let step = 0; step < 12; step += 1) await input.press('ArrowDown');

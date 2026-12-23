@@ -28,8 +28,23 @@ const pages = (count: number) => Array.from({ length: count }, (_, index) => pag
 
 // jsdom has no layout: give the virtualizers a viewport and a observer that tests can fire.
 const observers: { callback: IntersectionObserverCallback }[] = [];
+let observed = 0;
+const resizeCallbacks: ResizeObserverCallback[] = [];
 beforeEach(() => {
   observers.length = 0;
+  observed = 0;
+  resizeCallbacks.length = 0;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        resizeCallbacks.push(callback);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   vi.stubGlobal(
     'IntersectionObserver',
     class {
@@ -38,7 +53,9 @@ beforeEach(() => {
         this.callback = callback;
         observers.push(this);
       }
-      observe() {}
+      observe() {
+        observed += 1;
+      }
       unobserve() {}
       disconnect() {
         const index = observers.indexOf(this);
@@ -55,7 +72,10 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(252);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.documentElement.style.fontSize = '';
+});
 
 const reachEnd = (baseName: string, loaded = PAGE, isVirtual = true) => {
   if (baseName === 'aria' || !isVirtual)
@@ -96,6 +116,8 @@ interface CaseProps {
   /** Use the plain list instead of the virtual one. */
   plain?: BooleanProp;
   extra?: Record<string, unknown>;
+  /** Called with every option the row renderer is asked to render. */
+  onRow?: (option: { value: string | number; label: string }) => void;
 }
 function Case({
   api,
@@ -109,11 +131,13 @@ function Case({
   hasSelectAll,
   plain,
   extra,
+  onRow,
 }: CaseProps) {
   const A = api;
-  const render = (option: { value: string | number; label: string }) => (
-    <A.MultiSelectItem key={option.value} option={option} />
-  );
+  const render = (option: { value: string | number; label: string }) => {
+    onRow?.(option);
+    return <A.MultiSelectItem key={option.value} option={option} />;
+  };
   const virtual = (
     <>
       {plain ? (
@@ -309,6 +333,123 @@ describe.each([
     fireEvent.click(retry);
     expect(onLoadMore).toHaveBeenCalledTimes(1);
     expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it.skipIf(baseName === 'aria')(
+    'observes the end of the plain list again when the search text changes with the same rows',
+    async () => {
+      const onLoadMore = vi.fn();
+      const props = { options: pages(1), hasMore: true, onLoadMore, plain: true };
+      const { rerender } = render(<Case api={A} {...props} />);
+      const input = screen.getByRole('combobox', { name: 'People' });
+      act(() => input.focus());
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      await screen.findAllByRole('option');
+      const before = observed;
+      // A sentinel still in view reports nothing new: a new search must observe it again.
+      rerender(
+        <Case api={A} {...props} extra={{ inputValue: 'x', onInputValueChange: () => {} }} />
+      );
+      await waitFor(() => expect(observed).toBeGreaterThan(before));
+    }
+  );
+
+  it.each([false, true])(
+    'does not ask for the same page again when the list is closed and opened (plain list: %s)',
+    async (plain) => {
+      const onLoadMore = vi.fn();
+      const input = await openList({ options: pages(1), hasMore: true, onLoadMore, plain });
+      reachEnd(baseName, PAGE, !plain);
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(input, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      await screen.findAllByRole('option');
+      reachEnd(baseName, PAGE, !plain);
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each([{ loading: true }, { loadingMore: true }])(
+    'offers no Retry while a search or a page is loading (%o)',
+    async (busy) => {
+      const onLoadMore = vi.fn();
+      await openList({
+        options: pages(1).slice(0, 5),
+        hasMore: true,
+        loadError: true,
+        onLoadMore,
+        loadingMore: 'loadingMore' in busy,
+        extra: 'loading' in busy ? { loading: true } : undefined,
+      });
+      await screen.findAllByRole('option');
+      expect(screen.queryByRole('option', { name: 'Retry' })).toBeNull();
+    }
+  );
+
+  it('announces only pages that were asked for, never an empty page or the next search', async () => {
+    const props = { api: A, hasMore: true, onLoadMore: vi.fn() };
+    const { rerender } = render(<Case {...props} options={pages(1).slice(0, 15)} />);
+    const input = screen.getByRole('combobox', { name: 'People' });
+    act(() => input.focus());
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await screen.findAllByRole('option');
+    expect(pageStatus().textContent).toBe('');
+    rerender(<Case {...props} options={pages(1).slice(0, 15)} loadingMore />);
+    // The page answers with no new options.
+    rerender(<Case {...props} options={pages(1).slice(0, 15)} />);
+    expect(pageStatus().textContent).toBe('');
+    // A different search replaces the options. Nobody asked for a page.
+    rerender(<Case {...props} options={pages(1).slice(0, 20)} />);
+    expect(pageStatus().textContent).toBe('');
+    // A real page is announced.
+    rerender(<Case {...props} options={pages(1).slice(0, 20)} loadingMore />);
+    rerender(<Case {...props} options={pages(1).slice(0, 30)} />);
+    expect(pageStatus().textContent).toBe('30 options loaded');
+  });
+
+  it('keeps the rows it rendered when only the page loading state changes', async () => {
+    const seen: unknown[] = [];
+    const list = pages(40);
+    const props = {
+      api: A,
+      options: list,
+      hasMore: true,
+      onLoadMore: vi.fn(),
+      onRow: (o: unknown) => seen.push(o),
+    };
+    const { rerender } = render(<Case {...props} />);
+    const input = screen.getByRole('combobox', { name: 'People' });
+    act(() => input.focus());
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await screen.findAllByRole('option');
+    // The consumer gets its own option objects.
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((option) => list.includes(option as (typeof list)[number]))).toBe(true);
+    seen.length = 0;
+    rerender(<Case {...props} loadingMore />);
+    await screen.findAllByRole('option');
+    // React Aria caches rows by object: nothing is rendered again for a loading flag.
+    expect(seen.length).toBeLessThanOrEqual(baseName === 'aria' ? 0 : 60);
+  });
+
+  it.skipIf(baseName === 'aria')(
+    'follows the default text size while the list is open',
+    async () => {
+      await openList({ options: pages(2) });
+      const row = () => options()[0]!.style.getPropertyValue('--row-size');
+      expect(row()).toBe('32px');
+      document.documentElement.style.fontSize = '32px';
+      act(() => resizeCallbacks.forEach((callback) => callback([], {} as ResizeObserver)));
+      await waitFor(() => expect(row()).toBe('64px'));
+    }
+  );
+
+  it('leaves PageDown to the browser while the list is closed', async () => {
+    render(<Case api={A} options={pages(1)} />);
+    const input = screen.getByRole('combobox', { name: 'People' });
+    act(() => input.focus());
+    expect(fireEvent.keyDown(input, { key: 'PageDown' })).toBe(true);
   });
 
   it('says that Select all only acts on the loaded options while more pages exist', async () => {
