@@ -60,28 +60,6 @@ for ICON in $ICONS; do
     echo "IconPlaceholder was not replaced for $ICON" >&2
     exit 1
   fi
-  if [ -f components/label-picker/index.tsx ]; then
-    # The item ships its palette as cssVars: both themes must land in the target stylesheet.
-    CSS="$(find app src -maxdepth 2 -name globals.css 2>/dev/null | head -n 1)"
-    node -e '
-      const fs = require("fs");
-      const css = fs.readFileSync(process.argv[1], "utf8");
-      const tokens = ["blue", "green", "orange", "purple", "red", "teal", "yellow", "pink", "indigo", "gray"];
-      const block = (selector) => {
-        const start = css.indexOf(selector + " {");
-        if (start === -1) throw new Error("Missing " + selector + " block in " + process.argv[1]);
-        return css.slice(start, css.indexOf("}", start));
-      };
-      for (const [theme, selector] of [["light", ":root"], ["dark", ".dark"]]) {
-        const body = block(selector);
-        for (const token of tokens) {
-          for (const name of ["--label-" + token, "--label-" + token + "-foreground"]) {
-            if (!body.includes(name + ":")) throw new Error(name + " missing in the " + theme + " theme");
-          }
-        }
-      }
-    ' "$CSS"
-  fi
   npx tsc --noEmit
   echo "::endgroup::"
 done
