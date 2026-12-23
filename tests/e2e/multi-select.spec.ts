@@ -836,3 +836,99 @@ for (const base of bases) {
     await expect(page.locator('[data-slot="multi-select-loading"]')).toHaveCount(0);
   });
 }
+
+for (const base of bases) {
+  test.describe(`${base.label} bulk selection`, () => {
+    const removeButtons = (page: Page) =>
+      page.getByRole('button', { name: /^Remove /, includeHidden: true });
+    const live = (page: Page) => page.locator('[data-slot="multi-select-live-region"]');
+    // Moves the active descendant to the named option with the arrow keys.
+    async function activate(page: Page, input: Locator, name: string | RegExp) {
+      const option = page.getByRole('option', { name });
+      await expect(option).toBeVisible();
+      const id = (await option.getAttribute('id'))!;
+      for (let step = 0; step < 6; step += 1) {
+        if ((await input.getAttribute('aria-activedescendant')) === id) return;
+        await input.press('ArrowDown');
+      }
+      await expect(input).toHaveAttribute('aria-activedescendant', id);
+    }
+
+    test('selects and deselects all with the mouse and announces once', async ({ page }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-select-all');
+      const input = example.getByRole('combobox', { name: 'Teams' });
+      await input.click();
+      await input.press('ArrowDown');
+      await page.getByRole('option', { name: 'Select all' }).click();
+      // Legal is disabled, so four of five options are selected.
+      await expect(removeButtons(page)).toHaveCount(4);
+      await expect(live(page)).toHaveText('4 selected');
+      await page.getByRole('option', { name: /^Deselect all/ }).click();
+      await expect(removeButtons(page)).toHaveCount(0);
+      await expect(live(page)).toHaveText('0 selected');
+    });
+
+    test('selects all from the keyboard and only what the search leaves visible', async ({
+      page,
+    }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-select-all');
+      const input = example.getByRole('combobox', { name: 'Teams' });
+      await input.click();
+      await input.pressSequentially('s');
+      await expect(page.getByRole('option', { name: 'Support' })).toBeVisible();
+      await expect(page.getByRole('option', { name: 'Design' })).toBeHidden();
+      await activate(page, input, 'Select all');
+      await input.press('Enter');
+      await expect(removeButtons(page)).toHaveCount(2);
+      await expect(input).toHaveValue('s');
+      await expect(page.getByRole('option', { name: /^Deselect all/ })).toBeVisible();
+    });
+
+    test('Clear removes everything', async ({ page }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-select-all');
+      const input = example.getByRole('combobox', { name: 'Teams' });
+      await input.click();
+      await input.press('ArrowDown');
+      await page.getByRole('option', { name: 'Select all' }).click();
+      await expect(removeButtons(page)).toHaveCount(4);
+      await page.keyboard.press('Escape');
+      await example.getByRole('button', { name: 'Clear selection' }).click();
+      await expect(removeButtons(page)).toHaveCount(0);
+    });
+
+    test('toggles a group through none, some and all', async ({ page }) => {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-group-select');
+      const input = example.getByRole('combobox', { name: 'Skills' });
+      await input.click();
+      await input.press('ArrowDown');
+      const creative = page.getByRole('option', { name: /Select Creative/ });
+      await expect(creative).toHaveAttribute('data-state', 'none');
+      await creative.click();
+      await expect(removeButtons(page)).toHaveCount(2);
+      await expect(page.getByRole('option', { name: /Deselect Creative/ })).toHaveAttribute(
+        'data-state',
+        'all'
+      );
+      await page.getByRole('option', { name: 'Writing', exact: true }).click();
+      const partial = page.getByRole('option', { name: /Select Creative/ });
+      await expect(partial).toHaveAttribute('data-state', 'some');
+      await expect(partial).toContainText('1 of 2 selected');
+      await expect(page.getByRole('option', { name: /Select Engineering/ })).toHaveAttribute(
+        'data-state',
+        'none'
+      );
+      await activate(page, input, /Select Engineering/);
+      await input.press('Enter');
+      // Infrastructure is disabled: only Frontend and Backend join Design.
+      await expect(removeButtons(page)).toHaveCount(3);
+      await expect(page.getByRole('option', { name: /Deselect Engineering/ })).toHaveAttribute(
+        'data-state',
+        'all'
+      );
+    });
+  });
+}
