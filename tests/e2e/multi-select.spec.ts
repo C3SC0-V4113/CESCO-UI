@@ -839,9 +839,12 @@ for (const base of bases) {
       const option = page.getByRole('option', { name });
       await expect(option).toBeVisible();
       const id = (await option.getAttribute('id'))!;
-      for (let step = 0; step < 6; step += 1) {
-        if ((await input.getAttribute('aria-activedescendant')) === id) return;
-        await input.press('ArrowDown');
+      // The list may reopen on any option and does not wrap, so go down, then up.
+      for (const key of ['ArrowDown', 'ArrowUp']) {
+        for (let step = 0; step < 8; step += 1) {
+          if ((await input.getAttribute('aria-activedescendant')) === id) return;
+          await input.press(key);
+        }
       }
       await expect(input).toHaveAttribute('aria-activedescendant', id);
     }
