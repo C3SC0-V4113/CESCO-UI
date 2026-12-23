@@ -17,10 +17,10 @@ type RootProps = Omit<ComponentProps<typeof Base.LabelPickerRoot>, 'children' | 
 };
 
 const labels: Label[] = [
-  { id: 'bug', name: 'Bug', color: { token: 'red' }, description: 'Something is broken' },
-  { id: 'feature', name: 'Feature', color: { token: 'blue' } },
+  { id: 'bug', name: 'Bug', color: { token: 'destructive' }, description: 'Something is broken' },
+  { id: 'feature', name: 'Feature', color: { token: 'chart-2' } },
   { id: 'docs', name: 'Docs', color: { hex: '#0a0' } },
-  { id: 'chore', name: 'Chore', color: { token: 'gray' }, disabled: true },
+  { id: 'chore', name: 'Chore', color: { token: 'chart-5' }, disabled: true },
 ];
 
 function type(apiName: string, input: HTMLElement, value: string) {
@@ -99,7 +99,7 @@ describe.each([
       expect(swatch.getAttribute('aria-hidden')).toBe('true');
       expect(swatch.className).toContain('bg-(--label-color)');
     }
-    expect(swatchColor(dots[0]!)).toBe('var(--label-red)');
+    expect(swatchColor(dots[0]!)).toBe('var(--destructive)');
     expect(swatchColor(dots[1]!)).toBe('#00aa00');
   });
 
@@ -125,12 +125,12 @@ describe.each([
     type(apiName, input(), 'Bu');
     await screen.findByRole('option', { name: /^Bug/ });
     const recolored = labels.map((label) =>
-      label.id === 'bug' ? { ...label, color: { token: 'green' }, description: 'Changed' } : label
+      label.id === 'bug' ? { ...label, color: { token: 'chart-3' }, description: 'Changed' } : label
     );
     rerender(<Picker api={api} options={recolored} />);
     const option = await screen.findByRole('option', { name: /^Bug/ });
     expect(option.textContent).toContain('Changed');
-    expect(swatchColor(swatches(option)[0]!)).toBe('var(--label-green)');
+    expect(swatchColor(swatches(option)[0]!)).toBe('var(--chart-3)');
   });
 
   it('keeps a selected id whose label is gone, without a swatch', () => {
@@ -266,8 +266,8 @@ describe.each([
   it('supports numeric ids', async () => {
     const onValueChange = vi.fn();
     const numeric: Label<number>[] = [
-      { id: 1, name: 'One', color: { token: 'blue' } },
-      { id: 2, name: 'Two', color: { token: 'green' } },
+      { id: 1, name: 'One', color: { token: 'chart-2' } },
+      { id: 2, name: 'Two', color: { token: 'chart-3' } },
     ];
     render(
       <api.LabelPickerRoot options={numeric} onValueChange={onValueChange}>
@@ -316,8 +316,8 @@ describe.each([
       selected: ['Bug'],
       known: true,
       count: 4,
-      palette: 10,
-      color: 'var(--label-red)',
+      palette: defaultLabelPalette.length,
+      color: 'var(--destructive)',
       manageOpen: false,
     });
   });
@@ -335,18 +335,18 @@ describe.each([
       const onCreate = vi.fn((draft: { name: string }) => ({
         id: 'new',
         name: draft.name,
-        color: { token: 'blue' },
+        color: { token: 'chart-2' },
       }));
       const onValueChange = vi.fn();
       render(<Picker api={api} onCreate={onCreate} onValueChange={onValueChange} />);
       act(() => input().focus());
       type(apiName, input(), 'Brand new');
       const row = await screen.findByRole('option', { name: 'Create label "Brand new"' });
-      // Blue, red and gray are used, so the first unused palette color is green.
-      expect(swatchColor(swatches(row)[0]!)).toBe('var(--label-green)');
+      // Chart 2, destructive and chart 5 are used, so the first unused palette color is chart 1.
+      expect(swatchColor(swatches(row)[0]!)).toBe('var(--chart-1)');
       fireEvent.click(row);
       await waitFor(() => expect(onValueChange).toHaveBeenCalledWith(['new']));
-      expect(onCreate).toHaveBeenCalledWith({ name: 'Brand new', color: { token: 'green' } });
+      expect(onCreate).toHaveBeenCalledWith({ name: 'Brand new', color: { token: 'chart-1' } });
     });
 
     it('waits for an async create and announces a rejection', async () => {
@@ -466,12 +466,14 @@ describe('nextLabelColor', () => {
   it('goes round-robin once every color is used', () => {
     const used = tokens.map((token) => ({ color: { token } }));
     expect(nextLabelColor(used)).toEqual({ token: tokens[0] });
-    expect(nextLabelColor([...used, { color: { token: 'blue' } }])).toEqual({ token: tokens[1] });
+    expect(nextLabelColor([...used, { color: { token: 'chart-2' } }])).toEqual({
+      token: tokens[1],
+    });
   });
 
-  it('is deterministic and falls back to gray without a palette', () => {
-    const state = [{ color: { token: 'red' } }];
+  it('is deterministic and falls back to the first token without a palette', () => {
+    const state = [{ color: { token: 'destructive' } }];
     expect(nextLabelColor(state)).toEqual(nextLabelColor(state));
-    expect(nextLabelColor(state, [])).toEqual({ token: 'gray' });
+    expect(nextLabelColor(state, [])).toEqual({ token: 'chart-1' });
   });
 });

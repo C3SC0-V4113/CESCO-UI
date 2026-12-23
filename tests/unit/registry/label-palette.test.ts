@@ -11,24 +11,26 @@ const root = path.resolve(import.meta.dirname, '../../..');
 type Theme = 'light' | 'dark';
 const themes: Theme[] = ['light', 'dark'];
 
-// The registry item is the source of truth for the palette values. The site CSS and the tests read
-// from it, so they cannot drift.
-const registry = JSON.parse(readFileSync(path.join(root, 'registry.json'), 'utf8')) as {
-  items: { name: string; cssVars?: Record<Theme, Record<string, string>> }[];
-};
-const cssVars = registry.items.find((item) => item.name === 'label-picker')!.cssVars!;
-
+// The palette in `label-palette.ts` is the single source: it names the theme tokens, and the
+// contrast tests resolve those tokens from the real `app/globals.css`.
 function readBlock(css: string, selector: string) {
   const start = css.indexOf(`\n${selector} {`);
   const end = css.indexOf('\n}', start);
   return css.slice(start, end);
 }
-function readSiteVars(theme: Theme) {
+function readThemeVars(theme: Theme) {
   const css = readFileSync(path.join(root, 'app/globals.css'), 'utf8');
   const block = readBlock(css, theme === 'light' ? ':root' : '.dark');
   return Object.fromEntries(
-    [...block.matchAll(/^\s*--(label-[\w-]+):\s*([^;]+);/gm)].map((match) => [match[1], match[2]])
-  );
+    [...block.matchAll(/^\s*--([\w-]+):\s*([^;]+);/gm)].map((match) => [match[1], match[2]])
+  ) as Record<string, string>;
+}
+function resolveVar(theme: Theme, reference: string) {
+  const name = /^var\(--([\w-]+)\)$/.exec(reference)?.[1];
+  if (!name) throw new Error(`Not a token reference: ${reference}`);
+  const value = readThemeVars(theme)[name];
+  if (!value) throw new Error(`--${name} is not defined in ${theme}`);
+  return oklchToRgb(value);
 }
 
 // OKLCH to sRGB, clamped to the gamut (browsers gamut-map, which only moves colors inward).
@@ -53,25 +55,40 @@ function oklchToRgb(value: string): Rgb {
   return linear.map(encode) as unknown as Rgb;
 }
 
-describe('label palette tokens', () => {
-  it.each(themes)('declares a color and a foreground for every token in %s', (theme) => {
-    const expected = labelPaletteTokens.flatMap((token) => [
-      `label-${token}`,
-      `label-${token}-foreground`,
-    ]);
-    expect(Object.keys(cssVars[theme]).sort()).toEqual([...expected].sort());
-  });
+const semanticTokens = new Set([
+  'chart-1',
+  'chart-2',
+  'chart-3',
+  'chart-4',
+  'chart-5',
+  'primary',
+  'primary-foreground',
+  'destructive',
+]);
 
-  it.each(themes)('keeps app/globals.css in sync with the registry cssVars in %s', (theme) => {
-    expect(readSiteVars(theme)).toEqual(cssVars[theme]);
-  });
-
-  it('points the default palette at those custom properties', () => {
-    expect(defaultLabelPalette.map((entry) => entry.token)).toEqual([...labelPaletteTokens]);
+describe('label palette', () => {
+  it('only references existing theme tokens and adds no custom properties', () => {
+    const registry = JSON.parse(readFileSync(path.join(root, 'registry.json'), 'utf8')) as {
+      items: { name: string; cssVars?: unknown }[];
+    };
+    expect(registry.items.find((item) => item.name === 'label-picker')!.cssVars).toBeUndefined();
     for (const entry of defaultLabelPalette) {
-      expect(entry.color).toBe(`var(--label-${entry.token})`);
-      expect(entry.foreground).toBe(`var(--label-${entry.token}-foreground)`);
+      for (const reference of [entry.color, entry.foreground].filter(Boolean) as string[]) {
+        const name = /^var\(--([\w-]+)\)$/.exec(reference)?.[1];
+        expect(semanticTokens.has(name ?? '')).toBe(true);
+      }
     }
+    for (const theme of themes) {
+      const vars = readThemeVars(theme);
+      for (const name of semanticTokens) expect(vars[name]).toBeDefined();
+    }
+  });
+
+  it('names every entry and keeps the tokens in sync', () => {
+    expect(defaultLabelPalette.map((entry) => entry.token)).toEqual([...labelPaletteTokens]);
+    expect(new Set(defaultLabelPalette.map((entry) => entry.name)).size).toBe(
+      defaultLabelPalette.length
+    );
   });
 
   it.each(['registry/shared/components/label-picker.tsx', 'registry/shared/lib/label-palette.ts'])(
@@ -84,9 +101,18 @@ describe('label palette tokens', () => {
 });
 
 describe.each(themes)('label palette contrast in %s', (theme) => {
-  it.each(labelPaletteTokens)('keeps %s at 4.5:1 or more against its foreground', (token) => {
-    const background = oklchToRgb(cssVars[theme][`label-${token}`]!);
-    const foreground = oklchToRgb(cssVars[theme][`label-${token}-foreground`]!);
-    expect(contrastRatio(background, foreground)).toBeGreaterThanOrEqual(4.5);
+  const withForeground = defaultLabelPalette.filter((entry) => entry.foreground);
+
+  it('has a guaranteed foreground for primary and destructive', () => {
+    expect(withForeground.map((entry) => entry.token)).toEqual(['primary', 'destructive']);
   });
+
+  it.each(withForeground.map((entry) => [entry.token, entry] as const))(
+    'keeps %s at 4.5:1 or more against its foreground',
+    (_token, entry) => {
+      expect(
+        contrastRatio(resolveVar(theme, entry.color), resolveVar(theme, entry.foreground!))
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  );
 });
