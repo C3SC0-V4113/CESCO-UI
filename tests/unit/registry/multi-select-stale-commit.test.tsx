@@ -1,6 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
@@ -11,6 +11,36 @@ configure({ asyncUtilTimeout: 4000 });
 type Api = typeof Base | typeof Aria;
 const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 const options = [{ value: 'design', label: 'Design' }];
+
+// jsdom has no Web Animations, so Base UI would unmount in the same commit that closes the list.
+// With one running animation whose end the test controls, the close completes late, as in a browser.
+let finish: () => void = () => {};
+const original = Object.getOwnPropertyDescriptor(Element.prototype, 'getAnimations');
+const installAnimations = () => {
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  Object.defineProperty(Element.prototype, 'getAnimations', {
+    configurable: true,
+    value: () => [
+      {
+        effect: { getTiming: () => ({ duration: 100, iterations: 1 }) },
+        pending: false,
+        finished,
+        playState: 'running',
+      },
+    ],
+  });
+};
+const restoreAnimations = () => {
+  finish = () => {};
+  if (original) Object.defineProperty(Element.prototype, 'getAnimations', original);
+  else delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+};
+const finishAnimations = async () => {
+  await act(async () => finish());
+  await wait(30);
+};
 
 // A controlled parent: the selection is accepted after `delay`, and the text is controlled too.
 function Controlled({
@@ -54,6 +84,11 @@ describe.each([
   ['radix', Radix],
   ['aria', Aria],
 ])('multi-select stale commits (%s)', (name, api) => {
+  // React Aria reads CSSTransition from real animations, which jsdom lacks, and has no late clear.
+  beforeEach(() => {
+    if (name !== 'aria') installAnimations();
+  });
+  afterEach(restoreAnimations);
   const input = () => screen.getByRole('combobox', { name: 'Tags' }) as HTMLInputElement;
   const type = (value: string) =>
     name === 'aria'
@@ -81,22 +116,57 @@ describe.each([
     await waitFor(() => expect(input().value).toBe(''));
   });
 
+  // The parent sets `Next` once, in response to the first clear; the primitive then reports its own
+  // clear when the exit animation ends, which must not erase it.
+  const setNextOnce = () => {
+    let done = false;
+    return (next: string, setQuery: (next: string) => void) => {
+      if (next !== '' || done) return;
+      done = true;
+      queueMicrotask(() => setQuery('Next'));
+    };
+  };
+
   it('keeps a query set after the Create clear when the close completes', async () => {
-    render(
-      <Controlled
-        api={api as Api}
-        onQueryChange={(next, setQuery) => {
-          if (next === '') queueMicrotask(() => setQuery('Next'));
-        }}
-      />
-    );
+    render(<Controlled api={api as Api} onQueryChange={setNextOnce()} />);
     act(() => input().focus());
     type('Plum');
     fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
     await screen.findByRole('button', { name: 'Remove Plum', hidden: true });
-    await wait(100);
+    await waitFor(() => expect(input().value).toBe('Next'));
+    await finishAnimations();
     expect(input().value).toBe('Next');
   });
+
+  it('keeps a query set after an option pick clears the text when the close completes', async () => {
+    render(<Controlled api={api as Api} onQueryChange={setNextOnce()} />);
+    act(() => input().focus());
+    type('Des');
+    fireEvent.click(await screen.findByRole('option', { name: 'Design' }));
+    await screen.findByRole('button', { name: 'Remove Design', hidden: true });
+    await waitFor(() => expect(input().value).toBe('Next'));
+    await finishAnimations();
+    expect(input().value).toBe('Next');
+  });
+
+  // Only the Base UI combobox clears its filter text when the list closes.
+  it.skipIf(name === 'aria')(
+    'still clears the typed filter on close after a Create settled',
+    async () => {
+      render(<Controlled api={api as Api} />);
+      act(() => input().focus());
+      type('Plum');
+      fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
+      await screen.findByRole('button', { name: 'Remove Plum', hidden: true });
+      await finishAnimations();
+      type('abc');
+      expect(input().value).toBe('abc');
+      fireEvent.keyDown(input(), { key: 'Escape' });
+      fireEvent.blur(input());
+      await finishAnimations();
+      await waitFor(() => expect(input().value).toBe(''));
+    }
+  );
 
   it('still clears when the user deletes the text', async () => {
     render(<Controlled api={api as Api} />);

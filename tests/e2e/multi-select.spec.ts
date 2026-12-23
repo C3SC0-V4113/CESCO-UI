@@ -777,20 +777,6 @@ for (const base of bases) {
       );
     });
 
-    test('keeps the text typed right after a create', async ({ page }) => {
-      const input = page.getByRole('combobox', { name: `${base.label} tags` });
-      await input.click();
-      await input.pressSequentially('Plum');
-      await page.getByRole('option', { name: 'Create "Plum"' }).click();
-      await expect(
-        page.getByRole('button', { name: 'Remove Plum', includeHidden: true })
-      ).toBeVisible();
-      await input.pressSequentially('Next');
-      // The list finishes closing after the first clear, which must not erase the new text.
-      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
-      await expect(input).toHaveValue('Next');
-    });
-
     test('creates with a click and Escape does not create', async ({ page }) => {
       const input = page.getByRole('combobox', { name: `${base.label} tags` });
       await input.click();
