@@ -208,18 +208,15 @@ for (const component of [
   'money-field',
 ]) {
   test(`${component} docs link to the forms guide`, async ({ page }) => {
-    // Next prefetches /forms as soon as the page hydrates. Clicking before that prefetch has
-    // finished makes the navigation wait for the route payload, which can outlast the URL
-    // assertion on a loaded machine. Subscribe before the page loads so the response is not missed.
-    const prefetched = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === '/forms'
-    );
     await page.goto(`/components/base/${component}`);
     await expect(page.locator('[id="form"]')).toHaveCount(1);
     // Wait for hydration so the click is handled by the router instead of racing it.
     await expect(page.locator('[data-preview-hydrated="true"]').first()).toBeAttached();
-    await prefetched;
-    await page.getByRole('link', { name: 'Read the Forms guide' }).click();
-    await expect(page).toHaveURL(/\/forms$/);
+    // Wait for the navigation itself: on a loaded machine the route payload can take longer than
+    // an assertion timeout, and the link is below the fold, so it is not prefetched on load.
+    await Promise.all([
+      page.waitForURL(/\/forms$/),
+      page.getByRole('link', { name: 'Read the Forms guide' }).click(),
+    ]);
   });
 }
