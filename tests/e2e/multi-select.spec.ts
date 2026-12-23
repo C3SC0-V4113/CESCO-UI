@@ -1031,8 +1031,8 @@ for (const base of bases) {
       const { input } = await openList(page);
       await input.press('ArrowDown');
       await input.press('ArrowDown');
-      const activeId = input;
-      await expect(activeId).toHaveAttribute('aria-activedescendant');
+      await expect(input).toHaveAttribute('aria-activedescendant', /.+/);
+      const activeId = (await input.getAttribute('aria-activedescendant')) ?? '';
       await page.evaluate(() => {
         const scroller =
           document.querySelector('[data-slot="multi-select-virtual-scroller"]') ??
@@ -1041,7 +1041,7 @@ for (const base of bases) {
       });
       await expect(page.getByRole('option', { name: 'Person 00018' })).toBeAttached();
       await expect(page.locator(`[id="${activeId}"]`)).toBeAttached();
-      await expect(input).toHaveAttribute('aria-activedescendant', activeId!);
+      await expect(input).toHaveAttribute('aria-activedescendant', activeId);
     });
 
     test('keeps the loading row inside a short popup', async ({ page }) => {
