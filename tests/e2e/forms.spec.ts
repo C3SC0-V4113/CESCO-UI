@@ -225,6 +225,7 @@ for (const component of [
   'number-field',
   'money-field',
   'date-picker',
+  'file-dropzone',
 ]) {
   test(`${component} docs link to the forms guide`, async ({ page }) => {
     await page.goto(`/components/base/${component}`);
@@ -264,5 +265,27 @@ for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
     await expect(example.getByRole('alert')).toHaveCount(0);
     await example.getByRole('button', { name: 'Submit' }).click();
     await expect(example.getByLabel('Submitted values')).toContainText('2026-06-15');
+  });
+}
+
+for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
+  test(`file-dropzone reports an empty value, focuses Browse and submits files with ${library}`, async ({
+    page,
+  }) => {
+    const example = await openExample(page, `file-dropzone-${library}`);
+    const browse = example.getByRole('button', { name: 'Browse files' });
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByRole('alert')).toContainText('Attach at least one file.');
+    await expect(browse).toHaveAttribute('aria-invalid', 'true');
+    await expect(browse).toBeFocused();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), browse.click()]);
+    await chooser.setFiles([
+      { name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('a') },
+      { name: 'b.pdf', mimeType: 'application/pdf', buffer: Buffer.from('b') },
+    ]);
+    await expect(example.getByRole('list', { name: 'Selected files' })).toBeVisible();
+    await expect(example.getByRole('alert')).toHaveCount(0);
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByLabel('Submitted values')).toContainText('Submitted a.pdf, b.pdf');
   });
 }
