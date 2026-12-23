@@ -286,9 +286,15 @@ function useDatePickerValue(
   const value = normalizeIso(controlled ? valueProp : internalValue);
   const valueRef = useRef(value);
   const onValueChangeRef = useRef(onValueChange);
+  // What the user proposed to a controlled parent and the parent has not applied. Typing and blur
+  // propose the same date, so a proposal is sent once, until the edit ends or the prop changes.
+  const proposedRef = useRef<{ value: string | null } | null>(null);
+  const previousValueRef = useRef(value);
   // Bumped after a controlled change, so a parent that keeps the old value takes the picker back to it.
   const [, setRevision] = useState(0);
   useIsomorphicLayoutEffect(() => {
+    if (previousValueRef.current !== value) proposedRef.current = null;
+    previousValueRef.current = value;
     valueRef.current = value;
     onValueChangeRef.current = onValueChange;
     if (hiddenInputRef.current) hiddenInputRef.current.value = value ?? '';
@@ -297,16 +303,22 @@ function useDatePickerValue(
     (next: string | null) => {
       const normalized = normalizeIso(next);
       if (normalized === valueRef.current) return;
+      if (controlled && proposedRef.current && proposedRef.current.value === normalized) return;
       valueRef.current = normalized;
       // The hidden input is current before the browser submits a form on Enter.
       if (hiddenInputRef.current) hiddenInputRef.current.value = normalized ?? '';
       if (!controlled) setInternalValue(normalized);
+      else proposedRef.current = { value: normalized };
       onValueChangeRef.current?.(normalized);
       if (controlled) setRevision((count) => count + 1);
     },
     [controlled, hiddenInputRef]
   );
-  return { value, valueRef, setValue };
+  /** Ends an edit: the next proposal of the same date is a new one. */
+  const settle = useCallback(() => {
+    proposedRef.current = null;
+  }, []);
+  return { value, valueRef, setValue, settle };
 }
 
 export function useDatePickerOpen({
@@ -387,10 +399,13 @@ export function useDatePickerText({
   labels,
   announce,
   onTextReject,
+  onSettle,
 }: {
   value: string | null;
   valueRef: RefObject<string | null>;
   setValue: (value: string | null) => void;
+  /** Called when an edit ends (blur, Enter), after the value was proposed. */
+  onSettle?: () => void;
   locale: string;
   labels: Pick<DatePickerLabels, 'rejectUnparseable'>;
   announce: (message: string) => void;
@@ -402,10 +417,10 @@ export function useDatePickerText({
   const textRef = useRef(text);
   const [focused, setFocused] = useState(false);
   // Finishing an edit also syncs, so a parent that kept the old value of a controlled picker wins.
-  const [resync, setResync] = useState(0);
-  const [synced, setSynced] = useState({ value, formatted, resync });
-  if (synced.value !== value || synced.formatted !== formatted || synced.resync !== resync) {
-    setSynced({ value, formatted, resync });
+  const [resyncCount, setResync] = useState(0);
+  const [synced, setSynced] = useState({ value, formatted, resync: resyncCount });
+  if (synced.value !== value || synced.formatted !== formatted || synced.resync !== resyncCount) {
+    setSynced({ value, formatted, resync: resyncCount });
     const parsed = parseDateText(text, locale);
     const editingSameValue =
       focused &&
@@ -414,10 +429,14 @@ export function useDatePickerText({
     if (!editingSameValue) setText(formatted);
   }
   const onTextRejectRef = useRef(onTextReject);
+  const onSettleRef = useRef(onSettle);
   useIsomorphicLayoutEffect(() => {
     textRef.current = text;
     onTextRejectRef.current = onTextReject;
+    onSettleRef.current = onSettle;
   });
+  /** Takes the text back to the value the picker holds, after an action a parent may have declined. */
+  const resync = useCallback(() => setResync((count) => count + 1), []);
   const updateText = useCallback((next: string) => {
     textRef.current = next;
     setText(next);
@@ -438,20 +457,28 @@ export function useDatePickerText({
       announce(labels.rejectUnparseable(rejected.trim()));
       onTextRejectRef.current?.(rejected, 'unparseable');
     }
+    onSettleRef.current?.();
   }, [locale, setValue, updateText, announce, labels, valueRef]);
 
-  return { text, format, updateText, commitText, setFocused };
+  return { text, format, updateText, commitText, setFocused, resync };
 }
 
-/** Calls `onReset` when the form containing the input is reset. */
-export function useFormReset(inputRef: RefObject<HTMLInputElement | null>, onReset: () => void) {
+/**
+ * Calls `onReset` when the form containing the input is reset. The listener follows the form owner,
+ * so it moves when the `form` prop points at another form.
+ */
+export function useFormReset(
+  inputRef: RefObject<HTMLInputElement | null>,
+  onReset: () => void,
+  form?: string
+) {
   const handleReset = useEffectEvent(onReset);
   useEffect(() => {
-    const form = inputRef.current?.form;
-    if (!form) return undefined;
-    form.addEventListener('reset', handleReset);
-    return () => form.removeEventListener('reset', handleReset);
-  }, [inputRef]);
+    const owner = inputRef.current?.form;
+    if (!owner) return undefined;
+    owner.addEventListener('reset', handleReset);
+    return () => owner.removeEventListener('reset', handleReset);
+  }, [inputRef, form]);
 }
 
 /** State and helpers shared by every base: the value, the text, the open state and the live region. */
@@ -490,12 +517,12 @@ export function useDatePickerCore(
   const generatedId = useId();
   const [externalDescription, setExternalDescription] = useState(false);
 
-  const { value, valueRef, setValue } = useDatePickerValue(props, hiddenInputRef);
+  const { value, valueRef, setValue, settle } = useDatePickerValue(props, hiddenInputRef);
   const { open, setOpen } = useDatePickerOpen(props);
   const { announcement, announce } = useAnnouncement();
   const limits = useDatePickerLimits(props);
   const { min, max, isOutOfRange, isUnavailable } = limits;
-  const { text, format, updateText, commitText, setFocused } = useDatePickerText({
+  const { text, format, updateText, commitText, setFocused, resync } = useDatePickerText({
     value,
     valueRef,
     setValue,
@@ -503,6 +530,7 @@ export function useDatePickerCore(
     labels,
     announce,
     onTextReject,
+    onSettle: settle,
   });
 
   const invalidReason: DateInvalidReason | null = !value
@@ -515,19 +543,24 @@ export function useDatePickerCore(
 
   const clear = useCallback(() => {
     updateText('');
+    settle();
     setValue(null);
+    resync();
     announce(labels.cleared);
     inputRef.current?.focus();
-  }, [updateText, setValue, announce, labels]);
+  }, [updateText, setValue, settle, resync, announce, labels]);
 
   const choose = useCallback(
     (iso: string, shouldAnnounce: boolean) => {
       updateText(formatIsoText(iso, locale));
+      settle();
       setValue(iso);
+      // A parent that declines the date keeps its own, and the text follows it.
+      resync();
       if (shouldAnnounce) announce(labels.selectedDate(formatIsoLong(iso, locale)));
       setOpen(false);
     },
-    [announce, labels, locale, setOpen, setValue, updateText]
+    [announce, labels, locale, setOpen, setValue, settle, resync, updateText]
   );
   const selectDate = useCallback(
     (iso: string) => choose(iso, announceCalendarSelection),
@@ -535,10 +568,16 @@ export function useDatePickerCore(
   );
   const selectPreset = useCallback((iso: string) => choose(iso, true), [choose]);
 
-  useFormReset(inputRef, () => {
-    updateText(format(normalizeIso(defaultValue)));
-    setValue(normalizeIso(defaultValue));
-  });
+  useFormReset(
+    inputRef,
+    () => {
+      updateText(format(normalizeIso(defaultValue)));
+      settle();
+      setValue(normalizeIso(defaultValue));
+      resync();
+    },
+    form
+  );
 
   const context: DatePickerContextValue = {
     value,
