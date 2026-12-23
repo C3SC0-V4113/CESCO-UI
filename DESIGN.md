@@ -18,6 +18,10 @@ This file is the UI/UX source of truth for this app.
 - Use tables for detailed records, cards for repeated metrics, and charts only when they answer a clear comparison question.
 - Do not nest cards inside cards.
 
+## Label palette
+
+`label-picker` colors its swatches with `--label-<name>` and `--label-<name>-foreground` custom properties (blue, green, orange, purple, red, teal, yellow, pink, indigo, gray), defined for `:root` and `.dark` in `app/globals.css`. They are not mapped into `@theme`, so there are no `bg-label-*` utilities: components read them through `var(--label-<name>)` in a `--label-color` custom property. Every pair keeps at least 4.5:1 contrast in both themes, which `tests/unit/registry/label-palette.test.ts` checks against these values and the registry item's `cssVars`.
+
 ## Lint Enforcement
 
 The `lint` script enforces these rules with `@shadcn/lint`, and each error points back to this file:
