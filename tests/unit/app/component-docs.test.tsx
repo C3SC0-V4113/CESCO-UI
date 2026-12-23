@@ -265,7 +265,10 @@ describe('per-base example imports', () => {
           // Examples that compose another primitive (a Dialog) or use the base's own button
           // API (React Aria's onPress and isDisabled) legitimately differ per base.
           const perBase =
-            file === 'in-dialog.tsx' || file === 'native-props.tsx' || file === 'link-tooltip.tsx';
+            file === 'in-dialog.tsx' ||
+            file === 'native-props.tsx' ||
+            file === 'link-tooltip.tsx' ||
+            file === 'show-more.tsx';
           const key = perBase ? `${base}:${file}` : file;
           const expectedNormalized = normalizedSourceByFile.get(key) ?? normalized;
           expect(normalized).toBe(expectedNormalized);
