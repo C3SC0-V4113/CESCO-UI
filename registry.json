@@ -377,11 +377,13 @@
           "[data-slot=\"marquee-viewport\"][data-enhanced][data-orientation=\"vertical\"]": {
             "block-size": "var(--cesco-marquee-extent)"
           },
-          "[data-slot=\"marquee-viewport\"][data-enhanced][data-orientation=\"horizontal\"]": {
-            "display": "flex",
-            "justify-content": "left",
+          "[data-slot=\"marquee-viewport\"][data-orientation=\"horizontal\"]": {
             "min-inline-size": "0",
             "contain": "inline-size"
+          },
+          "[data-slot=\"marquee-viewport\"][data-enhanced][data-orientation=\"horizontal\"]": {
+            "display": "flex",
+            "justify-content": "left"
           },
           "[data-slot=\"marquee-viewport\"][data-enhanced][data-orientation=\"horizontal\"][data-inline-direction=\"rtl\"]": {
             "justify-content": "right"
