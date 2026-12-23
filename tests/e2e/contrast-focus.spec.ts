@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-async function contrast(locator: Locator, foreground: 'color' | 'outlineColor') {
+async function contrast(locator: Locator, foreground: 'color' | 'outlineColor' | 'borderTopColor') {
   return locator.evaluate((element, property) => {
     const canvas = document.createElement('canvas');
     canvas.width = 1;
@@ -19,7 +19,7 @@ async function contrast(locator: Locator, foreground: 'color' | 'outlineColor') 
     }
     const ancestors: Element[] = [];
     for (
-      let current: Element | null = property === 'outlineColor' ? element.parentElement : element;
+      let current: Element | null = property !== 'color' ? element.parentElement : element;
       current;
       current = current.parentElement
     ) {
@@ -401,6 +401,8 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     // A boundary, not only a fill: the pressed button gains a visible border.
     expect(idle).toBe('rgba(0, 0, 0, 0)');
     await expect.poll(() => border(bold)).not.toBe('rgba(0, 0, 0, 0)');
+    // The boundary is a non-text cue, so it needs 3:1 against the toolbar (WCAG 1.4.11).
+    await expect.poll(() => contrast(bold, 'borderTopColor')).toBeGreaterThanOrEqual(3);
   });
 
   test(`rich text editor keeps a 1px-visible outline in forced colors and reflows at 320px on ${base}`, async ({

@@ -100,7 +100,7 @@ const pages = [
     input: '#preview [data-slot="rich-text-editor"]',
     example: '#example-form',
     codeMarker: '@/components/rich-text-editor',
-    apiRow: 'RichTextEditorToolbar',
+    apiRow: 'RichTextEditorInput',
     examples: ['Native form'],
   },
 ] as const;

@@ -1,7 +1,7 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { renderToString as toHtml } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import * as AriaEditor from '@/registry/bases/aria/rich-text-editor/rich-text-editor';
 import * as BaseEditor from '@/registry/bases/base/rich-text-editor/rich-text-editor';
@@ -113,6 +113,10 @@ function button(name: string) {
 function mirror() {
   return screen.queryByTestId<HTMLInputElement>('rich-text-editor-input');
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe.each(bases)('rich text editor (%s)', (_name, parts) => {
   it('shows a labelled pending shell, then the textbox', async () => {
@@ -491,10 +495,16 @@ describe.each(bases)('rich text editor (%s)', (_name, parts) => {
       act(() => screen.getByTestId<HTMLFormElement>('first').reset());
       await waitFor(() => expect(mirror()?.value).toBe('<p>default</p>'));
       // After a reset only the new owner counts: a reset of the old one does nothing.
+      const paragraph = within(screen.getByRole('textbox')).getByText('default');
+      await act(async () => {
+        paragraph.textContent = 'edited';
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      await waitFor(() => expect(mirror()?.value).toBe('<p>edited</p>'));
       rerender(<Late owner="second" />);
       act(() => screen.getByTestId<HTMLFormElement>('first').reset());
       await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(mirror()?.value).toBe('<p>default</p>');
+      expect(mirror()?.value).toBe('<p>edited</p>');
     });
 
     it('starts a reset as a history boundary', async () => {

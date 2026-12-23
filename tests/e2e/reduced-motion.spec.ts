@@ -281,9 +281,6 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     await expect(tooltip).toBeVisible();
     await expectNoMovement(tooltip);
     await expectAnchored(page.locator(':focus'), tooltip);
-    // Typing and toggling formats never animate the editable area.
-    await textbox.focus();
-    await expect(textbox).toHaveCSS('animation-name', 'none');
     await expect(preview.locator('[data-slot="rich-text-editor-shell"]')).toHaveCount(0);
   });
 

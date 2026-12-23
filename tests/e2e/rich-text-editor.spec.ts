@@ -97,8 +97,8 @@ for (const base of bases) {
       await toolbar.getByRole('button', { name: 'Code' }).focus();
       await page.keyboard.press('ArrowRight');
       await expect(toolbar.getByRole('button', { name: /^(Undo|Redo)$/ })).toHaveCount(2);
-      await expect(toolbar.getByRole('button', { name: 'Undo' })).not.toBeFocused();
-      await expect(toolbar.getByRole('button', { name: 'Redo' })).not.toBeFocused();
+      await expect(toolbar.locator(':focus')).toHaveCount(1);
+      await expect(toolbar.locator(':focus')).not.toHaveAccessibleName(/^(Undo|Redo)$/);
     });
 
     test('keeps focus and selection on the toolbar, and Escape returns to the text', async ({
@@ -154,9 +154,13 @@ for (const base of bases) {
       await expect(textbox).toHaveText('abc');
     });
 
-    test('the formatting buttons are inert when the feature is off', async ({ page }) => {
+    test('renders no button and ignores the shortcut for a feature that is off', async ({
+      page,
+    }) => {
       await openScenarios(page, base.id);
       const paste = section(page, 'Paste');
+      await expect(paste.getByRole('button', { name: 'Bold' })).toHaveCount(1);
+      await expect(paste.getByRole('button', { name: 'Italic' })).toHaveCount(0);
       const textbox = paste.getByRole('textbox', { name: 'Paste' });
       await textbox.click();
       await page.keyboard.type('ab');

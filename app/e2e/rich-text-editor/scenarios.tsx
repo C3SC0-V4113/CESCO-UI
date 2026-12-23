@@ -231,12 +231,22 @@ function States({ parts }: { parts: Parts }) {
 }
 
 function Paste({ parts }: { parts: Parts }) {
-  const { RichTextEditorRoot, RichTextEditorContent } = parts;
+  const {
+    RichTextEditorRoot,
+    RichTextEditorContent,
+    RichTextEditorToolbar,
+    RichTextEditorBold,
+    RichTextEditorItalic,
+  } = parts;
   return (
     <section aria-label="Paste" className="space-y-1">
       <Field>
         <FieldLabel id="paste-label">Paste</FieldLabel>
         <RichTextEditorRoot features={['bold']}>
+          <RichTextEditorToolbar>
+            <RichTextEditorBold />
+            <RichTextEditorItalic />
+          </RichTextEditorToolbar>
           <RichTextEditorContent aria-labelledby="paste-label" />
           <Value parts={parts} id="paste" />
         </RichTextEditorRoot>
