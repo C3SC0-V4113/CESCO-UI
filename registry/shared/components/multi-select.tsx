@@ -78,6 +78,14 @@ export interface MultiSelectLabels {
   groupProgress: (selected: number, total: number) => string;
   /** Accessible name of the group that holds the Select all row when options are grouped. */
   bulkActions: string;
+  /** Visible text and announcement while the next page loads. */
+  loadingMore: string;
+  /** Announced when a page finished loading. Receives the number of options loaded so far. */
+  loadedMore: (count: number) => string;
+  /** Text of the row that shows a failed page load. */
+  loadMoreFailed: string;
+  /** Label of the button that loads the failed page again. */
+  retry: string;
 }
 
 const defaultMultiSelectLabels: MultiSelectLabels = {
@@ -106,10 +114,15 @@ const defaultMultiSelectLabels: MultiSelectLabels = {
   deselectGroup: (group) => `Deselect ${group}`,
   groupProgress: (selected, total) => `${selected} of ${total} selected`,
   bulkActions: 'Bulk actions',
+  loadingMore: 'Loading more…',
+  loadedMore: (count) => `${count} options loaded`,
+  loadMoreFailed: 'Could not load more options',
+  retry: 'Retry',
 };
 
 const emptyValues: readonly MultiSelectValue[] = [];
 const emptyDelimiters: readonly string[] = [];
+const emptyOptions: readonly MultiSelectOption<MultiSelectValue>[] = [];
 const hasSameSelection = (
   current: readonly MultiSelectValue[],
   next: readonly MultiSelectValue[]
@@ -147,7 +160,7 @@ function selectionMessage<T extends MultiSelectValue>(
     : labels.optionRemoved(label, next.length);
 }
 
-type BooleanProp = boolean;
+export type BooleanProp = boolean;
 type Announcer = (
   previous: readonly MultiSelectValue[],
   next: readonly MultiSelectValue[]
@@ -158,6 +171,12 @@ type CreatedOption<T extends MultiSelectValue> = MultiSelectOption<T> | null | u
 
 export interface MultiSelectBaseProps<T extends MultiSelectValue = string> {
   options: readonly MultiSelectOption<T>[];
+  /**
+   * Labels for selected values that are not in `options`, for example values restored from a form
+   * or a server when only the first page is loaded. Labels of values that were loaded once are
+   * remembered automatically while they stay selected.
+   */
+  valueOptions?: readonly MultiSelectOption<T>[];
   value?: readonly T[];
   defaultValue?: readonly T[];
   onValueChange?: (value: T[]) => void;
@@ -289,6 +308,14 @@ interface MultiSelectContextValue {
   bulkParts: MultiSelectBulkParts;
   /** Claims the bulk rows for one mounted list. Returns the function that withdraws the claim. */
   registerBulkParts: (parts: MultiSelectBulkParts) => () => void;
+  /** Internal: true while a virtual list is mounted, so the primitive knows rows are windowed. */
+  virtualized: boolean;
+  /** Internal: a virtual list claims virtualization. Returns the function that withdraws the claim. */
+  registerVirtual: () => () => void;
+  /** Internal: scrolls a row of the mounted virtual list into view. */
+  scrollToVirtualIndex: (index: number) => void;
+  /** Internal: the mounted virtual list says how to scroll one of its rows into view. */
+  setVirtualScroller: (scroll: ((index: number) => void) | null) => void;
   setValue: (value: MultiSelectValue[]) => void;
   removeValue: (value: MultiSelectValue, restoreFocus?: boolean) => void;
   /** Applies a selection coming from the option list. Returns true when it changed. */
@@ -756,7 +783,8 @@ function useSelectedOptions<T extends MultiSelectValue>(
   options: readonly MultiSelectOption<T>[],
   defaultValue: readonly T[],
   selected: readonly T[],
-  extraLabels: ReadonlyMap<MultiSelectValue, string>
+  extraLabels: ReadonlyMap<MultiSelectValue, string>,
+  valueOptions: readonly MultiSelectOption<MultiSelectValue>[]
 ) {
   const [selectedOptionCache, setSelectedOptionCache] = useState<ReadonlyMap<T, string>>(
     () => new Map()
@@ -780,11 +808,16 @@ function useSelectedOptions<T extends MultiSelectValue>(
   const optionByValue = new Map<MultiSelectValue, MultiSelectOption<MultiSelectValue>>();
   for (const option of options)
     if (!optionByValue.has(option.value)) optionByValue.set(option.value, option);
+  const valueLabels = new Map(valueOptions.map((option) => [option.value, option.label]));
   const selectedOptions: MultiSelectOption<MultiSelectValue>[] = selected.map(
     (item) =>
       optionByValue.get(item) ?? {
         value: item,
-        label: nextSelectedOptionCache.get(item) ?? extraLabels.get(item) ?? String(item),
+        label:
+          nextSelectedOptionCache.get(item) ??
+          extraLabels.get(item) ??
+          valueLabels.get(item) ??
+          String(item),
       }
   );
   return { selectedOptionCache, selectedOptions };
@@ -890,6 +923,7 @@ function useBulkActions(args: {
     if (disabled) return false;
     return applyValue([], (_previous, next) => mergedLabels.selectedCount(next.length)) !== null;
   }, [applyValue, disabled, mergedLabels]);
+  const virtual = useVirtualClaim();
   return useMemo(
     () => ({
       selectAll,
@@ -899,6 +933,7 @@ function useBulkActions(args: {
       setVisibleOptions,
       bulkParts,
       registerBulkParts,
+      ...virtual,
     }),
     [
       selectAll,
@@ -908,7 +943,45 @@ function useBulkActions(args: {
       setVisibleOptions,
       bulkParts,
       registerBulkParts,
+      virtual,
     ]
+  );
+}
+
+// A virtual list claims virtualization while it is mounted. The primitive adapters read `virtualized`
+// to tell their combobox that rows are windowed, and `virtualScroll` to keep the highlighted row
+// in view.
+function useLabelLookup(
+  valueOptions: readonly MultiSelectOption<MultiSelectValue>[],
+  extraLabels: ReadonlyMap<MultiSelectValue, string>,
+  selectedOptionCache: ReadonlyMap<MultiSelectValue, string>
+) {
+  return useMemo(
+    () =>
+      new Map<MultiSelectValue, string>([
+        ...valueOptions.map((option): [MultiSelectValue, string] => [option.value, option.label]),
+        ...extraLabels,
+        ...selectedOptionCache,
+      ]),
+    [valueOptions, extraLabels, selectedOptionCache]
+  );
+}
+
+function useVirtualClaim() {
+  const [claims, setClaims] = useState(0);
+  const scroller = useRef<((index: number) => void) | null>(null);
+  const scrollToVirtualIndex = useCallback((index: number) => scroller.current?.(index), []);
+  const setVirtualScroller = useCallback((scroll: ((index: number) => void) | null) => {
+    scroller.current = scroll;
+  }, []);
+  const registerVirtual = useCallback(() => {
+    setClaims((count) => count + 1);
+    return () => setClaims((count) => count - 1);
+  }, []);
+  const virtualized = claims > 0;
+  return useMemo(
+    () => ({ virtualized, registerVirtual, scrollToVirtualIndex, setVirtualScroller }),
+    [virtualized, registerVirtual, scrollToVirtualIndex, setVirtualScroller]
   );
 }
 
@@ -920,6 +993,7 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   filter = true,
   onCreate,
   options,
+  valueOptions = emptyOptions as readonly MultiSelectOption<T>[],
   value,
   defaultValue = emptyValues as readonly T[],
   onValueChange,
@@ -952,7 +1026,8 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
     options,
     defaultValue,
     selected,
-    extraLabels
+    extraLabels,
+    valueOptions
   );
   const handleInputValueChange = useCallback(
     (next: string) => {
@@ -977,10 +1052,8 @@ export function MultiSelectRoot<T extends MultiSelectValue = string>({
   const announce = useCallback((message: string) => {
     setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
   }, []);
-  const labelLookup = useMemo(
-    () => new Map<MultiSelectValue, string>([...extraLabels, ...selectedOptionCache]),
-    [extraLabels, selectedOptionCache]
-  );
+  const labelLookup = useLabelLookup(valueOptions, extraLabels, selectedOptionCache);
+
   const announceChange = useCallback(
     (
       previous: readonly MultiSelectValue[],
@@ -1321,6 +1394,115 @@ export function MultiSelectBulkContent({ bulk }: { bulk: MultiSelectBulkState })
           {bulk.selected}/{bulk.total}
         </span>
       )}
+    </>
+  );
+}
+
+export interface MultiSelectPagingInput {
+  /** Number of options loaded so far, and the value of the first one: together they identify a page. */
+  count: number;
+  first: MultiSelectValue | undefined;
+  hasMore: BooleanProp;
+  loadingMore: BooleanProp;
+  loadError: BooleanProp;
+  onLoadMore?: () => void;
+}
+
+/**
+ * Infinite loading for a list: `request` asks for the next page at most once per loaded page and
+ * never while one is loading or failed; `retry` always asks.
+ */
+export function useMultiSelectPaging(input: MultiSelectPagingInput) {
+  const { count, first, hasMore, loadingMore, loadError, onLoadMore } = input;
+  const requested = useRef<string | null>(null);
+  const pageKey = `${count}:${String(first)}`;
+  const canLoad = hasMore && !loadingMore && !loadError && onLoadMore !== undefined;
+  const request = () => {
+    if (!canLoad || requested.current === pageKey) return;
+    requested.current = pageKey;
+    onLoadMore();
+  };
+  const retry = () => {
+    requested.current = pageKey;
+    onLoadMore?.();
+  };
+  return { request, retry };
+}
+
+/**
+ * The visible state of the next page, below the listbox: a loading row, or the error with a retry
+ * button. It sits outside the listbox because a listbox may only hold options. Announcements come
+ * from `useMultiSelectPaging`, so the loading row is hidden from assistive technology.
+ */
+export function MultiSelectLoadMoreStatus({
+  count,
+  loadingMore,
+  loadError,
+  hasLoadingRow = true,
+  onRetry,
+  renderRetry,
+}: {
+  /** Number of options loaded so far. */
+  count: number;
+  loadingMore: BooleanProp;
+  loadError: BooleanProp;
+  /** Show the visible loading row. React Aria draws its own inside the listbox. */
+  hasLoadingRow?: BooleanProp;
+  onRetry: () => void;
+  /** The base's own button, so the retry control is a real `Button` of the design system. */
+  renderRetry: (label: string, onRetry: () => void) => ReactNode;
+}) {
+  const { labels } = useMultiSelect();
+  // The polite message is derived while rendering: a page started, arrived, or failed.
+  const [tracked, setTracked] = useState({ count, loading: false, message: '' });
+  if (loadingMore && !tracked.loading)
+    setTracked({ count, loading: true, message: labels.loadingMore });
+  else if (loadError && tracked.message !== labels.loadMoreFailed)
+    setTracked({ count, loading: false, message: labels.loadMoreFailed });
+  else if (tracked.loading && !loadingMore && !loadError && count > tracked.count)
+    setTracked({ count, loading: false, message: labels.loadedMore(count) });
+  else if (!tracked.loading && count !== tracked.count) setTracked({ ...tracked, count });
+  const announcement = (
+    <span
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      className="sr-only"
+      data-live-announcer="true"
+      data-slot="multi-select-load-status"
+    >
+      {tracked.message}
+    </span>
+  );
+  const row = loadError ? (
+    <div
+      data-slot="multi-select-load-error"
+      className="flex items-center justify-between gap-2 px-2 py-1.5 text-sm text-destructive"
+    >
+      <span className="min-w-0 truncate">{labels.loadMoreFailed}</span>
+      {renderRetry(labels.retry, onRetry)}
+    </div>
+  ) : loadingMore && hasLoadingRow ? (
+    <div
+      aria-hidden="true"
+      data-slot="multi-select-loading-more"
+      className="flex w-full items-center justify-center gap-2 py-1.5 text-center text-sm text-muted-foreground"
+    >
+      <IconPlaceholder
+        lucide="LoaderCircleIcon"
+        tabler="IconLoader2"
+        hugeicons="Loading03Icon"
+        phosphor="SpinnerIcon"
+        remixicon="RiLoader4Line"
+        className="size-4 animate-spin motion-reduce:animate-none"
+      />
+      {labels.loadingMore}
+    </div>
+  ) : null;
+  return (
+    <>
+      {announcement}
+      {row}
     </>
   );
 }

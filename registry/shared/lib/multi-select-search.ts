@@ -1,4 +1,4 @@
-import { createContext, useContext, type RefObject } from 'react';
+import { createContext, useContext, type CSSProperties, type RefObject } from 'react';
 
 import type {
   MultiSelectGroupState,
@@ -128,4 +128,35 @@ export function useMultiSelectSearch() {
   const context = useContext(MultiSelectSearchContext);
   if (!context) throw new Error('Multi-select search requires MultiSelectRoot');
   return context;
+}
+
+/** What a row of a windowed list needs from the list that positions it. */
+export interface VirtualRow {
+  index: number;
+  top: number;
+  size: number;
+  /** Size of the set for `aria-setsize`: the known total, or -1 while more pages exist. */
+  setSize: number;
+}
+const VirtualRowContext = createContext<VirtualRow | null>(null);
+export const VirtualRowProvider = VirtualRowContext.Provider;
+/**
+ * Props a row of a windowed list spreads on its option: the index the primitive registers, the
+ * absolute position (as CSS custom properties) and the set position for assistive technology.
+ * Empty outside a virtual list.
+ */
+export function useVirtualRow() {
+  const row = useContext(VirtualRowContext);
+  if (!row) return {};
+  return {
+    index: row.index,
+    'data-index': row.index,
+    'aria-posinset': row.index + 1,
+    'aria-setsize': row.setSize,
+    className: 'absolute top-0 left-0 h-(--row-size) w-full translate-y-(--row-top)',
+    style: {
+      '--row-size': `${row.size}px`,
+      '--row-top': `${row.top}px`,
+    } as CSSProperties,
+  };
 }

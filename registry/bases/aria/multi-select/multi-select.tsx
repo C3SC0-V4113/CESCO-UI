@@ -10,6 +10,7 @@ import {
   useRef,
   type ComponentProps,
   type ContextType,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -20,11 +21,14 @@ import {
   Collection,
   ComboBoxStateContext,
   Header,
+  ListBoxLoadMoreItem,
   ListBoxSection,
+  ListLayout,
   ListStateContext,
   SearchField,
   TagGroup,
   TagList,
+  Virtualizer,
   useFilter,
 } from 'react-aria-components';
 
@@ -57,12 +61,15 @@ import {
 } from '@/registry/bases/aria/ui/select';
 import {
   MultiSelectBulkContent,
+  MultiSelectLoadMoreStatus,
   MultiSelectLoadingRow,
   MultiSelectRoot as SharedRoot,
   useBulkRow,
   useMultiSelect,
+  useMultiSelectPaging,
   useMultiSelectSearchOwner,
   useMultiSelectTagInput,
+  type BooleanProp,
   type MultiSelectBaseProps,
   type MultiSelectBulkState,
   type MultiSelectFreeTagProps,
@@ -710,6 +717,49 @@ export function MultiSelectSearch(props: ComponentProps<'input'>) {
     </>
   );
 }
+interface RowRenderers {
+  children: (option: Option) => ReactNode;
+  createItem?: (item: Option) => ReactNode;
+  selectAllItem?: (item: Option) => ReactNode;
+  groupToggleItem?: (item: Option) => ReactNode;
+}
+
+// One entry renderer for the plain and the virtual list: sections, options and action rows.
+function useEntryRenderer({ children, createItem, selectAllItem, groupToggleItem }: RowRenderers) {
+  const renderItem = (item: Option) =>
+    isBulkItem(item)
+      ? bulkItemTarget(item)?.kind === 'group'
+        ? (groupToggleItem?.(item) ?? <MultiSelectGroupToggle key={bulkKeyOf(item)} item={item} />)
+        : (selectAllItem?.(item) ?? <MultiSelectSelectAll key={bulkKeyOf(item)} item={item} />)
+      : isCreateItem(item)
+        ? (createItem?.(item) ?? <MultiSelectCreate key={CREATE_KEY} item={item} />)
+        : children(item);
+  const renderEntry = (item: ListItem) =>
+    'children' in item ? (
+      <ListBoxSection
+        key={item.id}
+        id={item.id}
+        items={item.children}
+        data-slot="multi-select-group"
+      >
+        <Header
+          className={
+            item.actions || item.children.some(isBulkItem)
+              ? 'sr-only'
+              : 'px-2 py-1.5 text-xs text-muted-foreground'
+          }
+          data-slot="multi-select-label"
+        >
+          {item.label}
+        </Header>
+        <Collection items={item.children}>{renderItem}</Collection>
+      </ListBoxSection>
+    ) : (
+      renderItem(item)
+    );
+  return renderEntry;
+}
+
 export function MultiSelectList({
   children,
   createItem,
@@ -736,32 +786,7 @@ export function MultiSelectList({
   useEffect(() => {
     return registerBulkParts({ selectAll: hasSelectAll, groupSelect: hasGroupToggle });
   }, [registerBulkParts, hasSelectAll, hasGroupToggle]);
-  const renderItem = (item: Option) =>
-    isBulkItem(item)
-      ? bulkItemTarget(item)?.kind === 'group'
-        ? (groupToggleItem?.(item) ?? <MultiSelectGroupToggle key={bulkKeyOf(item)} item={item} />)
-        : (selectAllItem?.(item) ?? <MultiSelectSelectAll key={bulkKeyOf(item)} item={item} />)
-      : isCreateItem(item)
-        ? (createItem?.(item) ?? <MultiSelectCreate key={CREATE_KEY} item={item} />)
-        : children(item);
-  const renderEntry = (item: ListItem) =>
-    'children' in item ? (
-      <ListBoxSection id={item.id} items={item.children} data-slot="multi-select-group">
-        <Header
-          className={
-            item.actions || item.children.some(isBulkItem)
-              ? 'sr-only'
-              : 'px-2 py-1.5 text-xs text-muted-foreground'
-          }
-          data-slot="multi-select-label"
-        >
-          {item.label}
-        </Header>
-        <Collection items={item.children}>{renderItem}</Collection>
-      </ListBoxSection>
-    ) : (
-      renderItem(item)
-    );
+  const renderEntry = useEntryRenderer({ children, createItem, selectAllItem, groupToggleItem });
   if (presentation === 'trigger') {
     return (
       <SelectList data-slot="multi-select-list" items={model.items}>
@@ -773,6 +798,111 @@ export function MultiSelectList({
     <ComboboxList data-slot="multi-select-list" items={model.items}>
       {renderEntry}
     </ComboboxList>
+  );
+}
+export interface MultiSelectVirtualListProps extends Omit<RowRenderers, 'groupToggleItem'> {
+  /** Fixed height of every row, in px. @default 32 */
+  itemSize?: number;
+  /** Largest height of the list, in px. @default 252 */
+  maxHeight?: number;
+  /** Total number of options on the server, when known. React Aria derives `aria-setsize` from the loaded rows. */
+  total?: number;
+  /** More pages can be loaded. */
+  hasMore?: boolean;
+  /** A page is loading. Shows a loading row and announces it. */
+  loadingMore?: BooleanProp;
+  /** The last page failed to load. Shows the error with a Retry button. */
+  loadError?: BooleanProp;
+  /** Called once per loaded page when the end of the list is reached, and by Retry. */
+  onLoadMore?: () => void;
+  /** Adds a Select all / Deselect all row on top of the list. */
+  hasSelectAll?: boolean;
+}
+
+/**
+ * The list for very large or paged options: React Aria's `Virtualizer` renders only the rows in
+ * view, with a fixed row height (`itemSize`), and a load-more sentinel at the end asks for the next
+ * page. It replaces `MultiSelectList`. Select all acts on every loaded option, rendered or not.
+ */
+export function MultiSelectVirtualList({
+  children,
+  createItem,
+  selectAllItem,
+  itemSize = 32,
+  maxHeight = 252,
+  hasMore = false,
+  loadingMore = false,
+  loadError = false,
+  onLoadMore,
+  hasSelectAll = false,
+}: MultiSelectVirtualListProps) {
+  const presentation = usePresentation();
+  const model = useListModel();
+  const { registerBulkParts, labels, options } = useMultiSelect();
+  useEffect(() => {
+    return registerBulkParts({ selectAll: hasSelectAll, groupSelect: false });
+  }, [registerBulkParts, hasSelectAll]);
+  const renderEntry = useEntryRenderer({ children, createItem, selectAllItem });
+  const paging = useMultiSelectPaging({
+    count: options.length,
+    first: options[0]?.value,
+    hasMore,
+    loadingMore,
+    loadError,
+    onLoadMore,
+  });
+  const List = presentation === 'trigger' ? SelectList : ComboboxList;
+  return (
+    <>
+      <Virtualizer
+        layout={ListLayout}
+        layoutOptions={{
+          rowSize: itemSize,
+          headingSize: itemSize,
+          loaderSize: itemSize,
+          padding: 4,
+        }}
+      >
+        <List
+          data-slot="multi-select-list"
+          className="max-h-(--list-max-height) p-0 data-empty:p-0"
+          style={{ '--list-max-height': `${maxHeight}px` } as CSSProperties}
+        >
+          {model.items.map((entry) => renderEntry(entry))}
+          {hasMore && !loadError && (
+            <ListBoxLoadMoreItem
+              isLoading={loadingMore}
+              onLoadMore={paging.request}
+              className="flex items-center justify-center gap-2 text-sm text-muted-foreground"
+            >
+              <IconPlaceholder
+                lucide="LoaderCircleIcon"
+                tabler="IconLoader2"
+                hugeicons="Loading03Icon"
+                phosphor="SpinnerIcon"
+                remixicon="RiLoader4Line"
+                className="size-4 animate-spin motion-reduce:animate-none"
+              />
+              {labels.loadingMore}
+            </ListBoxLoadMoreItem>
+          )}
+        </List>
+      </Virtualizer>
+      <MultiSelectLoadMoreStatus
+        count={options.length}
+        loadingMore={loadingMore}
+        hasLoadingRow={false}
+        loadError={loadError}
+        onRetry={paging.retry}
+        renderRetry={(label, onRetry) => (
+          <ButtonContext.Provider value={null}>
+            <Button type="button" variant="ghost" size="xs" onPress={onRetry}>
+              {label}
+            </Button>
+          </ButtonContext.Provider>
+        )}
+      />
+    </>
   );
 }
 export interface MultiSelectCreateState {
