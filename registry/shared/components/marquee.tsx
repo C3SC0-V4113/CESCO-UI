@@ -249,7 +249,8 @@ export function MarqueeViewport({
   className,
   ...props
 }: MarqueeViewportProps) {
-  const { api, orientation, shouldPauseOnHover, enhanced } = useMarqueeContext('MarqueeViewport');
+  const { api, orientation, shouldPauseOnHover, enhanced, layout } =
+    useMarqueeContext('MarqueeViewport');
   return (
     <InsideViewportContext value>
       <div
@@ -260,6 +261,7 @@ export function MarqueeViewport({
         data-pause-on-hover={shouldPauseOnHover ? '' : undefined}
         data-fade={shouldFade ? '' : undefined}
         data-size={size}
+        data-inline-direction={enhanced ? (layout.isRtl ? 'rtl' : 'ltr') : undefined}
         className={cn('relative w-full overflow-clip', sizeClasses[size], className)}
         {...props}
       />
@@ -281,6 +283,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     useMarqueeContext('MarqueeContent');
   const probeRef = useRef<HTMLUListElement>(null);
   const extentRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLSpanElement>(null);
   const itemCount = items.length;
   // The measuring copy exists only where the motion can start, so the server, browsers that
@@ -293,7 +296,8 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     const probe = probeRef.current;
     const extent = extentRef.current;
     const mark = markRef.current;
-    if (!isMeasurable || !probe || !extent || !mark) {
+    const content = contentRef.current;
+    if (!isMeasurable || !probe || !extent || !mark || !content) {
       setLayout({ tiles: null, isRtl: false });
       return;
     }
@@ -302,9 +306,10 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       const tile = probe.getBoundingClientRect();
       const port = extent.getBoundingClientRect();
       const point = mark.getBoundingClientRect();
-      // The mark sits at the inline start of the port, so it shows the real direction of the
-      // flex row, whatever set it: `dir`, `dir="auto"` or CSS `direction`.
-      const isRtl = point.left + point.width / 2 > port.left + port.width / 2;
+      const row = content.getBoundingClientRect();
+      // The mark is an out-of-flow child of the animated row itself, so it sits at the row's
+      // inline start whatever set the direction: `dir`, `dir="auto"` or CSS `direction`.
+      const isRtl = point.left > row.left + row.width / 2;
       const tileSize = horizontal ? tile.width : tile.height;
       const portSize = horizontal ? port.width : port.height;
       if (!(tileSize > 0) || !(portSize > 0) || !Number.isFinite(portSize / tileSize)) {
@@ -317,9 +322,14 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     const resizes = new ResizeObserver(() => setLayout(measure()));
     resizes.observe(probe);
     resizes.observe(extent);
-    // A change of `dir` flips the row without resizing anything.
+    // A flip of the direction moves the mark without resizing anything. It can come from `dir`,
+    // `class` or `style` on the row or any ancestor, or, under `dir="auto"`, from the text.
     const attributes = new MutationObserver(() => setLayout(measure()));
-    attributes.observe(document, { attributes: true, attributeFilter: ['dir'], subtree: true });
+    const filter = ['dir', 'class', 'style', 'lang'];
+    for (let node: Element | null = content; node; node = node.parentElement) {
+      attributes.observe(node, { attributes: true, attributeFilter: filter });
+    }
+    attributes.observe(content, { characterData: true, childList: true, subtree: true });
     return () => {
       resizes.disconnect();
       attributes.disconnect();
@@ -356,7 +366,16 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
         data-inline-direction={enhanced ? (layout.isRtl ? 'rtl' : 'ltr') : undefined}
         className={className}
         {...props}
+        ref={contentRef}
       >
+        {isMeasurable ? (
+          <span
+            ref={markRef}
+            data-slot="marquee-direction"
+            aria-hidden="true"
+            className="pointer-events-none absolute size-px"
+          />
+        ) : null}
         <ul data-slot="marquee-list" role="list" className={listClasses[orientation]}>
           {entries}
         </ul>
@@ -389,9 +408,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
             aria-hidden="true"
             inert
             className={extentClasses[orientation]}
-          >
-            <span ref={markRef} data-slot="marquee-direction" className="inline-block size-px" />
-          </div>
+          ></div>
         </>
       ) : null}
     </>

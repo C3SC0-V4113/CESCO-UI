@@ -338,6 +338,19 @@
     block-size: var(--cesco-marquee-extent);
   }
 
+  [data-slot='marquee-viewport'][data-enhanced][data-orientation='horizontal'] {
+    display: flex;
+    justify-content: left;
+  }
+
+  [data-slot='marquee-viewport'][data-enhanced][data-orientation='horizontal'][data-inline-direction='rtl'] {
+    justify-content: right;
+  }
+
+  [data-slot='marquee-content'][data-enhanced][data-orientation='horizontal'] {
+    flex: none;
+  }
+
   [data-slot='marquee-content'][data-enhanced][data-paused] {
     animation-play-state: paused;
   }
