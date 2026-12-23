@@ -1,0 +1,137 @@
+import { lazy, type ComponentType } from 'react';
+
+import { ComponentDocPage } from '@/app/components/_components/component-doc-page';
+import {
+  ApiReference,
+  ComponentPreview,
+  ExamplesSection,
+  InstallationSection,
+  UsageSection,
+} from '@/app/components/_components/docs-sections';
+
+import { marqueeApi } from './api';
+import { readExampleSource } from './code';
+import { defineExamples } from './types';
+
+import type { PageSectionLink } from '@/app/components/_components/on-this-page';
+import type { ComponentBase } from '@/app/components/_components/types';
+
+const previews = {
+  default: {
+    base: lazy(() => import('../_examples/base/marquee/default')),
+    radix: lazy(() => import('../_examples/radix/marquee/default')),
+    aria: lazy(() => import('../_examples/aria/marquee/default')),
+  },
+  vertical: {
+    base: lazy(() => import('../_examples/base/marquee/vertical')),
+    radix: lazy(() => import('../_examples/radix/marquee/vertical')),
+    aria: lazy(() => import('../_examples/aria/marquee/vertical')),
+  },
+  status: {
+    base: lazy(() => import('../_examples/base/marquee/status')),
+    radix: lazy(() => import('../_examples/radix/marquee/status')),
+    aria: lazy(() => import('../_examples/aria/marquee/status')),
+  },
+};
+
+export function MarqueeDocsPage({ base }: { base: ComponentBase }) {
+  const renderPreview = (variants: Record<ComponentBase, ComponentType>) => {
+    const Preview = variants[base];
+    return <Preview />;
+  };
+  const examples = defineExamples({
+    default: {
+      title: 'Default',
+      description:
+        'A row of short text items that loops, with the pause button beside it. Always render MarqueeToggle: a moving row that starts by itself needs a way to stop it.',
+      source: readExampleSource(base, 'marquee', 'default.tsx'),
+      preview: renderPreview(previews.default),
+    },
+    vertical: {
+      title: 'Vertical',
+      description:
+        'The content moves along the block axis and the viewport is clipped to its size. direction="end" moves it down.',
+      source: readExampleSource(base, 'marquee', 'vertical.tsx'),
+      preview: renderPreview(previews.vertical),
+    },
+    status: {
+      title: 'Reading the state',
+      description:
+        'useMarquee reports the pause choice and the reduced motion preference. The marquee here starts paused.',
+      source: readExampleSource(base, 'marquee', 'status.tsx'),
+      preview: renderPreview(previews.status),
+    },
+  });
+  const sections: PageSectionLink[] = [
+    { id: 'preview', title: 'Preview' },
+    { id: 'installation', title: 'Installation' },
+    { id: 'usage', title: 'Usage' },
+    { id: 'behavior', title: 'Behavior' },
+    { id: 'examples', title: 'Examples' },
+    ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
+    { id: 'api-reference', title: 'API reference' },
+  ];
+
+  return (
+    <ComponentDocPage
+      name="marquee"
+      title="Marquee"
+      description="A looping row or column of short text items, moved with CSS only, with a pause button and a hook for the pause state."
+      base={base}
+      sections={sections}
+    >
+      <ComponentPreview example={examples[0]} />
+      <InstallationSection name="marquee" />
+      <UsageSection
+        usage={`import {\n  MarqueeContent,\n  MarqueeRoot,\n  MarqueeToggle,\n  MarqueeViewport,\n  useMarquee,\n} from '@/components/marquee';\n\n<MarqueeRoot>\n  <MarqueeViewport>\n    <MarqueeContent items={['One', 'Two', 'Three']} />\n  </MarqueeViewport>\n  <MarqueeToggle />\n</MarqueeRoot>`}
+      />
+      <section id="behavior" aria-labelledby="behavior-heading" className="min-w-0 space-y-4">
+        <h2 id="behavior-heading" className="text-xl font-semibold tracking-tight">
+          Behavior
+        </h2>
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <li>
+            Moving content that starts by itself and lasts more than five seconds needs a way to
+            pause it (WCAG 2.2.2). <code>MarqueeToggle</code> is that control, and it is a visible
+            sibling of the viewport. Hovering the viewport is only a courtesy, and the marquee never
+            moves without a mounted toggle. Leaving the toggle out is your compliance decision.
+          </li>
+          <li>
+            Without JavaScript, before hydration, in print, with reduced motion, and when the
+            content does not fit, the items are one static wrapped list with no clones, no mask and
+            no button. The motion switches on from the client, so the layout can change once after
+            hydration.
+          </li>
+          <li>
+            The motion is CSS only: one track, translated by one tile, linear and infinite, over 40
+            seconds. It runs on the compositor and pauses in place. The gap is padding after each
+            tile, so the loop has no seam at any width. A short list moves slower than a long one,
+            because the loop always takes 40 seconds.
+          </li>
+          <li>
+            Reduced motion is read in CSS, before hydration and without props: the static list is
+            shown and the button is removed. If it turns on while the button has focus, the button
+            stays, marked unavailable, until focus leaves.
+          </li>
+          <li>
+            The real list is the only one in the accessibility tree. Every copy has{' '}
+            <code>aria-hidden</code> and <code>inert</code>, so it is not read and has no tab stop.
+            Items are plain text for that reason: links and anything people must read while paused
+            belong in the page, not in the marquee.
+          </li>
+          <li>
+            Up to 20 items and eight copies. A wider viewport or a longer list shows the static
+            list, never a truncated one. In a vertical marquee set <code>size</code> on the
+            viewport; it is the height while moving and is ignored in the static list.
+          </li>
+          <li>
+            Resizing adds or removes copies without restarting the motion. Changing the items, the
+            direction or the orientation may restart it.
+          </li>
+        </ul>
+      </section>
+      <ExamplesSection examples={examples.slice(1)} />
+      <ApiReference props={marqueeApi} />
+    </ComponentDocPage>
+  );
+}

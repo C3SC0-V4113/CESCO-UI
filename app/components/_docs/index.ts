@@ -11,6 +11,7 @@ export const componentDocs = {
   'phone-input': () => import('./phone-input').then((module) => module.PhoneInputDocsPage),
   toggletip: () => import('./toggletip').then((module) => module.ToggletipDocsPage),
   'truncated-text': () => import('./truncated-text').then((module) => module.TruncatedTextDocsPage),
+  marquee: () => import('./marquee').then((module) => module.MarqueeDocsPage),
   'use-media-query': () =>
     import('./use-media-query').then((module) => module.UseMediaQueryDocsPage),
   'use-hydrated': () => import('./use-hydrated').then((module) => module.UseHydratedDocsPage),

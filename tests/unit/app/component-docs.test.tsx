@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   copyButtonApi,
   datePickerApi,
+  marqueeApi,
   passwordInputApi,
   phoneInputApi,
   toggletipApi,
@@ -219,6 +220,7 @@ describe('per-base example imports', () => {
       'with-field.tsx',
     ],
     'truncated-text': ['default.tsx', 'link-tooltip.tsx', 'show-more.tsx', 'table-cell.tsx'],
+    marquee: ['default.tsx', 'status.tsx', 'vertical.tsx'],
     'phone-input': [
       'composition.tsx',
       'default-country.tsx',
@@ -311,6 +313,36 @@ describe('truncated text docs', () => {
       }
     }
   );
+});
+
+describe('marquee docs', () => {
+  it('documents every prop of every part of the shared source', () => {
+    const path = 'registry/shared/components/marquee.tsx';
+    const rows = marqueeApi.flatMap(({ name }) => name.split(', '));
+    for (const type of [
+      'MarqueeRootProps',
+      'MarqueeViewportProps',
+      'MarqueeContentProps',
+      'MarqueeToggleProps',
+    ]) {
+      const props = declaredProps(path, type);
+      expect(props.length).toBeGreaterThan(0);
+      expect(props.filter((name) => !rows.includes(name))).toEqual([]);
+    }
+    expect(rows).toContain('useMarquee');
+  });
+
+  it('keeps the documented defaults in sync with the source', () => {
+    const path = 'registry/shared/components/marquee.tsx';
+    const documented = (name: string) => marqueeApi.find((row) => row.name === name)?.defaultValue;
+    const root = sourceParameterDefaults(path, 'MarqueeRoot');
+    for (const name of ['orientation', 'direction', 'gap', 'shouldPauseOnHover']) {
+      expect(documented(name)).toBe(root.get(name));
+    }
+    const viewport = sourceParameterDefaults(path, 'MarqueeViewport');
+    expect(documented('shouldFade')).toBe(viewport.get('shouldFade'));
+    expect(documented('size')).toBe(viewport.get('size'));
+  });
 });
 
 describe('date picker docs', () => {
