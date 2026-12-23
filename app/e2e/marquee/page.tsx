@@ -186,6 +186,28 @@ export default function MarqueeE2EPage() {
           <MarqueeToggle />
         </MarqueeRoot>
       </section>
+      <section id="fixture-fit-content" aria-label="Fit content">
+        <div className="w-fit">
+          <MarqueeRoot>
+            <MarqueeViewport>
+              <MarqueeContent items={items} />
+            </MarqueeViewport>
+            <MarqueeToggle />
+          </MarqueeRoot>
+        </div>
+      </section>
+      <section id="fixture-flex-item" aria-label="Flex item">
+        <div className="flex">
+          <div>
+            <MarqueeRoot>
+              <MarqueeViewport>
+                <MarqueeContent items={items} />
+              </MarqueeViewport>
+              <MarqueeToggle />
+            </MarqueeRoot>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

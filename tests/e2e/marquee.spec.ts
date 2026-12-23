@@ -579,12 +579,16 @@ test.describe('the pause control is required', () => {
     page,
   }) => {
     const section = await open(page, 'default');
-    // Ten tiles wide is past the limit of eight copies, whatever the page keeps around the marquee.
+    // Ten tiles of marquee is past the limit of eight copies, plus the page around it.
     const tile = await section
       .locator('[data-slot="marquee-probe"]')
       .evaluate((element) => element.getBoundingClientRect().width);
+    const offset = await page.evaluate(
+      (extent) => window.innerWidth - document.querySelector(extent)!.getBoundingClientRect().width,
+      '#fixture-default [data-slot="marquee-extent"]'
+    );
     await toggle(section).focus();
-    await page.setViewportSize({ width: Math.ceil(tile * 10), height: 900 });
+    await page.setViewportSize({ width: Math.ceil(tile * 10 + offset), height: 900 });
     await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
     await expect(toggle(section)).toBeFocused();
     await expect(toggle(section)).toHaveAttribute('aria-disabled', 'true');
@@ -592,32 +596,33 @@ test.describe('the pause control is required', () => {
     await expect(toggle(section)).toHaveCount(0);
   });
 
-  test('settles at the width where the copy count crosses the limit instead of flickering', async ({
-    page,
-  }) => {
+  test('settles at every width around the copy limit instead of flickering', async ({ page }) => {
+    // Eleven resizes of a very wide page, each watched for 30 frames.
+    test.slow();
     const section = await open(page, 'default');
-    // A width at which one more pixel needs one more copy than the limit allows. The moving row
-    // must not change the width it is counted against, or this flips on every frame.
     const tile = await section
       .locator('[data-slot="marquee-probe"]')
       .evaluate((element) => element.getBoundingClientRect().width);
-    for (const width of [
-      Math.floor(tile * 8) - 40,
-      Math.floor(tile * 8) + 24,
-      Math.ceil(tile * 10),
-    ]) {
+    // The copies are counted against the marquee's own width, not the window's, so the page
+    // around it is measured first. The sweep covers the band just under the limit where the
+    // moving row used to leak into the layout and flip the count, plus a width far past it.
+    const offset = await page.evaluate(
+      (extent) => window.innerWidth - document.querySelector(extent)!.getBoundingClientRect().width,
+      '#fixture-default [data-slot="marquee-extent"]'
+    );
+    const widths = [0, 60, 120, 180, 240, 300].map((k) => Math.floor(tile * 8 + offset - k));
+    for (const width of [...widths, 6000]) {
       await page.setViewportSize({ width, height: 900 });
       await frames(page, 10);
       const flips = await page.evaluate(
         (count) =>
           new Promise<number>((resolve) => {
-            const root = document.querySelector('#fixture-default [data-slot="marquee"]')!;
+            const content = document.querySelector(
+              '#fixture-default [data-slot="marquee-content"]'
+            )!;
             let changes = 0;
-            const observer = new MutationObserver(() => (changes += 1));
-            observer.observe(root.querySelector('[data-slot="marquee-content"]')!, {
-              attributes: true,
-              attributeFilter: ['data-enhanced'],
-            });
+            const observer = new MutationObserver((records) => (changes += records.length));
+            observer.observe(content, { attributes: true, attributeFilter: ['data-enhanced'] });
             let left = count;
             const tick = () => {
               if (--left > 0) return requestAnimationFrame(tick);
@@ -631,6 +636,37 @@ test.describe('the pause control is required', () => {
       expect(flips).toBe(0);
     }
   });
+});
+
+test.describe('a container that shrinks to fit', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  for (const id of ['fit-content', 'flex-item']) {
+    test(`${id} keeps a static list instead of a moving sliver`, async ({ page }) => {
+      await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+      const section = page.locator(`#fixture-${id}`);
+      await hydrated(page);
+      await frames(page, 20);
+      const content = section.locator('[data-slot="marquee-content"]');
+      const flips = await content.evaluate(
+        (element) =>
+          new Promise<number>((resolve) => {
+            let changes = 0;
+            const observer = new MutationObserver((records) => (changes += records.length));
+            observer.observe(element, { attributes: true, attributeFilter: ['data-enhanced'] });
+            setTimeout(() => {
+              observer.disconnect();
+              resolve(changes);
+            }, 500);
+          })
+      );
+      expect(flips).toBe(0);
+      await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
+      await expect(section.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
+      await expect(toggle(section)).toHaveCount(0);
+      await expect(section.getByRole('listitem')).toHaveCount(7);
+    });
+  }
 });
 
 test.describe('direction follows the real row', () => {
