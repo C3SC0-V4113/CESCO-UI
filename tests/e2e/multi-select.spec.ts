@@ -951,12 +951,25 @@ for (const base of bases) {
   test.describe(`${base.label} infinite scroll and virtualization`, () => {
     const removeButtons = (example: Locator) =>
       example.getByRole('button', { name: /^Remove /, includeHidden: true });
-    async function openList(page: Page) {
+    // React Aria keeps focus in the input with the list open; Base UI and Radix close the list and
+    // move focus to the next chip's Remove button.
+    const afterRemove = (example: Locator, input: Locator) =>
+      base.id === 'aria'
+        ? { focused: input, expanded: 'true' }
+        : {
+            focused: example.getByRole('button', { name: 'Remove Person 00002' }),
+            expanded: 'false',
+          };
+    // `chipsOnScreen` scrolls the whole field into view, so Playwright has no reason to scroll
+    // again when it clicks a chip with the list open.
+    async function openList(page: Page, chipsOnScreen?: boolean) {
       await page.goto(`/components/${base.id}/multi-select`);
       const example = await waitForExample(page, 'example-infinite-virtual');
       const input = example.getByRole('combobox', { name: 'People' });
       // React Aria closes its popover on a page scroll, so start with the list fully on screen.
-      await input.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+      await (chipsOnScreen ? example : input).evaluate((element) =>
+        element.scrollIntoView({ block: 'start' })
+      );
       await input.click();
       await input.press('ArrowDown');
       await expect(page.getByRole('option', { name: 'Person 00001' })).toBeVisible();
@@ -1091,7 +1104,6 @@ for (const base of bases) {
       await page.getByRole('option', { name: 'Select all' }).click();
       await expect(removeButtons(example)).toHaveCount(3);
       // The field is hidden while the list is open, so nothing focusable may sit under aria-hidden.
-      await expect(removeButtons(example).first()).toBeAttached();
       // React Aria applies aria-hidden in an effect after the list opens, so poll for it.
       await expect
         .poll(() =>
@@ -1128,6 +1140,26 @@ for (const base of bases) {
       await remove.click();
       await expect(example.getByRole('button', { name, includeHidden: true })).toHaveCount(0);
       await expect(input).toBeVisible();
+    });
+
+    test('removes a chip by its name after Select all and keeps focus where it belongs', async ({
+      page,
+    }) => {
+      const { example, input } = await openList(page, true);
+      await page.getByRole('option', { name: 'Select all' }).click();
+      // Only three chips show, so removing one moves the next value in: check by name and badge.
+      await expect(example.getByText('+47', { exact: true })).toBeVisible();
+      await removeButtons(example).first().click();
+      await expect(
+        example.getByRole('button', { name: 'Remove Person 00001', includeHidden: true })
+      ).toHaveCount(0);
+      await expect(example.getByText('+46', { exact: true })).toBeVisible();
+      const { focused, expanded } = afterRemove(example, input);
+      await expect(focused).toBeFocused();
+      await expect(input).toHaveAttribute('aria-expanded', expanded);
+      expect(await focused.evaluate((el) => el.closest('[aria-hidden="true"]') === null)).toBe(
+        true
+      );
     });
 
     test('the popup honors reduced motion without the site override', async ({ page }) => {
