@@ -273,14 +273,26 @@ export function useMultiSelectSearchOwner() {
   useEffect(() => {
     queryRef.current = query;
   });
+  const queryRevision = useRef(0);
+  // Set when a Create cleared the text: the primitive may still report its own clear when the list
+  // finishes closing, which must not erase text typed or set since.
+  const staleClearGuard = useRef(false);
   const onSearchChange = useCallback(
     (next: string) => {
+      queryRevision.current += 1;
       if (inputValue === undefined) setSearch(next);
       setDoneQuery((done) => (done !== null && next.trim() !== done ? null : done));
       onInputValueChange?.(next);
     },
     [inputValue, onInputValueChange]
   );
+  /** True for a primitive clear that only reports the close of a Create, after the text moved on. */
+  const isStaleClear = (next: string, reason: string) => {
+    const stale = staleClearGuard.current && next === '' && reason === 'input-clear';
+    // Any other update ends the window in which a late clear can arrive.
+    staleClearGuard.current = false;
+    return stale && queryRef.current !== '';
+  };
   // onCommitted receives the query text as it was when the option was picked.
   const selectFromList = (next: MultiSelectValue[], onCommitted?: (query: string) => void) => {
     return commitSelection(next, () => {
@@ -311,8 +323,10 @@ export function useMultiSelectSearchOwner() {
     requestCreate(activation, () => {
       const unchanged = queryRef.current.trim() === activation;
       const cleared = !keepSearchOnSelect && unchanged;
-      if (cleared) onSearchChange('');
-      else if (keepSearchOnSelect && unchanged) setDoneQuery(activation);
+      if (cleared) {
+        onSearchChange('');
+        staleClearGuard.current = true;
+      } else if (keepSearchOnSelect && unchanged) setDoneQuery(activation);
       onCommitted?.(cleared);
     });
   };
@@ -324,23 +338,35 @@ export function useMultiSelectSearchOwner() {
     createLabel,
     createItem,
     createFromList,
+    queryRevision,
+    isStaleClear,
   };
 }
 
 /** Keyboard and paste handlers for free tags, or null when free tags are off. */
 export function useMultiSelectTagInput() {
   const { freeTags, tagDelimiters, addTags, keepSearchOnSelect, creating } = useMultiSelect();
-  const { onSearchChange } = useMultiSelectSearch();
+  const { onSearchChange, queryRevision } = useMultiSelectSearch();
   if (!freeTags) return null;
-  const commit = (tokens: readonly string[], rest = '') =>
+  const commit = (tokens: readonly string[], rest = '') => {
+    // The text as it stands once this event's own handlers ran. A controlled parent can confirm the
+    // tags much later, and text edited since then must not be overwritten by the remainder.
+    let settled: number | null = null;
+    queueMicrotask(() => {
+      settled = queryRevision.current;
+    });
     addTags(tokens, () => {
       if (keepSearchOnSelect) return;
       // The input event reaches the library's own change handler after this one, so the text that
       // stays in the input is set once that has run.
       // Always deferred, also when nothing is left, or the library's handler would write the
       // delimiter back.
-      queueMicrotask(() => onSearchChange(rest));
+      queueMicrotask(() => {
+        if (settled !== null && queryRevision.current !== settled) return;
+        onSearchChange(rest);
+      });
     });
+  };
   const separators = [...tagDelimiters, '\n', '\r'];
   const pattern = new RegExp(separators.map(escapeRegExp).join('|'));
   return {

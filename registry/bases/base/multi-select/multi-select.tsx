@@ -78,8 +78,19 @@ function Provider({
 }) {
   const state = useMultiSelect();
   const search = useMultiSelectSearchOwner();
-  const { query, onSearchChange, selectFromList, createItem, createFromList } = search;
-  const searchValue = useMemo(() => ({ query, onSearchChange }), [query, onSearchChange]);
+  const {
+    query,
+    onSearchChange,
+    selectFromList,
+    createItem,
+    createFromList,
+    queryRevision,
+    isStaleClear,
+  } = search;
+  const searchValue = useMemo(
+    () => ({ query, onSearchChange, queryRevision }),
+    [query, onSearchChange, queryRevision]
+  );
   const [open, setOpen] = useState(false);
   const selectionCommitted = useRef(false);
   const { contains } = ComboboxPrimitive.useFilter();
@@ -126,6 +137,7 @@ function Provider({
             eventDetails.cancel();
             return;
           }
+          if (isStaleClear(next, eventDetails.reason)) return;
           onSearchChange(next);
         }}
         value={selected}

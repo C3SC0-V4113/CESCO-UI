@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type RefObject } from 'react';
 
 import type {
   MultiSelectOption,
@@ -40,6 +40,8 @@ export const hasEnabledActiveOption = (input: HTMLInputElement) => {
 export interface MultiSelectSearchValue {
   query: string;
   onSearchChange: (value: string) => void;
+  /** Counts the edits that went through onSearchChange, to tell whether the text moved on. */
+  queryRevision: RefObject<number>;
 }
 const MultiSelectSearchContext = createContext<MultiSelectSearchValue | null>(null);
 export const MultiSelectSearchProvider = MultiSelectSearchContext.Provider;
