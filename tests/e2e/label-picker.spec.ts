@@ -38,8 +38,9 @@ for (const base of bases) {
       const option = page.getByRole('option', { name: /^Documentation/ });
       await expect(option).toBeVisible();
       await expectNoAxeViolations(page, {
-        include: ['#preview', '[role="listbox"]'],
-        exclude: ['[data-slot="example-code-disclosure"]'],
+        // The whole open field and its portaled list. The docs shell around the preview is not
+        // part of the component, and React Aria hides it while the popup is open.
+        include: ['[data-slot="multi-select-chips"]', '[role="listbox"]'],
       });
       await input.press('ArrowDown');
       await input.press('Enter');
