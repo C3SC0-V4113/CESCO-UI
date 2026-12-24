@@ -696,39 +696,48 @@ test.describe('a container that shrinks to fit', () => {
 test.describe('a container that changes size', () => {
   test.use({ reducedMotion: 'no-preference' });
 
-  test('window resizes that leave a shrink-to-fit parent alone never flash the control', async ({
-    page,
-  }) => {
-    await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
-    const section = page.locator('#fixture-fit-content');
-    await hydrated(page);
-    await frames(page, 20);
-    await section.evaluate((root) => {
-      const counts = { flips: 0, mounts: 0 };
-      (window as unknown as { __counts: typeof counts }).__counts = counts;
-      new MutationObserver((records) => {
-        for (const record of records) {
-          if (record.type === 'attributes') counts.flips += 1;
-          else counts.mounts += [...record.addedNodes].length;
-        }
-      }).observe(root, {
-        attributes: true,
-        attributeFilter: ['data-enhanced'],
-        childList: true,
-        subtree: true,
+  // Every width step of a window drag must leave these alone: no strip that moves for a frame and
+  // no Pause button that mounts and vanishes.
+  for (const [id, start] of [
+    ['fit-content', 1280],
+    ['fit-content', 700],
+    ['flex-item', 700],
+    ['fit-content', 390],
+    ['flex-item', 390],
+    ['fit-root', 1280],
+  ] as const) {
+    test(`window width steps never flash the control on ${id} at ${start}px`, async ({ page }) => {
+      await page.setViewportSize({ width: start, height: 900 });
+      await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+      const section = page.locator(`#fixture-${id}`);
+      await hydrated(page);
+      await frames(page, 20);
+      await section.evaluate((root) => {
+        const counts = { flips: 0, mounts: 0 };
+        (window as unknown as { __counts: typeof counts }).__counts = counts;
+        new MutationObserver((records) => {
+          for (const record of records) {
+            if (record.type === 'attributes') counts.flips += 1;
+            else counts.mounts += record.addedNodes.length;
+          }
+        }).observe(root, {
+          attributes: true,
+          attributeFilter: ['data-enhanced'],
+          childList: true,
+          subtree: true,
+        });
       });
+      for (const width of [start - 10, start - 20, start - 30, start - 40, start - 50]) {
+        await page.setViewportSize({ width, height: 900 });
+        await frames(page, 10);
+      }
+      const counts = await page.evaluate(
+        () => (window as unknown as { __counts: { flips: number; mounts: number } }).__counts
+      );
+      expect(counts.flips).toBe(0);
+      expect(counts.mounts).toBe(0);
     });
-    for (const width of [1270, 1260, 1250, 1240, 1230]) {
-      await page.setViewportSize({ width, height: 900 });
-      await frames(page, 10);
-    }
-    const counts = await page.evaluate(
-      () => (window as unknown as { __counts: { flips: number; mounts: number } }).__counts
-    );
-    expect(counts.flips).toBe(0);
-    expect(counts.mounts).toBe(0);
-    await expect(toggle(section)).toHaveCount(0);
-  });
+  }
 
   test('a container shrunk below one item and grown back moves again', async ({ page }) => {
     const section = await open(page, 'default');

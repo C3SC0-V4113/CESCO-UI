@@ -208,6 +208,14 @@ export default function MarqueeE2EPage() {
           </div>
         </div>
       </section>
+      <section id="fixture-fit-root" aria-label="Fit root">
+        <MarqueeRoot className="w-fit">
+          <MarqueeViewport>
+            <MarqueeContent items={items} />
+          </MarqueeViewport>
+          <MarqueeToggle />
+        </MarqueeRoot>
+      </section>
     </main>
   );
 }

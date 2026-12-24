@@ -48,7 +48,7 @@ let reducedMotion = false;
 let vertical = false;
 let rtl = false;
 let itemWidth = 0;
-let parentWidth = 500;
+let containedPort: number | null = null;
 const mediaListeners = new Set<() => void>();
 
 function resize(next: { tile?: number; port?: number }) {
@@ -87,7 +87,7 @@ beforeEach(() => {
   vertical = false;
   rtl = false;
   itemWidth = 0;
-  parentWidth = 500;
+  containedPort = null;
   mediaListeners.clear();
   FakeResizeObserver.instances = [];
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
@@ -105,14 +105,17 @@ beforeEach(() => {
       removeEventListener: (_: string, listener: () => void) => mediaListeners.delete(listener),
     }))
   );
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => parentWidth);
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: HTMLElement
   ) {
     const slot = this.getAttribute('data-slot');
     if (slot === 'marquee-item') return rect(itemWidth, false);
     if (slot === 'marquee-probe') return rect(tile, vertical);
-    if (slot === 'marquee-extent') return rect(port, vertical);
+    // Contained for the read, the viewport can be narrower: a parent that shrinks to fit collapses.
+    if (slot === 'marquee-extent') {
+      const isContained = this.parentElement?.style.contain === 'inline-size';
+      return rect(isContained && containedPort !== null ? containedPort : port, vertical);
+    }
     // The mark is the row's inline start: its left edge, or its right edge in RTL.
     if (slot === 'marquee-content') return { ...rect(port * 3, false), left: 0 };
     if (slot === 'marquee-direction') return { ...rect(1, false), left: rtl ? port * 3 - 1 : 0 };
@@ -218,40 +221,35 @@ describe.each(bases)('marquee on the %s button', (base) => {
     expect(clones()).toHaveLength(expected);
   });
 
-  it('goes back to the static list when the moving viewport collapses, until its parent changes size', () => {
-    // A parent that shrinks to fit: the port is wide while static and collapses once it moves.
+  it('stays static when the port would collapse once the viewport is contained, and moves when it would not', () => {
+    // A parent that shrinks to fit: the port is wide while static, but narrow once contained.
+    tile = 1000;
+    port = 800;
+    containedPort = 28;
+    itemWidth = 120;
+    render(<Tree />);
+    expect(root().hasAttribute('data-enhanced')).toBe(false);
+    expect(clones()).toHaveLength(0);
+    // The container becomes definite, or wide enough: it moves, with no window resize needed.
+    resize({ port: 900 });
+    containedPort = 900;
+    resize({});
+    expect(root().hasAttribute('data-enhanced')).toBe(true);
+    resize({ port: 40 });
+    containedPort = 40;
+    resize({});
+    expect(root().hasAttribute('data-enhanced')).toBe(false);
+  });
+
+  it('contains the viewport only for the read and leaves its own inline style alone', () => {
     tile = 1000;
     port = 800;
     itemWidth = 120;
-    render(<Tree />);
-    expect(root().hasAttribute('data-enhanced')).toBe(true);
-    resize({ port: 28 });
-    expect(root().hasAttribute('data-enhanced')).toBe(false);
-    expect(clones()).toHaveLength(0);
-    // The parent is wide again now that nothing moves, which must not start the motion again.
-    resize({ port: 800 });
-    expect(root().hasAttribute('data-enhanced')).toBe(false);
-    // Neither does a window resize, or a parent that moved by a pixel or less.
-    act(() => {
-      window.dispatchEvent(new Event('resize'));
-    });
-    parentWidth = 501;
-    resize({});
-    expect(root().hasAttribute('data-enhanced')).toBe(false);
-    // A parent that really changed size tries again.
-    parentWidth = 900;
-    resize({});
-    expect(root().hasAttribute('data-enhanced')).toBe(true);
-  });
-
-  it('stays static, without latching, when the first measure is already narrower than an item', () => {
-    tile = 1000;
-    port = 28;
-    itemWidth = 120;
-    render(<Tree />);
-    expect(root().hasAttribute('data-enhanced')).toBe(false);
-    resize({ port: 800 });
-    expect(root().hasAttribute('data-enhanced')).toBe(true);
+    render(<Tree viewportProps={{ style: { color: 'red' } }} />);
+    const viewport = screen.getByTestId('marquee-viewport');
+    expect(viewport.style.contain).toBe('');
+    expect(viewport.style.minInlineSize).toBe('');
+    expect(viewport.style.color).toBe('red');
   });
 
   it('keeps the static list when more than eight clones or more than 20 items are needed', () => {
