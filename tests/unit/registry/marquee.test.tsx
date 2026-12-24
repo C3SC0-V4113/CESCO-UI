@@ -47,6 +47,7 @@ let port = 1000;
 let reducedMotion = false;
 let vertical = false;
 let rtl = false;
+let itemWidth = 0;
 const mediaListeners = new Set<() => void>();
 
 function resize(next: { tile?: number; port?: number }) {
@@ -84,6 +85,7 @@ beforeEach(() => {
   reducedMotion = false;
   vertical = false;
   rtl = false;
+  itemWidth = 0;
   mediaListeners.clear();
   FakeResizeObserver.instances = [];
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
@@ -105,6 +107,7 @@ beforeEach(() => {
     this: HTMLElement
   ) {
     const slot = this.getAttribute('data-slot');
+    if (slot === 'marquee-item') return rect(itemWidth, false);
     if (slot === 'marquee-probe') return rect(tile, vertical);
     if (slot === 'marquee-extent') return rect(port, vertical);
     // The mark is the row's inline start: its left edge, or its right edge in RTL.
@@ -212,12 +215,34 @@ describe.each(bases)('marquee on the %s button', (base) => {
     expect(clones()).toHaveLength(expected);
   });
 
-  it('keeps the static list when the port is exactly as wide as the list, as in a parent that shrinks to fit', () => {
+  it('goes back to the static list when the moving viewport collapses, until the window resizes', () => {
+    // A parent that shrinks to fit: the port is wide while static and collapses once it moves.
     tile = 1000;
-    port = 1000;
+    port = 800;
+    itemWidth = 120;
     render(<Tree />);
+    expect(root().hasAttribute('data-enhanced')).toBe(true);
+    resize({ port: 28 });
     expect(root().hasAttribute('data-enhanced')).toBe(false);
     expect(clones()).toHaveLength(0);
+    // The parent is wide again now that nothing moves, which must not start the motion again.
+    resize({ port: 800 });
+    expect(root().hasAttribute('data-enhanced')).toBe(false);
+    // Only a real resize of the window tries again.
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(root().hasAttribute('data-enhanced')).toBe(true);
+  });
+
+  it('stays static, without latching, when the first measure is already narrower than an item', () => {
+    tile = 1000;
+    port = 28;
+    itemWidth = 120;
+    render(<Tree />);
+    expect(root().hasAttribute('data-enhanced')).toBe(false);
+    resize({ port: 800 });
+    expect(root().hasAttribute('data-enhanced')).toBe(true);
   });
 
   it('keeps the static list when more than eight clones or more than 20 items are needed', () => {

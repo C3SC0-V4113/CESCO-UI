@@ -641,8 +641,18 @@ test.describe('the pause control is required', () => {
 test.describe('a container that shrinks to fit', () => {
   test.use({ reducedMotion: 'no-preference' });
 
-  for (const id of ['fit-content', 'flex-item']) {
-    test(`${id} keeps a static list instead of a moving sliver`, async ({ page }) => {
+  for (const [id, width] of [
+    ['fit-content', 1280],
+    ['flex-item', 1280],
+    ['fit-content', 700],
+    ['flex-item', 700],
+    ['fit-content', 390],
+    ['flex-item', 390],
+  ] as const) {
+    test(`${id} keeps a readable static list at ${width}px instead of a moving sliver`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
       await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
       const section = page.locator(`#fixture-${id}`);
       await hydrated(page);
@@ -678,7 +688,7 @@ test.describe('a container that shrinks to fit', () => {
         expect(box.x + box.width).toBeLessThanOrEqual(view!.x + view!.width + 1);
         tops.add(Math.round(box.y));
       }
-      expect(tops.size).toBeLessThanOrEqual(3);
+      expect(tops.size).toBeLessThanOrEqual(4);
     });
   }
 });
