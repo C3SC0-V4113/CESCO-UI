@@ -234,7 +234,7 @@ export const multiSelectApi: ApiProp[] = [
     type: 'Partial<MultiSelectLabels>',
     defaultValue: 'English labels',
     description:
-      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid and tagsAdded. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
+      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid, tagsAdded, selectAll, deselectAll, selectGroup, deselectGroup, groupProgress and bulkActions. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
   },
   {
     name: 'presentation',
@@ -276,6 +276,27 @@ export const multiSelectApi: ApiProp[] = [
     defaultValue: 'plus icon and labels.create(query)',
     description:
       'The Create row is a real option of the list. MultiSelectList renders it for you; pass createItem to render your own with MultiSelectCreate. Its children can be a function that receives { query, label, pending }: the raw trimmed search text, the formatted row text, and whether onCreate is running. The row has data-slot="multi-select-create". The loading row that every MultiSelectContent shows while loading (below the search field in trigger mode) has data-slot="multi-select-loading", and a separate polite status region announces it so it never replaces a selection message.',
+  },
+  {
+    name: 'MultiSelectList hasSelectAll / hasGroupToggle',
+    type: 'boolean / boolean',
+    defaultValue: 'false / false',
+    description:
+      'Opt-in bulk rows. hasSelectAll adds a Select all / Deselect all row on top; hasGroupToggle turns each group header into a tri-state toggle (the first option of its group). They are real options that act instead of being selected, like Create, because a listbox may only contain options: the state is in the accessible name ("Select all", "Deselect Fruit", sr-only "1 of 2 selected") and in data-state (all, some, none), never in aria-checked. "All" means the options that pass the search, are loaded (the rows hide while loading) and are not disabled, up to maxSelected; the search text is kept. Pressing a partial or empty row selects the rest, pressing a full row deselects those options. At the selection limit a row that has selected options becomes a deselect, and one with none is disabled. A row is also disabled when nothing is eligible. One message announces the count ("12 selected"). Rows have data-slot="multi-select-select-all" or "multi-select-group-toggle".',
+  },
+  {
+    name: 'MultiSelectSelectAll / MultiSelectGroupToggle / MultiSelectList selectAllItem, groupToggleItem',
+    type: '({ item, children }) / (item: Option) => ReactNode',
+    defaultValue: 'tri-state box and labels.selectAll / selectGroup',
+    description:
+      'Render your own bulk rows, like createItem and MultiSelectCreate: pass selectAllItem or groupToggleItem to MultiSelectList and return MultiSelectSelectAll or MultiSelectGroupToggle with the item. Their children can be a function that receives { kind, group, state, selected, total, label }.',
+  },
+  {
+    name: 'useMultiSelect() selectAll / clearAll / toggleGroup / getGroupState',
+    type: '(items?) => boolean / () => boolean / (items) => boolean / (items) => { state, selected, total }',
+    defaultValue: '—',
+    description:
+      'Bulk helpers for custom UIs, usable without the rows. selectAll() selects the enabled options the search leaves visible (or the items you pass), up to maxSelected. clearAll() clears the whole selection, free and created values included. toggleGroup(items) selects the enabled options of items that are not selected, or deselects them when all are selected, or when the limit is full and some are. getGroupState(items) returns state "all" | "some" | "none" with the counts of enabled options. Each change announces the new count once (labels.selectedCount) and returns true when the selection changed. The value stays a plain array.',
   },
   {
     name: 'useMultiSelect().cancelCreate',
@@ -550,18 +571,18 @@ export const toggletipApi: ApiProp[] = [
 
 export const truncatedTextApi: ApiProp[] = [
   {
-    name: 'TruncatedText',
-    type: '{ children?: ReactNode }',
+    name: 'TruncatedTextStatic',
+    type: 'span props (except title)',
     defaultValue: '—',
     description:
-      'Provides the state to one TruncatedTextContent and to useTruncatedText. It renders no DOM. Use one Content per Root.',
+      'The default. The text that is cut off, with the clamp as CSS in the server HTML and no context, state or effects. It lives in a file without "use client": import it from components/truncated-text-static in a Server Component to ship no JavaScript. Accepts the native span props, including id, dir, className and ref. It adds no tab stop, no ARIA attributes and no title.',
   },
   {
     name: 'lines',
     type: "1 | 2 | 3 | 4 | 5 | 6 | 'none'",
     defaultValue: '1',
     description:
-      "Lines to show before the text is cut off with an ellipsis. 'none' shows all of it. The clamp starts once the browser has taken over; until then, and in print, the text is complete.",
+      "Lines to show before the text is cut off with an ellipsis. 'none' shows all of it. The clamp is in the server HTML. Print shows the full text.",
   },
   {
     name: 'width',
@@ -571,18 +592,39 @@ export const truncatedTextApi: ApiProp[] = [
       'Maximum width of the text, from the theme max-width scale. "none" sets no maximum. Use className for any other layout.',
   },
   {
-    name: 'TruncatedTextContent attributes',
+    name: 'TruncatedTextContent',
     type: 'span props (except title)',
     defaultValue: '—',
     description:
-      'Accepts the native span props, including id, dir, className and ref. It adds no tab stop, no ARIA attributes and no title. Sets data-truncated while the text is cut off right now.',
+      'The measured part. Inside a TruncatedText it renders the same clamped text and also measures the overflow. Outside a root it falls back to TruncatedTextStatic. Takes the same lines, width and span props.',
+  },
+  {
+    name: 'truncatedTextVariants',
+    type: '({ lines?, width?, className? }) => string',
+    defaultValue: '—',
+    description:
+      'Returns the clamp and width classes as a string. A plain function from lib/truncated-text-variants with no React, so it works in an Astro template, plain HTML or any other framework that uses Tailwind CSS.',
+  },
+  {
+    name: 'TruncatedText',
+    type: '{ children?: ReactNode }',
+    defaultValue: '—',
+    description:
+      'Optional root that turns on measuring. Provides the state to one TruncatedTextContent and to useTruncatedText, and renders no DOM. Needs hydration. Use one Content per Root.',
+  },
+  {
+    name: 'data-truncated',
+    type: 'attribute',
+    defaultValue: '—',
+    description:
+      'Set on TruncatedTextContent inside a TruncatedText while the text is cut off right now. Never set without a root.',
   },
   {
     name: 'useTruncatedText',
     type: '() => { isTruncated: boolean | null }',
     defaultValue: '—',
     description:
-      'Reads the state inside a TruncatedText. null means not measured yet (server, first client render, or clamp unavailable); false means the text fits or has no clamp.',
+      'Reads the state inside a TruncatedText and throws outside one. null means not measured yet (server, first client render, or no ResizeObserver); false means the text fits or has no clamp.',
   },
 ];
 

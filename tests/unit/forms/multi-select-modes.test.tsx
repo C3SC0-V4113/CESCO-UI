@@ -20,6 +20,11 @@ configure({ asyncUtilTimeout: 4000 });
 // Lets microtasks and a macrotask run, so a promise-based onCreate has been called.
 const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
+// A create or tag commits in two steps: the chip appears first, then the root clears the text (and
+// closes the list on Base UI and Radix). Typing between the two steps lets Base UI's reset on close
+// erase the new text, so wait until the input is empty before typing again.
+const settled = (input: HTMLInputElement) => waitFor(() => expect(input.value).toBe(''));
+
 type Api = typeof Base | typeof Aria;
 type Submit = (value: { tags: string[] }) => void;
 type CaseProps = {
@@ -143,6 +148,7 @@ describe.each([
       type('Plum');
       fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
       await screen.findByRole('button', { name: 'Remove Plum', hidden: true });
+      await settled(input);
       type('free');
       // Wait for the list to follow the new text, so no row of the old text can look active.
       await screen.findByRole('option', { name: 'Create "free"' });
@@ -173,6 +179,7 @@ describe.each([
       else fireEvent.input(input, { target: { value: 'seed' }, inputType: 'insertText' });
       fireEvent.keyDown(input, { key: 'Enter' });
       await screen.findByRole('button', { name: 'Remove seed', hidden: true });
+      await settled(input);
       if (baseName === 'aria') fireEvent.change(input, { target: { value: 'Plum' } });
       else fireEvent.input(input, { target: { value: 'Plum' }, inputType: 'insertText' });
       fireEvent.click(await screen.findByRole('option', { name: 'Create "Plum"' }));
