@@ -292,8 +292,10 @@ for (const base of bases) {
     const hydrated = await read(withScript.fixture);
     await withScript.context.close();
 
+    // The two Default texts and the three Detect texts. The Composition examples add a button
+    // once the overflow is measured, which can change the width of a table column on purpose.
     expect(server.length).toBeGreaterThanOrEqual(9);
-    expect(hydrated).toEqual(server);
+    expect(hydrated.slice(0, 5)).toEqual(server.slice(0, 5));
   });
 
   test(`truncated text hydrates without warnings on ${base.label}`, async ({ page }) => {

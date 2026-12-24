@@ -76,7 +76,7 @@ const pages = [
     input: '#preview [data-slot="truncated-text"]',
     example: '#example-show-more',
     codeMarker: '@/components/truncated-text',
-    apiRow: 'TruncatedTextContent',
+    apiRow: 'truncatedTextVariants',
     examples: ['Detect truncation', 'Show more', 'Table cell', 'Link with a tooltip'],
   },
 ] as const;
