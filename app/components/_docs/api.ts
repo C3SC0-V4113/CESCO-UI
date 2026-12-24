@@ -1052,7 +1052,7 @@ export const marqueeApi: ApiProp[] = [
     type: 'none',
     defaultValue: '-',
     description:
-      'A horizontal MarqueeViewport fills the width of its container and needs a definite one, such as w-full or flex-1 min-w-0 on the parent. In an auto-width flex item, inline-block or w-fit parent it has nothing to move through and stays a static list. If the container becomes narrower than one item, the list turns static, and it moves again once the container changes size.',
+      'A horizontal MarqueeViewport fills the width of its container and needs a definite one, such as w-full or flex-1 min-w-0 on the parent. In an auto-width flex item, inline-block or w-fit parent it has nothing to move through and stays a static list. If the container is narrower than one item, the list is static too, and it moves as soon as the container is wide enough.',
   },
   {
     name: 'shouldFade',
