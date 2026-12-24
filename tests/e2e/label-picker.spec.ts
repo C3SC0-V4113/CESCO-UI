@@ -40,7 +40,7 @@ for (const base of bases) {
       await expectNoAxeViolations(page, {
         // The whole open field and its portaled list. The docs shell around the preview is not
         // part of the component, and React Aria hides it while the popup is open.
-        include: ['[data-slot="multi-select-chips"]', '[role="listbox"]'],
+        include: ['#preview [data-slot="multi-select-chips"]', '[role="listbox"]'],
       });
       await input.press('ArrowDown');
       await input.press('Enter');
