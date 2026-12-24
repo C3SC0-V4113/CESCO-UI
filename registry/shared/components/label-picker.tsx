@@ -246,6 +246,31 @@ export function LabelSwatch({
   );
 }
 
+/**
+ * A read-only label: a swatch and the name. It needs no root, no context and no JavaScript, so it
+ * renders on the server (for example in an Astro page without a `client:*` directive). Inside a
+ * root it follows the palette of that root, outside it uses the default palette.
+ */
+export function LabelBadge({
+  label,
+  className,
+  ...props
+}: Omit<ComponentProps<'span'>, 'children'> & { label: Pick<Label<LabelId>, 'name' | 'color'> }) {
+  return (
+    <span
+      {...props}
+      data-slot="label-picker-badge"
+      className={cn(
+        'inline-flex max-w-full items-center gap-1.5 rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-foreground',
+        className
+      )}
+    >
+      <LabelSwatch color={label.color} />
+      <span className="min-w-0 truncate">{label.name}</span>
+    </span>
+  );
+}
+
 /** The content of a chip or a selected summary: a swatch and the current name of the label. */
 export function LabelChipContent({ option }: { option: MultiSelectOption<LabelId> }) {
   const label = useLabelPickerContext().byId.get(option.value);

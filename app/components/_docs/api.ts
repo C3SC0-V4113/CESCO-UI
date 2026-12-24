@@ -864,6 +864,13 @@ export const labelPickerApi: ApiProp[] = [
     description: 'One row. Children replace the text next to the swatch.',
   },
   {
+    name: 'LabelBadge label',
+    type: '{ name: string; color: LabelColor }',
+    defaultValue: 'required',
+    description:
+      'A read-only swatch and name. It needs no root, context or JavaScript, so it renders on the server.',
+  },
+  {
     name: 'LabelSwatch color',
     type: 'LabelColor',
     defaultValue: 'required',

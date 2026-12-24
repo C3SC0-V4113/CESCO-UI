@@ -31,7 +31,7 @@ import {
 import { type Label, type LabelId } from '@/registry/shared/lib/label-palette';
 
 export { useMultiSelect } from '@/registry/bases/aria/multi-select/multi-select';
-export { LabelSwatch, useLabelPicker } from '@/registry/shared/components/label-picker';
+export { LabelBadge, LabelSwatch, useLabelPicker } from '@/registry/shared/components/label-picker';
 export {
   defaultLabelPalette,
   labelPaletteTokens,

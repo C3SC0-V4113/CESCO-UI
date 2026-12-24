@@ -113,6 +113,22 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
           Editing and deleting labels will arrive as further opt-in parts that read the same state.
         </p>
       </section>
+      <section
+        id="server-rendering"
+        aria-labelledby="server-rendering-heading"
+        className="min-w-0 space-y-3"
+      >
+        <h2 id="server-rendering-heading" className="text-xl font-semibold tracking-tight">
+          Server rendering
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          The picker itself is interactive, so <code>LabelPickerRoot</code> and its parts must be
+          hydrated (in Astro, give the island a <code>client:*</code> directive). To show labels
+          without JavaScript, render <code>LabelBadge</code> or <code>LabelSwatch</code>: they need
+          no root and no context, so they render on the server in any framework. The helpers{' '}
+          <code>resolveLabelColor</code> and <code>nextLabelColor</code> are plain functions.
+        </p>
+      </section>
       <section id="colors" aria-labelledby="colors-heading" className="min-w-0 space-y-3">
         <h2 id="colors-heading" className="text-xl font-semibold tracking-tight">
           Colors
