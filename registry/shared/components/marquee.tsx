@@ -284,12 +284,6 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
   const probeRef = useRef<HTMLUListElement>(null);
   const extentRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  // Set when containment collapsed the port: the width of the root's parent once the static list is
-  // back (`width`), which is what the parent must move away from before the motion tries again.
-  const latchRef = useRef<{ isLatched: boolean; width: number | null }>({
-    isLatched: false,
-    width: null,
-  });
   const markRef = useRef<HTMLSpanElement>(null);
   const itemCount = items.length;
   // The measuring copy exists only where the motion can start, so the server, browsers that
@@ -297,7 +291,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
   const isMeasurable = canEnhance && itemCount > 0 && itemCount <= MAX_ITEMS;
 
   // Counts the tiles: the real list plus enough copies that the track is longer than the port by
-  // one tile, which is what lets the loop close. Reads layout only, never writes to the DOM.
+  // one tile, which is what lets the loop close. It writes nothing that outlasts the call.
   useLayoutEffect(() => {
     const probe = probeRef.current;
     const extent = extentRef.current;
@@ -307,57 +301,50 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       setLayout({ tiles: null, isRtl: false });
       return;
     }
-    const latch = latchRef.current;
-    latch.isLatched = false;
-    latch.width = null;
-    const parent = content.closest('[data-slot="marquee"]')?.parentElement ?? document.body;
-    let lastTiles: number | null = null;
+    const viewport = content.closest<HTMLElement>('[data-slot="marquee-viewport"]');
+    // A flip of the direction moves the mark without resizing anything. It can come from `dir`,
+    // `class` or `style` on the row or any ancestor, or, under `dir="auto"`, from the text.
+    const attributes = new MutationObserver(() => setLayout(measure()));
     const measure = (): MarqueeLayout => {
       const horizontal = orientation === 'horizontal';
       const tile = probe.getBoundingClientRect();
-      const port = extent.getBoundingClientRect();
       const point = mark.getBoundingClientRect();
       const row = content.getBoundingClientRect();
       // The mark is an out-of-flow child of the animated row itself, so it sits at the row's
       // inline start whatever set the direction: `dir`, `dir="auto"` or CSS `direction`.
       const isRtl = point.left > row.left + row.width / 2;
+      // The moving viewport is contained, so what counts is the port it would have once contained,
+      // not the one it has now. In a parent that shrinks to fit its content that port collapses,
+      // there is nothing to scroll through, and the list stays static. The viewport is contained
+      // for the read only, and restored before anything is painted.
+      const inlineStyle = viewport?.style.cssText ?? '';
+      if (horizontal && viewport) {
+        viewport.style.contain = 'inline-size';
+        viewport.style.minInlineSize = '0';
+      }
+      const port = extent.getBoundingClientRect();
+      if (horizontal && viewport) {
+        viewport.style.cssText = inlineStyle;
+        attributes.takeRecords();
+      }
       const tileSize = horizontal ? tile.width : tile.height;
       const portSize = horizontal ? port.width : port.height;
-      // The moving viewport is contained, so in a parent that shrinks to fit its content the port
-      // collapses as soon as the motion starts. A port narrower than one item then means there is
-      // nothing to scroll through: go back to the static list, and stay there until the parent
-      // itself changes size, or the collapse would start and stop the motion forever.
-      if (latch.isLatched) {
-        const moved = latch.width !== null && Math.abs(parent.clientWidth - latch.width) > 1;
-        if (!moved) return { tiles: null, isRtl };
-        latch.isLatched = false;
-        latch.width = null;
-      }
       if (horizontal) {
         const narrowest = Math.min(
           ...Array.from(probe.children, (child) => child.getBoundingClientRect().width)
         );
-        if (portSize < narrowest) {
-          latch.isLatched = lastTiles !== null;
-          lastTiles = null;
-          return { tiles: null, isRtl };
-        }
+        if (portSize < narrowest) return { tiles: null, isRtl };
       }
       if (!(tileSize > 0) || !(portSize > 0) || !Number.isFinite(portSize / tileSize)) {
         return { tiles: null, isRtl };
       }
       const copies = Math.max(1, Math.ceil(portSize / tileSize - 1e-6));
-      lastTiles = copies > MAX_CLONES ? null : copies + 1;
-      return { tiles: lastTiles, isRtl };
+      return { tiles: copies > MAX_CLONES ? null : copies + 1, isRtl };
     };
     setLayout(measure());
     const resizes = new ResizeObserver(() => setLayout(measure()));
     resizes.observe(probe);
     resizes.observe(extent);
-    resizes.observe(parent);
-    // A flip of the direction moves the mark without resizing anything. It can come from `dir`,
-    // `class` or `style` on the row or any ancestor, or, under `dir="auto"`, from the text.
-    const attributes = new MutationObserver(() => setLayout(measure()));
     const filter = ['dir', 'class', 'style', 'lang'];
     for (let node: Element | null = content; node; node = node.parentElement) {
       attributes.observe(node, { attributes: true, attributeFilter: filter });
@@ -368,13 +355,6 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       attributes.disconnect();
     };
   }, [isMeasurable, orientation, setLayout]);
-
-  // Once the static list is back after a collapse, the parent's width is the one to move away from.
-  useLayoutEffect(() => {
-    const latch = latchRef.current;
-    const parent = contentRef.current?.closest('[data-slot="marquee"]')?.parentElement;
-    if (latch.isLatched && latch.width === null && parent) latch.width = parent.clientWidth;
-  }, [layout]);
 
   // Equal items are told apart by how many came before them, so the keys stay stable.
   const seen = new Map<string, number>();
