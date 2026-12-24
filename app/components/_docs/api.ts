@@ -234,7 +234,7 @@ export const multiSelectApi: ApiProp[] = [
     type: 'Partial<MultiSelectLabels>',
     defaultValue: 'English labels',
     description:
-      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid, tagsAdded, selectAll, deselectAll, selectGroup, deselectGroup, groupProgress and bulkActions. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
+      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid, tagsAdded, selectAll, deselectAll, selectGroup, deselectGroup, groupProgress, bulkActions, loadingMore, loadedMore, loadMoreFailed, retry, selectAllLoaded and deselectAllLoaded. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
   },
   {
     name: 'presentation',
@@ -290,6 +290,27 @@ export const multiSelectApi: ApiProp[] = [
     defaultValue: 'tri-state box and labels.selectAll / selectGroup',
     description:
       'Render your own bulk rows, like createItem and MultiSelectCreate: pass selectAllItem or groupToggleItem to MultiSelectList and return MultiSelectSelectAll or MultiSelectGroupToggle with the item. Their children can be a function that receives { kind, group, state, selected, total, label }.',
+  },
+  {
+    name: 'MultiSelectVirtualList',
+    type: '{ children, itemSize?, maxHeight?, hasSelectAll?, createItem?, selectAllItem? }',
+    defaultValue: 'itemSize 32, maxHeight 252',
+    description:
+      'Replaces MultiSelectList for very large option sets. Only the rows in view are rendered (a fixed itemSize and maxHeight in px at the default 16px text size; both grow with a larger default text size), so the DOM stays small whatever the number of options. Base UI and Radix use their own fixed-height windowing, with no extra dependency; groups are not supported there (a group is ignored). React Aria uses its Virtualizer, which also lays out groups; while virtual, its Select all and Create rows are top-level options so no hidden section header takes a row. aria-activedescendant always points at a rendered option: the highlighted row is scrolled into view from the keyboard. Base UI and Radix set aria-posinset and aria-setsize on every rendered row (the MultiSelectLoadMore total, plus the action rows; -1 while the total is unknown and more pages exist). React Aria derives aria-setsize from the loaded rows. Home and End edit the search text, as in any combobox. Select all acts on every loaded option, rendered or not. Rows keep data-slot="multi-select-item"; the Base UI and Radix scroller is data-slot="multi-select-virtual-scroller".',
+  },
+  {
+    name: 'MultiSelectLoadMore',
+    type: '{ hasMore, loading?, error?, total?, onLoadMore }',
+    defaultValue: '—',
+    description:
+      'Infinite loading for MultiSelectList and MultiSelectVirtualList, placed in MultiSelectContent next to the list. hasMore says more pages exist. onLoadMore is called once per loaded page when the end of the list is near (a sentinel at the end of the list, or the rendered range of the virtual list), never again for the same page and search text, never while loading or after an error. Set hasMore to false when the data runs out: a page that adds no options does not ask again. loading shows a loading row; a page that takes more than a second is announced politely ("Loading more…") and the end of every page is announced ("100 options loaded"). error shows the message and adds a Retry option row to the list (an action row like Create, reachable with the arrow keys, never selected) that calls onLoadMore again. total is the number of options on the server when known; it feeds aria-setsize on Base UI and Radix. While more pages exist, Select all reads "Select all 50 loaded", because it acts on the loaded options only. Labels: loadingMore, loadedMore, loadMoreFailed, retry, selectAllLoaded, deselectAllLoaded. Status region: data-slot="multi-select-load-status"; Retry row: data-slot="multi-select-retry".',
+  },
+  {
+    name: 'valueOptions',
+    type: 'MultiSelectOption<T>[]',
+    defaultValue: '[]',
+    description:
+      'Labels for selected values that are not in options, for example values restored from a form or a server when only the first page is loaded. The chips use them instead of the raw value. A value that was loaded once keeps its label while it stays selected, even after a new search or page replaced options, so you only need valueOptions for values that never were in options.',
   },
   {
     name: 'useMultiSelect() selectAll / clearAll / toggleGroup / getGroupState',

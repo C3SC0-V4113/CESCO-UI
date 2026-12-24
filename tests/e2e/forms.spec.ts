@@ -239,10 +239,13 @@ for (const component of [
   test(`${component} docs link to the forms guide`, async ({ page }) => {
     await page.goto(`/components/base/${component}`);
     await expect(page.locator('[id="form"]')).toHaveCount(1);
-    // Wait for hydration so the click is handled by the router instead of racing it.
-    await expect(page.locator('[data-preview-hydrated="true"]').first()).toBeAttached();
-    // Wait for the navigation itself: on a loaded machine the route payload can take longer than
-    // an assertion timeout, and the link is below the fold, so it is not prefetched on load.
+    // Wait for hydration so the click is handled by the router instead of racing it. The heaviest
+    // docs pages take longer than an assertion timeout on a loaded machine, so give it the budget of
+    // the navigation below.
+    await expect(page.locator('[data-preview-hydrated="true"]').first()).toBeAttached({
+      timeout: 20_000,
+    });
+    // Wait for the navigation itself: the link is below the fold, so it is not prefetched on load.
     await Promise.all([
       page.waitForURL(/\/forms$/),
       page.getByRole('link', { name: 'Read the Forms guide' }).click(),

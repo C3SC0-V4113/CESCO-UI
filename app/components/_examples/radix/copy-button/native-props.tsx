@@ -10,8 +10,6 @@ export default function NativePropsExample() {
         variant="secondary"
         value="npx shadcn@latest add @cesco/copy-button"
         onClick={() => toast.add({ title: 'Copy button pressed' })}
-        onCopy={() => toast.add({ title: 'Install command copied', type: 'success' })}
-        onError={() => toast.add({ title: 'Could not copy the command', type: 'error' })}
       >
         Copy with toast
       </CopyButton>
