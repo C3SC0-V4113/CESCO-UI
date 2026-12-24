@@ -203,13 +203,21 @@ describe.each(bases)('marquee on the %s button', (base) => {
     [250, 1000, 4],
     [333.3, 1000, 4],
     [1500, 1000, 1],
-    [1000, 1000, 1],
+    [1003, 1000, 1],
     [125, 1000, 8],
   ])('uses ceil(port / tile) clones for a %s tile in a %s port', (size, viewport, expected) => {
     tile = size;
     port = viewport;
     render(<Tree />);
     expect(clones()).toHaveLength(expected);
+  });
+
+  it('keeps the static list when the port is exactly as wide as the list, as in a parent that shrinks to fit', () => {
+    tile = 1000;
+    port = 1000;
+    render(<Tree />);
+    expect(root().hasAttribute('data-enhanced')).toBe(false);
+    expect(clones()).toHaveLength(0);
   });
 
   it('keeps the static list when more than eight clones or more than 20 items are needed', () => {
