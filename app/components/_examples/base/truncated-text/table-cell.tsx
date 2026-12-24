@@ -77,7 +77,7 @@ export default function TableCellExample() {
             <TableCell>{plan}</TableCell>
             <TableCell className="whitespace-normal">
               <TruncatedText>
-                <div className="flex items-center gap-1">
+                <div className="flex min-h-6 items-center gap-1">
                   <TruncatedTextContent>{note}</TruncatedTextContent>
                   <FullNoteButton customer={customer} note={note} />
                 </div>
