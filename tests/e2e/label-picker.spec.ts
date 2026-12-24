@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { expectNoAxeViolations } from './helpers/axe';
+import { auditAccessibility } from './helpers/axe';
 
 const bases = [
   { id: 'base', label: 'Base UI' },
@@ -37,11 +37,13 @@ for (const base of bases) {
       await input.pressSequentially('Doc');
       const option = page.getByRole('option', { name: /^Documentation/ });
       await expect(option).toBeVisible();
-      await expectNoAxeViolations(page, {
-        // The whole open field and its portaled list. The docs shell around the preview is not
-        // part of the component, and React Aria hides it while the popup is open.
-        include: ['#preview [data-slot="multi-select-chips"]', '[role="listbox"]'],
-      });
+      expect(
+        await auditAccessibility(page, {
+          // The whole open field and its portaled list. The docs shell around the preview is not
+          // part of the component, and React Aria hides it while the popup is open.
+          include: ['#preview [data-slot="multi-select-chips"]', '[role="listbox"]'],
+        })
+      ).toEqual([]);
       await input.press('ArrowDown');
       await input.press('Enter');
       await input.press('Escape');
@@ -50,10 +52,12 @@ for (const base of bases) {
       await expect(
         preview.locator('[data-slot="label-picker-chip"] [data-slot="label-picker-swatch"]')
       ).toHaveCount(2);
-      await expectNoAxeViolations(page, {
-        include: ['#preview'],
-        exclude: ['[data-slot="example-code-disclosure"]'],
-      });
+      expect(
+        await auditAccessibility(page, {
+          include: ['#preview'],
+          exclude: ['[data-slot="example-code-disclosure"]'],
+        })
+      ).toEqual([]);
     });
 
     test('creates a label from the search text with the keyboard', async ({ page }) => {
