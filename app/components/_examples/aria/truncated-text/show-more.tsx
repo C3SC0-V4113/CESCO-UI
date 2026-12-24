@@ -33,7 +33,7 @@ function ShowMoreButton({
   const visible = isTruncated || isExpanded || focused;
 
   return (
-    <div className="min-h-6 print:hidden">
+    <div className="flex min-h-6 items-center print:hidden">
       {visible ? (
         <Button
           type="button"
