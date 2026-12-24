@@ -312,12 +312,13 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       const isRtl = point.left > row.left + row.width / 2;
       const tileSize = horizontal ? tile.width : tile.height;
       const portSize = horizontal ? port.width : port.height;
-      // A port narrower than one item is a container that shrinks to fit its content, so there is
-      // nothing to scroll through. The list stays static instead of a sliver that is "moving".
-      const narrowest = horizontal
-        ? Math.min(...Array.from(probe.children, (child) => child.getBoundingClientRect().width))
-        : 0;
-      if (horizontal && portSize < narrowest) return { tiles: null, isRtl };
+      // A container that shrinks to fit its content is exactly as wide as the static list, so
+      // there is nothing to scroll through. Staying static there also keeps the viewport from
+      // collapsing once it is contained, which would recount it as a sliver, forever.
+      if (horizontal) {
+        const gap = parseFloat(getComputedStyle(probe).paddingInlineEnd) || 0;
+        if (Math.abs(portSize - (tileSize - gap)) <= 1.5) return { tiles: null, isRtl };
+      }
       if (!(tileSize > 0) || !(portSize > 0) || !Number.isFinite(portSize / tileSize)) {
         return { tiles: null, isRtl };
       }
