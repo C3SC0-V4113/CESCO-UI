@@ -213,11 +213,12 @@ for (const base of bases) {
       const region = await open(page, base.id, 'example-link-tooltip');
       const link = region.getByRole('link', { name: 'Ana Torres, Team plan, renewal pending' });
       await expect(link).toBeVisible();
-      await expect(link.locator('[data-slot="truncated-text"]')).toHaveAttribute(
-        'data-truncated',
-        ''
+      const linkText = link.locator('[data-slot="truncated-text"]');
+      expect(await linkText.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
+        true
       );
-      await expect(link.locator('[data-slot="truncated-text"]')).not.toHaveAttribute('tabindex');
+      await expect(linkText).not.toHaveAttribute('data-truncated');
+      await expect(linkText).not.toHaveAttribute('tabindex');
 
       // A key press first, so the focus counts as keyboard focus (focus-visible).
       await page.keyboard.press('Shift');
@@ -273,13 +274,26 @@ for (const base of bases) {
       await page.goto('/e2e/truncated-text', { waitUntil: 'domcontentloaded' });
       return { context, page, fixture: page.locator(`#fixture-${base.id}`) };
     };
-    const read = (fixture: Locator) =>
-      fixture.locator('[data-slot="truncated-text"]').evaluateAll((elements) =>
+    const read = async (fixture: Locator) => {
+      const texts = await fixture.locator('[data-slot="truncated-text"]').evaluateAll((elements) =>
         elements.map((element) => {
           const { width, height } = element.getBoundingClientRect();
-          return { size: [Math.round(width), Math.round(height)], className: element.className };
+          // A table column can get a little narrower once the cell button is there; its text
+          // starts at the same place, so only the height of those texts is compared.
+          const inTable = element.closest('td') !== null;
+          return { width: inTable ? null : Math.round(width), height: Math.round(height) };
         })
       );
+      const blocks = await fixture
+        .locator('[data-slot="show-more-text"], table')
+        .evaluateAll((elements) =>
+          elements.map((element) => Math.round(element.getBoundingClientRect().height))
+        );
+      const classes = await fixture
+        .locator('[data-slot="truncated-text"]')
+        .evaluateAll((elements) => elements.map((element) => element.className));
+      return { texts, blocks, classes };
+    };
 
     const withoutScript = await measure(false);
     const server = await read(withoutScript.fixture);
@@ -292,10 +306,10 @@ for (const base of bases) {
     const hydrated = await read(withScript.fixture);
     await withScript.context.close();
 
-    // The two Default texts and the three Detect texts. The Composition examples add a button
-    // once the overflow is measured, which can change the width of a table column on purpose.
-    expect(server.length).toBeGreaterThanOrEqual(9);
-    expect(hydrated.slice(0, 5)).toEqual(server.slice(0, 5));
+    // Every text, the Show more block and the table keep their height once the buttons appear.
+    expect(server.texts.length).toBeGreaterThanOrEqual(9);
+    expect(server.blocks).toHaveLength(2);
+    expect(hydrated).toEqual(server);
   });
 
   test(`truncated text hydrates without warnings on ${base.label}`, async ({ page }) => {

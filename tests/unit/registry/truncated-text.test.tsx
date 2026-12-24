@@ -456,6 +456,21 @@ describe('truncated text simple path', () => {
   });
 });
 
+describe('truncated text defaults', () => {
+  it('uses the same defaults in the component, the measured path and the class helper', () => {
+    const view = ssr(<TruncatedTextStatic>Text</TruncatedTextStatic>);
+    expect(view).toContain(`class="${truncatedTextVariants({ lines: 1, width: 'full' })}"`);
+    expect(ssr(<TruncatedTextContent>Text</TruncatedTextContent>)).toBe(view);
+    expect(
+      ssr(
+        <TruncatedText>
+          <TruncatedTextContent>Text</TruncatedTextContent>
+        </TruncatedText>
+      )
+    ).toBe(view);
+  });
+});
+
 describe('truncatedTextVariants', () => {
   it('defaults to one line at full width', () => {
     const classes = truncatedTextVariants();

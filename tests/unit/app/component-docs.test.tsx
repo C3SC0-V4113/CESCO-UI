@@ -258,7 +258,11 @@ describe('per-base example imports', () => {
           const baseImport = sharedOnly.has(name)
             ? `@/registry/shared/components/${name}`
             : `@/registry/bases/${base}/${name}/${name}`;
-          expect(source).toContain(`from '${baseImport}'`);
+          // A shared-only item may also ship a server-safe `-static` entry, which examples can use.
+          expect(
+            source.includes(`from '${baseImport}'`) ||
+              source.includes(`from '${baseImport}-static'`)
+          ).toBe(true);
           expect(source).not.toMatch(/from ['"]@\/app\//);
 
           const normalized = source
@@ -267,7 +271,11 @@ describe('per-base example imports', () => {
               '@/components/$1'
             )
             .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/')
-            .replaceAll(`@/registry/shared/components/${name}'`, `@/components/${name}'`);
+            .replaceAll(`@/registry/shared/components/${name}'`, `@/components/${name}'`)
+            .replaceAll(
+              `@/registry/shared/components/${name}-static'`,
+              `@/components/${name}-static'`
+            );
           // Examples that compose another primitive (a Dialog) or use the base's own button
           // API (React Aria's onPress and isDisabled) legitimately differ per base.
           const perBase =
