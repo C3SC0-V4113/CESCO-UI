@@ -868,7 +868,7 @@ export const labelPickerApi: ApiProp[] = [
     type: '{ name: string; color: LabelColor }',
     defaultValue: 'required',
     description:
-      'A read-only swatch and name. It needs no root, context or JavaScript, so it renders on the server.',
+      'A read-only swatch and name, from components/label-picker/label-badge. A server component: no root, context or JavaScript. Takes an optional palette.',
   },
   {
     name: 'LabelSwatch color',

@@ -56,6 +56,7 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
     { id: 'installation', title: 'Installation' },
     { id: 'usage', title: 'Usage' },
     { id: 'composition', title: 'Composition' },
+    { id: 'server-rendering', title: 'Server rendering' },
     { id: 'colors', title: 'Colors' },
     { id: 'examples', title: 'Examples' },
     ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
@@ -124,9 +125,12 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
         <p className="text-sm text-muted-foreground">
           The picker itself is interactive, so <code>LabelPickerRoot</code> and its parts must be
           hydrated (in Astro, give the island a <code>client:*</code> directive). To show labels
-          without JavaScript, render <code>LabelBadge</code> or <code>LabelSwatch</code>: they need
-          no root and no context, so they render on the server in any framework. The helpers{' '}
-          <code>resolveLabelColor</code> and <code>nextLabelColor</code> are plain functions.
+          without JavaScript, import <code>LabelBadge</code> or <code>LabelSwatch</code> from{' '}
+          <code>@/components/label-picker/label-badge</code>. That file is a server component: it
+          has no <code>&apos;use client&apos;</code>, no hooks and no Multi Select import, so a page
+          that only shows labels does not ship the picker. Pass <code>palette</code> if your labels
+          use a custom palette. The helpers <code>resolveLabelColor</code> and{' '}
+          <code>nextLabelColor</code> (in <code>@/lib/label-palette</code>) are plain functions.
         </p>
       </section>
       <section id="colors" aria-labelledby="colors-heading" className="min-w-0 space-y-3">
@@ -151,7 +155,8 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
           </li>
           <li>
             A hex color gets a derived black or white foreground. Palette entries have a foreground
-            only where the theme tokens guarantee 4.5:1 in light and dark (primary, destructive).
+            only where the theme tokens guarantee 4.5:1 in light and dark (only primary, paired with
+            primary-foreground).
           </li>
           <li>New labels get the first palette color that no label uses, then go round-robin.</li>
         </ul>
