@@ -1,6 +1,5 @@
 'use client';
 
-import { cn } from 'cn';
 import {
   createContext,
   useCallback,
@@ -8,10 +7,10 @@ import {
   useMemo,
   useState,
   type ComponentProps,
-  type CSSProperties,
   type ReactNode,
 } from 'react';
 
+import { LabelSwatch as BaseSwatch } from '@/registry/shared/components/label-badge';
 import {
   useMultiSelect,
   type MultiSelectBaseProps,
@@ -220,55 +219,10 @@ export function useLabelPickerInternals() {
   return useLabelPickerContext();
 }
 
-/**
- * A decorative color dot. It is hidden from assistive technology: the name next to it is the label.
- * The color reaches the dot through the `--label-color` custom property, so the class is static.
- */
-export function LabelSwatch({
-  color,
-  className,
-  ...props
-}: Omit<ComponentProps<'span'>, 'color' | 'children'> & { color: LabelColor }) {
+/** A swatch that follows the palette of the root it is in. Outside a root it uses the default. */
+export function LabelSwatch(props: Omit<ComponentProps<typeof BaseSwatch>, 'palette'>) {
   const palette = useContext(LabelPickerContext)?.palette;
-  const style = { '--label-color': resolveLabelColor(color, palette).color } as CSSProperties;
-  return (
-    <span
-      {...props}
-      role="presentation"
-      aria-hidden="true"
-      data-slot="label-picker-swatch"
-      style={style}
-      className={cn(
-        'inline-block size-2.5 shrink-0 rounded-full bg-(--label-color) ring-1 ring-border ring-inset',
-        className
-      )}
-    />
-  );
-}
-
-/**
- * A read-only label: a swatch and the name. It needs no root, no context and no JavaScript, so it
- * renders on the server (for example in an Astro page without a `client:*` directive). Inside a
- * root it follows the palette of that root, outside it uses the default palette.
- */
-export function LabelBadge({
-  label,
-  className,
-  ...props
-}: Omit<ComponentProps<'span'>, 'children'> & { label: Pick<Label<LabelId>, 'name' | 'color'> }) {
-  return (
-    <span
-      {...props}
-      data-slot="label-picker-badge"
-      className={cn(
-        'inline-flex max-w-full items-center gap-1.5 rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-foreground',
-        className
-      )}
-    >
-      <LabelSwatch color={label.color} />
-      <span className="min-w-0 truncate">{label.name}</span>
-    </span>
-  );
+  return <BaseSwatch {...props} palette={palette} />;
 }
 
 /** The content of a chip or a selected summary: a swatch and the current name of the label. */

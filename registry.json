@@ -80,6 +80,11 @@
           "target": "components/label-picker/label-picker-core.tsx"
         },
         {
+          "path": "registry/shared/components/label-badge.tsx",
+          "type": "registry:component",
+          "target": "components/label-picker/label-badge.tsx"
+        },
+        {
           "path": "registry/shared/lib/label-color.ts",
           "type": "registry:lib",
           "target": "lib/label-color.ts"

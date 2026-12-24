@@ -31,7 +31,8 @@ import {
 import { type Label, type LabelId } from '@/registry/shared/lib/label-palette';
 
 export { useMultiSelect } from '@/registry/bases/base/multi-select/multi-select';
-export { LabelBadge, LabelSwatch, useLabelPicker } from '@/registry/shared/components/label-picker';
+export { LabelBadge } from '@/registry/shared/components/label-badge';
+export { LabelSwatch, useLabelPicker } from '@/registry/shared/components/label-picker';
 export {
   defaultLabelPalette,
   labelPaletteTokens,

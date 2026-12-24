@@ -1,9 +1,7 @@
 import { getReadableForeground, normalizeHex } from '@/registry/shared/lib/label-color';
 
-import type { MultiSelectValue } from '@/registry/shared/components/multi-select';
-
 /** A label id: a string or a number. The picker value is an array of ids. */
-export type LabelId = MultiSelectValue;
+export type LabelId = string | number;
 
 /**
  * A label color: a palette token (`{ token: 'blue' }`, resolved through the palette) or a hex
@@ -30,8 +28,8 @@ export interface PaletteEntry {
   name: string;
   color: string;
   /**
-   * A theme token that reads on `color` in light and dark. Only set when the theme's tokens
-   * guarantee 4.5:1 in both modes.
+   * A theme token that reads on `color` in light and dark. Only set for a real shadcn pair
+   * (`primary` and `primary-foreground`), because the other tokens have no guaranteed partner.
    */
   foreground?: string;
 }
@@ -62,12 +60,7 @@ export const defaultLabelPalette: readonly PaletteEntry[] = [
     color: 'var(--primary)',
     foreground: 'var(--primary-foreground)',
   },
-  {
-    token: 'destructive',
-    name: 'Destructive',
-    color: 'var(--destructive)',
-    foreground: 'var(--primary-foreground)',
-  },
+  { token: 'destructive', name: 'Destructive', color: 'var(--destructive)' },
 ];
 
 /** The tokens of the default palette. */
