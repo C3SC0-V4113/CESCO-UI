@@ -1,5 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { type ComponentProps, type ReactNode } from 'react';
+import { renderToStaticMarkup as toMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as Aria from '@/registry/bases/aria/label-picker/label-picker';
@@ -219,39 +220,35 @@ describe.each([
     expect(onValueChange).toHaveBeenCalledWith(['feature']);
   });
 
-  // Depends on the multi-select fix for stale React Aria renderers (virtualization branch).
-  it.skipIf(apiName === 'aria')(
-    'shows the current text of a custom row when its renderer input changes',
-    async () => {
-      function Custom({ text }: { text: string }) {
-        return (
-          <api.LabelPickerRoot options={labels}>
-            <api.LabelPickerChips>
-              <api.LabelPickerChipList />
-              <api.LabelPickerInput aria-label="Labels" />
-            </api.LabelPickerChips>
-            <api.LabelPickerContent>
-              <api.LabelPickerList>
-                {(label) => (
-                  <api.LabelPickerItem key={label.id} label={label}>
-                    <span>
-                      {text} {label.name}
-                    </span>
-                  </api.LabelPickerItem>
-                )}
-              </api.LabelPickerList>
-            </api.LabelPickerContent>
-          </api.LabelPickerRoot>
-        );
-      }
-      const { rerender } = render(<Custom text="original" />);
-      act(() => input().focus());
-      type(apiName, input(), 'Bu');
-      await screen.findByRole('option', { name: 'original Bug' });
-      rerender(<Custom text="changed" />);
-      expect(await screen.findByRole('option', { name: 'changed Bug' })).toBeTruthy();
+  it('shows the current text of a custom row when its renderer input changes', async () => {
+    function Custom({ text }: { text: string }) {
+      return (
+        <api.LabelPickerRoot options={labels}>
+          <api.LabelPickerChips>
+            <api.LabelPickerChipList />
+            <api.LabelPickerInput aria-label="Labels" />
+          </api.LabelPickerChips>
+          <api.LabelPickerContent>
+            <api.LabelPickerList>
+              {(label) => (
+                <api.LabelPickerItem key={label.id} label={label}>
+                  <span>
+                    {text} {label.name}
+                  </span>
+                </api.LabelPickerItem>
+              )}
+            </api.LabelPickerList>
+          </api.LabelPickerContent>
+        </api.LabelPickerRoot>
+      );
     }
-  );
+    const { rerender } = render(<Custom text="original" />);
+    act(() => input().focus());
+    type(apiName, input(), 'Bu');
+    await screen.findByRole('option', { name: 'original Bug' });
+    rerender(<Custom text="changed" />);
+    expect(await screen.findByRole('option', { name: 'changed Bug' })).toBeTruthy();
+  });
 
   it('submits the selected ids with name', () => {
     render(
@@ -436,6 +433,20 @@ describe.each([
         )
       ).toBeTruthy()
     );
+  });
+
+  it('renders a read-only badge on the server without a root or context', () => {
+    const html = toMarkup(
+      <>
+        <api.LabelBadge label={labels[0]!} />
+        <api.LabelBadge label={labels[2]!} />
+      </>
+    );
+    expect(html).toContain('data-slot="label-picker-badge"');
+    expect(html).toContain('Bug');
+    expect(html).toContain('--label-color:var(--destructive)');
+    expect(html).toContain('--label-color:#00aa00');
+    expect(html).toContain('aria-hidden="true"');
   });
 
   it('clears the selection', () => {
