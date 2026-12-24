@@ -1018,3 +1018,145 @@ export const datePickerPartsApi: ApiProp[] = [
       'For custom parts: value, setValue, clear, open, setOpen, text, locale, weekStartsOn, today(), min, max, isDisabled(iso), format(iso), formatExample, invalidReason (null, "out-of-range" or "unavailable"), disabled and readOnly.',
   },
 ];
+
+export const richTextEditorApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Controlled HTML. A new value that differs from the document replaces it. The editor does not roll back an edit the owner ignores, so update it in the same event as onValueChange; the hidden input and the hook report the document. An empty document is the empty string, never "<p></p>". Treat the HTML as untrusted.',
+  },
+  {
+    name: 'defaultValue',
+    type: 'string',
+    defaultValue: '""',
+    description: 'Initial HTML of an uncontrolled editor. A form reset restores it.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: string) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the canonical HTML after every edit and after a reset that changes it. An external value you pass in is not reported back.',
+  },
+  {
+    name: 'features',
+    type: "('bold' | 'italic' | 'underline' | 'strike' | 'code' | 'history')[]",
+    defaultValue: '[]',
+    description:
+      'The formats the document supports, and whether it keeps an undo history. They are fixed when the editor is created, because Tiptap builds the schema and the shortcuts once. A new array with the same features, in any order, changes nothing; a different set remounts the editor and resets the selection and the history. A format that is off is dropped from pasted and loaded HTML, and its toolbar button renders nothing.',
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Removes editing and focus and omits the value from a native submit. The toolbar is disabled.',
+  },
+  {
+    name: 'readOnly',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'The text stays readable, selectable and submittable, and every action that changes it is blocked.',
+  },
+  {
+    name: 'invalid',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Sets aria-invalid on the editable area and the destructive border.',
+  },
+  {
+    name: 'required',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Sets aria-required on the editable area. The hidden input has no native validation, so validate required in your schema, with an empty string as empty.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<RichTextEditorLabels>',
+    defaultValue: 'English',
+    description:
+      'Strings no part renders from its children: toolbar, editor (the fallback name of the editable area), loading, bold, italic, underline, strike, code, undo and redo. A part can also take its own aria-label.',
+  },
+  {
+    name: 'onReadyChange',
+    type: '(ready: boolean) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with true once the editor exists in the browser. Hold back a form submit until then.',
+  },
+  {
+    name: 'onBlur',
+    type: '(event: FocusEvent<HTMLDivElement>) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called when focus leaves the whole widget, the toolbar included. It does not fire when focus moves between the toolbar and the text. Use it as the touched signal of a form library.',
+  },
+];
+
+export const richTextEditorPartsApi: ApiProp[] = [
+  {
+    name: 'RichTextEditorRoot',
+    type: 'component',
+    defaultValue: '—',
+    description:
+      'Owns the editor, the value and the state, and renders the frame with the border, the focus ring and the invalid and disabled states.',
+  },
+  {
+    name: 'RichTextEditorToolbar',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'The base toolbar. It has one tab stop and the left and right arrows move between its buttons. Escape moves focus to the text. Give it three or more buttons.',
+  },
+  {
+    name: 'RichTextEditorToolbarGroup',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description: 'A named group of buttons. It is not a tab stop.',
+  },
+  {
+    name: 'RichTextEditorSeparator',
+    type: 'className',
+    defaultValue: '—',
+    description: 'A vertical divider between groups. It is not a tab stop.',
+  },
+  {
+    name: 'RichTextEditorBold, RichTextEditorItalic, RichTextEditorUnderline, RichTextEditorStrike, RichTextEditorCode',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'Toggle buttons with aria-pressed. Their name is the label, never the state. Children replace the icon. A button whose feature is off renders nothing and warns in development.',
+  },
+  {
+    name: 'RichTextEditorUndo, RichTextEditorRedo',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'Plain buttons that need the history feature. They are disabled while there is nothing to undo or redo.',
+  },
+  {
+    name: 'RichTextEditorContent',
+    type: 'id, placeholder, aria-label, aria-labelledby, aria-describedby, ref, className',
+    defaultValue: '—',
+    description:
+      'The editable area. The element with role="textbox" carries the id, the name, the description, aria-multiline, aria-invalid, aria-required, aria-readonly and aria-disabled, and receives the ref. A label with htmlFor does not name a contenteditable element, so use aria-labelledby. The placeholder is a visual hint, not a name. Until the editor is ready it shows a shell of the same height.',
+  },
+  {
+    name: 'RichTextEditorInput',
+    type: 'name, form',
+    defaultValue: '—',
+    description:
+      'A hidden input that submits the HTML under name and restores defaultValue when its form is reset, as a history boundary. The form is the closest ancestor or the one named by form, read when the event arrives. It does not exist until the editor is ready.',
+  },
+  {
+    name: 'useRichTextEditor',
+    type: '() => RichTextEditorState',
+    defaultValue: '—',
+    description:
+      'ready, value, isEmpty, isFocused, disabled, readOnly, invalid, required, features, isActive(action), canRun(action), run(action), focus() and getText(). It never returns the Tiptap editor, and run is a no-op while disabled, read-only or when the feature is off.',
+  },
+];

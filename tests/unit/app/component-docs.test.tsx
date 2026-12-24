@@ -10,6 +10,8 @@ import {
   datePickerApi,
   passwordInputApi,
   phoneInputApi,
+  richTextEditorApi,
+  richTextEditorPartsApi,
   toggletipApi,
   truncatedTextApi,
 } from '@/app/components/_docs/api';
@@ -205,6 +207,7 @@ describe('per-base example imports', () => {
       'units.tsx',
       'with-field.tsx',
     ],
+    'rich-text-editor': ['default.tsx', 'form.tsx'],
     'password-input': [
       'custom-labels.tsx',
       'default.tsx',
@@ -349,6 +352,36 @@ describe('date picker docs', () => {
     );
     expect(props.length).toBeGreaterThan(10);
     expect(props.filter((name) => !rows.includes(name))).toEqual([]);
+  });
+});
+
+describe('rich text editor docs', () => {
+  it('documents every root prop of the shared source', () => {
+    const rows = richTextEditorApi.map(({ name }) => name);
+    const props = declaredProps(
+      'registry/shared/components/rich-text-editor.tsx',
+      'RichTextEditorRootProps'
+    ).filter((name) => name !== 'className' && name !== 'children');
+    expect(props.length).toBeGreaterThan(8);
+    expect(props.filter((name) => !rows.includes(name))).toEqual([]);
+  });
+
+  it('documents the parts and the hook', () => {
+    const rows = richTextEditorPartsApi.map(({ name }) => name).join(' ');
+    for (const part of [
+      'RichTextEditorRoot',
+      'RichTextEditorToolbar',
+      'RichTextEditorToolbarGroup',
+      'RichTextEditorSeparator',
+      'RichTextEditorBold',
+      'RichTextEditorUndo',
+      'RichTextEditorRedo',
+      'RichTextEditorContent',
+      'RichTextEditorInput',
+      'useRichTextEditor',
+    ]) {
+      expect(rows).toContain(part);
+    }
   });
 });
 
