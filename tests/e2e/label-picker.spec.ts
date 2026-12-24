@@ -1,14 +1,12 @@
-import { readFileSync } from 'node:fs';
-
 import { expect, test, type Locator, type Page } from '@playwright/test';
+
+import { expectNoAxeViolations } from './helpers/axe';
 
 const bases = [
   { id: 'base', label: 'Base UI' },
   { id: 'radix', label: 'Radix' },
   { id: 'aria', label: 'React Aria' },
 ] as const;
-
-const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 async function waitForExample(page: Page, id: string) {
   const example = page.locator(`#${id}`);
@@ -17,31 +15,6 @@ async function waitForExample(page: Page, id: string) {
     'true'
   );
   return example;
-}
-
-async function expectNoAxeViolations(page: Page, include: string[]) {
-  await page.addScriptTag({ content: axeSource });
-  const violations = await page.evaluate(async (selectors) => {
-    const axe = (
-      window as unknown as {
-        axe: {
-          run: (
-            context: unknown,
-            options: unknown
-          ) => Promise<{ violations: { id: string; nodes: { target: unknown }[] }[] }>;
-        };
-      }
-    ).axe;
-    const result = await axe.run(
-      { include: selectors.map((selector) => [selector]) },
-      { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } }
-    );
-    return result.violations.map((violation) => ({
-      id: violation.id,
-      targets: violation.nodes.map((node) => node.target),
-    }));
-  }, include);
-  expect(violations).toEqual([]);
 }
 
 async function chooseByKeyboard(page: Page, input: Locator, query: string) {
@@ -64,9 +37,10 @@ for (const base of bases) {
       await input.pressSequentially('Doc');
       const option = page.getByRole('option', { name: /^Documentation/ });
       await expect(option).toBeVisible();
-      // While the popup is open the library hides the chips from assistive technology, so only
-      // the input and the list are checked then.
-      await expectNoAxeViolations(page, ['[data-slot="multi-select-input"]', '[role="listbox"]']);
+      await expectNoAxeViolations(page, {
+        include: ['#preview', '[role="listbox"]'],
+        exclude: ['[data-slot="example-code-disclosure"]'],
+      });
       await input.press('ArrowDown');
       await input.press('Enter');
       await input.press('Escape');
@@ -75,7 +49,10 @@ for (const base of bases) {
       await expect(
         preview.locator('[data-slot="label-picker-chip"] [data-slot="label-picker-swatch"]')
       ).toHaveCount(2);
-      await expectNoAxeViolations(page, ['[data-slot="multi-select-chips"]']);
+      await expectNoAxeViolations(page, {
+        include: ['#preview'],
+        exclude: ['[data-slot="example-code-disclosure"]'],
+      });
     });
 
     test('creates a label from the search text with the keyboard', async ({ page }) => {
