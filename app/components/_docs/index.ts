@@ -4,6 +4,7 @@ export const componentDocs = {
   'money-field': () => import('./money-field').then((module) => module.MoneyFieldDocsPage),
   'confirm-dialog': () => import('./confirm-dialog').then((module) => module.ConfirmDialogDocsPage),
   'copy-button': () => import('./copy-button').then((module) => module.CopyButtonDocsPage),
+  'file-dropzone': () => import('./file-dropzone').then((module) => module.FileDropzoneDocsPage),
   'multi-select': () => import('./multi-select').then((module) => module.MultiSelectDocsPage),
   'number-field': () => import('./number-field').then((module) => module.NumberFieldDocsPage),
   'date-picker': () => import('./date-picker').then((module) => module.DatePickerDocsPage),

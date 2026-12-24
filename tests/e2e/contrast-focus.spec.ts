@@ -1,6 +1,24 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
-async function contrast(locator: Locator, foreground: 'color' | 'outlineColor') {
+// Dispatches a drag event whose DataTransfer keeps effectAllowed, which React Aria needs and
+// Playwright's own dataTransfer serialization drops.
+async function dragEvent(area: Locator, type: string, kind: 'file' | 'text' = 'file') {
+  await area.evaluate(
+    (element, [eventType, dataKind]) => {
+      const data = new DataTransfer();
+      if (dataKind === 'file') data.items.add(new File(['x'], 'a.txt'));
+      else data.setData('text/plain', 'just text');
+      // Chromium keeps effectAllowed at none on a constructed DataTransfer, unlike a real drag.
+      Object.defineProperty(data, 'effectAllowed', { value: 'all' });
+      element.dispatchEvent(
+        new DragEvent(eventType, { bubbles: true, cancelable: true, dataTransfer: data })
+      );
+    },
+    [type, kind]
+  );
+}
+
+async function contrast(locator: Locator, foreground: 'color' | 'outlineColor' | 'borderTopColor') {
   return locator.evaluate((element, property) => {
     const canvas = document.createElement('canvas');
     canvas.width = 1;
@@ -19,7 +37,7 @@ async function contrast(locator: Locator, foreground: 'color' | 'outlineColor') 
     }
     const ancestors: Element[] = [];
     for (
-      let current: Element | null = property === 'outlineColor' ? element.parentElement : element;
+      let current: Element | null = property === 'color' ? element : element.parentElement;
       current;
       current = current.parentElement
     ) {
@@ -66,6 +84,22 @@ async function expectSingleIndicator(locator: Locator) {
   });
   expect(result.spreadRing).toEqual([]);
   expect(result.outlined).toBe(1);
+}
+
+// Walks the tab order into the dropzone. React Aria adds one hidden button before Browse, and the
+// area paints the focus indicator for it.
+async function tabToBrowse(page: Page, area: Locator, hasHiddenStop: boolean) {
+  for (let presses = 0; presses < 120; presses += 1) {
+    await page.keyboard.press('Tab');
+    const focused = await area.evaluate((element) => element.contains(document.activeElement));
+    if (focused) break;
+  }
+  if (!hasHiddenStop) return;
+  await expect(area).toHaveAttribute('data-focus-visible', 'true');
+  await expect(area).toHaveCSS('outline-style', 'solid');
+  await expect.poll(() => contrast(area, 'outlineColor')).toBeGreaterThanOrEqual(3);
+  await expectSingleIndicator(area);
+  await page.keyboard.press('Tab');
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -353,5 +387,33 @@ for (const base of ['base', 'radix', 'aria'] as const) {
       return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
     });
     expect(ratio).toBeGreaterThanOrEqual(3);
+  });
+}
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`file dropzone keeps one visible focus indicator and a visible drag border on ${base}`, async ({
+    page,
+  }) => {
+    await page.goto(`/components/${base}/file-dropzone`);
+    const preview = page.locator('#preview');
+    await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    const area = preview.locator('[data-slot="file-dropzone-area"]');
+    const trigger = preview.getByRole('button', { name: 'Browse files' });
+    // The idle dashed border is a boundary, not information, so it only needs to exist.
+    await expect(area).toHaveCSS('border-top-style', 'dashed');
+    await tabToBrowse(page, area, base === 'aria');
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(trigger, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(trigger);
+
+    // The active border is solid and meets the 3:1 non-text contrast.
+    await dragEvent(area, 'dragenter');
+    await expect(area).toHaveAttribute('data-dragging', '');
+    await expect(area).toHaveCSS('border-top-style', 'solid');
+    await expect.poll(() => contrast(area, 'borderTopColor')).toBeGreaterThanOrEqual(3);
   });
 }

@@ -1,5 +1,33 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+// Dispatches a drag event whose DataTransfer keeps effectAllowed, which React Aria needs and
+// Playwright's own dataTransfer serialization drops.
+async function dragEvent(area: Locator, type: string, kind: 'file' | 'text' = 'file') {
+  await area.evaluate(
+    (element, [eventType, dataKind]) => {
+      const data = new DataTransfer();
+      if (dataKind === 'file') data.items.add(new File(['x'], 'a.txt'));
+      else data.setData('text/plain', 'just text');
+      // Chromium keeps effectAllowed at none on a constructed DataTransfer, unlike a real drag.
+      Object.defineProperty(data, 'effectAllowed', { value: 'all' });
+      element.dispatchEvent(
+        new DragEvent(eventType, { bubbles: true, cancelable: true, dataTransfer: data })
+      );
+    },
+    [type, kind]
+  );
+}
+
+async function expectUploadMotion(isReduced: boolean, title: Locator, indicator: Locator) {
+  if (isReduced) {
+    await expect(title).toHaveCSS('animation-name', 'none');
+    await expect(indicator).toHaveCSS('transition-property', 'none');
+    return;
+  }
+  await expect(title).not.toHaveCSS('animation-name', 'none');
+  await expect(indicator).not.toHaveCSS('transition-property', 'none');
+}
+
 async function expectNoMovement(locator: Locator) {
   await expect(locator).toHaveCount(1);
   await expect(locator).toHaveCSS('animation-name', 'none');
@@ -261,4 +289,44 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     );
     expect(longest).toBeLessThanOrEqual(200);
   });
+}
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+    test(`${base} file dropzone ${reducedMotion === 'reduce' ? 'does not animate' : 'keeps the upload shimmer'} with ${reducedMotion}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(`/components/${base}/file-dropzone`);
+      const section = page.locator('#example-upload');
+      await expect(section.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      const area = section.locator('[data-slot="file-dropzone-area"]');
+      // The drag state and the list never animate, whatever the preference.
+      await dragEvent(area, 'dragenter');
+      await expect(area).toHaveAttribute('data-dragging', '');
+      await expect(area).toHaveCSS('transition-duration', '0s');
+      await expect(area).toHaveCSS('animation-name', 'none');
+      await dragEvent(area, 'dragleave');
+
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        section.getByRole('button', { name: 'Browse files' }).click(),
+      ]);
+      await chooser.setFiles([
+        { name: 'slow.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10, 'a') },
+      ]);
+      const item = section.locator('[data-slot="file-dropzone-item"]');
+      await expect(item).toHaveCount(1);
+      await expect(item.locator('[data-slot="attachment"]')).toHaveAttribute(
+        'data-state',
+        'uploading'
+      );
+      const title = item.locator('[data-slot="attachment-title"]');
+      const indicator = item.locator('[data-slot="progress-indicator"]');
+      await expectUploadMotion(reducedMotion === 'reduce', title, indicator);
+    });
+  }
 }

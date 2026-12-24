@@ -372,6 +372,41 @@
         ],
         "aria": []
       }
+    },
+    {
+      "name": "file-dropzone",
+      "type": "registry:component",
+      "title": "File Dropzone",
+      "description": "A compound file picker with a drop area, a Browse button, validation, a file list, display-only progress and an optional native-submit bridge. Uploads stay with the app.",
+      "dependencies": ["cn"],
+      "dependenciesByBase": {
+        "base": [],
+        "radix": [],
+        "aria": ["react-aria-components"]
+      },
+      "registryDependencies": ["attachment", "button", "progress"],
+      "files": [
+        {
+          "path": "registry/shared/lib/file-validation.ts",
+          "type": "registry:lib",
+          "target": "lib/file-validation.ts"
+        },
+        {
+          "path": "registry/shared/lib/file-dropzone-utils.ts",
+          "type": "registry:lib",
+          "target": "lib/file-dropzone-utils.ts"
+        },
+        {
+          "path": "registry/shared/components/file-dropzone.tsx",
+          "type": "registry:component",
+          "target": "components/file-dropzone/file-dropzone-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/file-dropzone/file-dropzone.tsx",
+          "type": "registry:component",
+          "target": "components/file-dropzone/index.tsx"
+        }
+      ]
     }
   ]
 }

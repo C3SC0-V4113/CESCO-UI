@@ -1018,3 +1018,168 @@ export const datePickerPartsApi: ApiProp[] = [
       'For custom parts: value, setValue, clear, open, setOpen, text, locale, weekStartsOn, today(), min, max, isDisabled(iso), format(iso), formatExample, invalidReason (null, "out-of-range" or "unavailable"), disabled and readOnly.',
   },
 ];
+
+export const fileDropzoneApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'readonly File[]',
+    defaultValue: 'undefined',
+    description:
+      'Controlled files. Pass onValueChange to receive changes. The File array is the source of truth, so it works as a form field value.',
+  },
+  {
+    name: 'defaultValue',
+    type: 'readonly File[]',
+    defaultValue: '[]',
+    description: 'Initial files of an uncontrolled dropzone. A form reset restores them.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(files: File[]) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the complete next value after files were added, removed, cleared or reset. Rejected files never enter the value. A controlled parent that ignores the change keeps the old files.',
+  },
+  {
+    name: 'accept',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Comma-separated tokens, as in the HTML accept attribute: an extension (.pdf), a MIME type (image/png) or a wildcard (image/*), compared case-insensitively. It is a chooser hint and also validates drops, because a drop ignores the chooser.',
+  },
+  {
+    name: 'multiple',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Hold several files. Without it, the first valid file replaces the current one and the others are rejected. If no candidate is valid, the current file stays.',
+  },
+  {
+    name: 'maxSize',
+    type: 'number',
+    defaultValue: 'undefined',
+    description: 'Largest size of one file in bytes. A file of exactly maxSize is accepted.',
+  },
+  {
+    name: 'maxFiles',
+    type: 'number',
+    defaultValue: 'undefined',
+    description:
+      'Largest number of files in the value, counting the current ones. Only used with multiple. Valid files beyond the remaining capacity are rejected in order.',
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Disables Browse, Remove and drops, and leaves the hidden input out of a native submit. A file dropped on a disabled area is ignored and does not navigate the page.',
+  },
+  {
+    name: 'onReject',
+    type: '(rejections: FileRejection[]) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the rejections of a batch. Each has the file and its reasons: file-invalid-type, file-too-large or too-many-files. A file can have several.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<FileDropzoneLabels>',
+    defaultValue: 'English strings',
+    description:
+      'Overrides for generated text: area, drop, dropActive, browse, list, remove(name), progress(name), formatSize(bytes), hint(constraints), added(count, names), removed(name, remaining), rejected(name, reasons) and reasons.tooMany, tooLarge and invalidType. The default size uses decimal units (1 MB is 1,000,000 bytes).',
+  },
+];
+
+export const fileDropzonePartsApi: ApiProp[] = [
+  {
+    name: 'FileDropzone',
+    type: 'div props',
+    defaultValue: '—',
+    description:
+      'Root. Owns the value, the rejections, the drag state and the announcements. It renders a div and no picker, so a part decides each capability.',
+  },
+  {
+    name: 'FileDropzoneArea',
+    type: 'div props',
+    defaultValue: 'aria-label "File upload"',
+    description:
+      'Enables dropping. A named group with a dashed border that turns solid while files are dragged over it (data-dragging). Only file drags count, so text and links do not light it up. On React Aria it is the DropZone, which adds its own labelled hidden button as the first tab stop; that button never opens a chooser. Give the area a name with aria-label or aria-labelledby.',
+  },
+  {
+    name: 'FileDropzonePrompt',
+    type: 'p props',
+    defaultValue: '"Drag files here, or"',
+    description:
+      'Visible instructions with an icon. Children replace the idle text, and the active text replaces it while dragging. It is hidden on touch screens, where files cannot be dragged.',
+  },
+  {
+    name: 'FileDropzoneTrigger',
+    type: 'Button props',
+    defaultValue: '"Browse files"',
+    description:
+      'Enables the Browse button, the keyboard and touch path that satisfies the dragging alternative. It works without an Area. Pass ref and onBlur to a form library; pass aria-invalid and aria-describedby, which are merged with the hint and rejection ids. On React Aria it takes isDisabled and onPress.',
+  },
+  {
+    name: 'FileDropzoneInput',
+    type: '{ name: string; form?: string; ref? }',
+    defaultValue: '—',
+    description:
+      'Optional native-submit bridge: a hidden file input that mirrors the files so a plain form posts them under name. It opens no chooser, is not focusable and never carries required. A named empty file input posts one empty File, as the browser does natively. Without DataTransfer assignment support it gets data-unsupported and posts nothing; build the FormData from the File array instead.',
+  },
+  {
+    name: 'FileDropzoneHint',
+    type: 'p props',
+    defaultValue: 'generated from the limits',
+    description:
+      'Visible limits such as "Accepted: image/*. Up to 2 MB each." Children replace the text. The Browse button is described by it.',
+  },
+  {
+    name: 'FileDropzoneErrors',
+    type: 'ul props',
+    defaultValue: '—',
+    description:
+      'Persistent visible text for the rejections of the last batch, with what to do next. It renders nothing without rejections and is linked to the Browse button. Add it with the Status part.',
+  },
+  {
+    name: 'FileDropzoneStatus',
+    type: 'div props',
+    defaultValue: '—',
+    description:
+      'A stable polite live region, always mounted. It speaks once per batch: files added and rejected together, a removal with the files left. Custom compositions must provide an equivalent.',
+  },
+  {
+    name: 'FileDropzoneList',
+    type: 'AttachmentGroup props',
+    defaultValue: 'aria-label "Selected files"',
+    description:
+      'Renders the files as a list of shadcn attachments, and nothing while empty. Children is a function of the entry that returns FileDropzoneItem; without it each row has a Remove button.',
+  },
+  {
+    name: 'FileDropzoneItem',
+    type: '{ entry: FileEntry; state?; description? } & div props',
+    defaultValue: 'state "done"',
+    description:
+      'One row, wrapping Attachment in a list item. state is the attachment state (idle, uploading, processing, error or done) and description replaces the size under the name. Both belong to your app. Children are the Remove and Progress parts.',
+  },
+  {
+    name: 'FileDropzoneRemove',
+    type: 'AttachmentAction props',
+    defaultValue: 'aria-label "Remove {name}"',
+    description:
+      'Removes the file of its row. After a removal that was accepted, focus moves to the next Remove, then the previous one, then Browse. Nothing moves if a controlled parent refuses.',
+  },
+  {
+    name: 'FileDropzoneProgress',
+    type: '{ value: number } & Progress props',
+    defaultValue: 'aria-label "Upload progress for {name}"',
+    description:
+      'Display-only progress for the row, from 0 to 100. Other numbers render nothing. Your app owns the upload and the number; its transition is removed under reduced motion.',
+  },
+  {
+    name: 'useFileDropzone',
+    type: '() => FileDropzoneState',
+    defaultValue: '—',
+    description:
+      'Returns files, entries ({ id, file }), rejections, isDragging, add(files), remove(id) and clear(). Entry ids are stable per occurrence, so key your own upload state by id. The same file can be added twice and gets two ids.',
+  },
+];

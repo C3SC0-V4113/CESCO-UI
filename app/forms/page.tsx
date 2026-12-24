@@ -12,18 +12,21 @@ import {
 import { defineExamples } from '@/app/components/_docs/types';
 
 import DatePickerFormisch from './_examples/formisch/date-picker';
+import FileDropzoneFormisch from './_examples/formisch/file-dropzone';
 import MoneyFieldFormisch from './_examples/formisch/money-field';
 import MultiSelectFormisch from './_examples/formisch/multi-select';
 import NumberFieldFormisch from './_examples/formisch/number-field';
 import PasswordInputFormisch from './_examples/formisch/password-input';
 import PhoneInputFormisch from './_examples/formisch/phone-input';
 import DatePickerReactHookForm from './_examples/react-hook-form/date-picker';
+import FileDropzoneReactHookForm from './_examples/react-hook-form/file-dropzone';
 import MoneyFieldReactHookForm from './_examples/react-hook-form/money-field';
 import MultiSelectReactHookForm from './_examples/react-hook-form/multi-select';
 import NumberFieldReactHookForm from './_examples/react-hook-form/number-field';
 import PasswordInputReactHookForm from './_examples/react-hook-form/password-input';
 import PhoneInputReactHookForm from './_examples/react-hook-form/phone-input';
 import DatePickerTanStackForm from './_examples/tanstack-form/date-picker';
+import FileDropzoneTanStackForm from './_examples/tanstack-form/file-dropzone';
 import MoneyFieldTanStackForm from './_examples/tanstack-form/money-field';
 import MultiSelectTanStackForm from './_examples/tanstack-form/multi-select';
 import NumberFieldTanStackForm from './_examples/tanstack-form/number-field';
@@ -70,6 +73,12 @@ const reactHookForm = defineExamples({
     source: readFormExampleSource('react-hook-form', 'date-picker'),
     preview: <DatePickerReactHookForm />,
   },
+  'file-dropzone-react-hook-form': {
+    title: 'File Dropzone',
+    description: 'Require one to three files with Zod. The field ref focuses Browse on error.',
+    source: readFormExampleSource('react-hook-form', 'file-dropzone'),
+    preview: <FileDropzoneReactHookForm />,
+  },
   'money-field-react-hook-form': {
     title: 'Money Field',
     description: 'Store integer cents and validate the range. Empty is null.',
@@ -109,6 +118,12 @@ const tanstackForm = defineExamples({
     source: readFormExampleSource('tanstack-form', 'date-picker'),
     preview: <DatePickerTanStackForm />,
   },
+  'file-dropzone-tanstack-form': {
+    title: 'File Dropzone',
+    description: 'Require one to three files with Zod on submit. Browse takes focus on error.',
+    source: readFormExampleSource('tanstack-form', 'file-dropzone'),
+    preview: <FileDropzoneTanStackForm />,
+  },
   'money-field-tanstack-form': {
     title: 'Money Field',
     description: 'Store integer cents and validate the range. Empty is null.',
@@ -147,6 +162,13 @@ const formisch = defineExamples({
     description: 'Validate an ISO date in 2026 with Valibot. Empty is null.',
     source: readFormExampleSource('formisch', 'date-picker'),
     preview: <DatePickerFormisch />,
+  },
+  'file-dropzone-formisch': {
+    title: 'File Dropzone',
+    description:
+      'Require one to three files with Valibot. Browse takes focus on an invalid submit.',
+    source: readFormExampleSource('formisch', 'file-dropzone'),
+    preview: <FileDropzoneFormisch />,
   },
   'money-field-formisch': {
     title: 'Money Field',
