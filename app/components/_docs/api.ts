@@ -571,11 +571,11 @@ export const toggletipApi: ApiProp[] = [
 
 export const truncatedTextApi: ApiProp[] = [
   {
-    name: 'TruncatedTextContent',
+    name: 'TruncatedTextStatic',
     type: 'span props (except title)',
     defaultValue: '—',
     description:
-      'The text that is cut off. Works on its own, with no root: the clamp is CSS in the server HTML, with no state, no effects and no data-truncated. Inside a TruncatedText it also measures the overflow. Accepts the native span props, including id, dir, className and ref. It adds no tab stop, no ARIA attributes and no title.',
+      'The default. The text that is cut off, with the clamp as CSS in the server HTML and no context, state or effects. It lives in a file without "use client": import it from components/truncated-text-static in a Server Component to ship no JavaScript. Accepts the native span props, including id, dir, className and ref. It adds no tab stop, no ARIA attributes and no title.',
   },
   {
     name: 'lines',
@@ -592,11 +592,11 @@ export const truncatedTextApi: ApiProp[] = [
       'Maximum width of the text, from the theme max-width scale. "none" sets no maximum. Use className for any other layout.',
   },
   {
-    name: 'TruncatedTextStatic',
+    name: 'TruncatedTextContent',
     type: 'span props (except title)',
     defaultValue: '—',
     description:
-      'The same text with no context at all, in a file without "use client". Import it from components/truncated-text-static in a Server Component to ship no JavaScript. TruncatedTextContent renders it when there is no root.',
+      'The measured part. Inside a TruncatedText it renders the same clamped text and also measures the overflow. Outside a root it falls back to TruncatedTextStatic. Takes the same lines, width and span props.',
   },
   {
     name: 'truncatedTextVariants',
