@@ -147,6 +147,32 @@ test.describe('reduced motion', () => {
     });
   }
 
+  for (const base of ['base', 'radix', 'aria'] as const) {
+    test(`${base} marquee is a static list with no button and no motion`, async ({ page }) => {
+      await page.goto(`/components/${base}/marquee`);
+      const preview = page.locator('#preview');
+      await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      const content = preview.locator('[data-slot="marquee-content"]');
+      await expect(content).toHaveCSS('animation-name', 'none');
+      expect(await content.evaluate((element) => element.getAnimations().length)).toBe(0);
+      await expect(preview.locator('[data-slot="marquee"]')).not.toHaveAttribute('data-enhanced');
+      await expect(preview.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
+      await expect(preview.locator('[data-slot="marquee-toggle"]')).toHaveCount(0);
+      const items = preview.getByRole('listitem');
+      expect(await items.count()).toBeGreaterThan(0);
+      const port = (await preview.locator('[data-slot="marquee-viewport"]').boundingBox())!;
+      for (const item of await items.all()) {
+        const box = (await item.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(port.x - 1);
+        expect(box.x + box.width).toBeLessThanOrEqual(port.x + port.width + 1);
+        expect(box.y + box.height).toBeLessThanOrEqual(port.y + port.height + 1);
+      }
+    });
+  }
+
   for (const [base, popupSlot] of [
     ['base', 'combobox-content'],
     ['radix', 'combobox-content'],

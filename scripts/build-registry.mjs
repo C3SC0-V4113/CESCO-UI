@@ -20,6 +20,8 @@ import {
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
+import { aliasedHookImport, getRegistryTargets } from './registry-targets.mjs';
+
 export const BASES = ['base', 'radix', 'aria'];
 export const STYLES = ['vega', 'nova', 'maia', 'lyra', 'mira', 'luma', 'rhea', 'sera'];
 const root = path.resolve(import.meta.dirname, '..');
@@ -48,17 +50,7 @@ const out = path.join(root, 'public/r');
 const tmp = path.join(root, '.registry-build');
 const source = readFileSync(path.join(root, 'registry.json'), 'utf8');
 
-// Install target of every registry file of a base, so an item can import a file that another
-// item ships.
-function getRegistryTargets(base) {
-  return new Map(
-    JSON.parse(source.replaceAll('{base}', base)).items.flatMap((item) =>
-      (item.files ?? []).map((file) => [file.path, file.target ?? file.path])
-    )
-  );
-}
-
-function rewriteBaseUiImports(directory, base, registryTargets = getRegistryTargets(base)) {
+function rewriteBaseUiImports(directory, base, registryTargets = getRegistryTargets(source, base)) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
@@ -74,11 +66,14 @@ function rewriteBaseUiImports(directory, base, registryTargets = getRegistryTarg
 
     function findTarget(sourcePath) {
       for (const candidate of [sourcePath, `${sourcePath}.tsx`, `${sourcePath}.ts`]) {
-        if (targets.has(candidate)) return targets.get(candidate);
+        if (targets.has(candidate)) return { target: targets.get(candidate), isOwn: true };
       }
       // A file shipped by another item (for example money-field importing number-field).
       for (const candidate of [sourcePath, `${sourcePath}.tsx`, `${sourcePath}.ts`]) {
-        if (registryTargets.has(candidate)) return registryTargets.get(candidate);
+        if (registryTargets.has(candidate)) {
+          const entry = registryTargets.get(candidate);
+          return { target: entry.target, isOwn: false, entry };
+        }
       }
       return undefined;
     }
@@ -86,12 +81,17 @@ function rewriteBaseUiImports(directory, base, registryTargets = getRegistryTarg
     function installedImport(specifier, file) {
       let target;
       if (specifier.startsWith('@/registry/')) {
-        target = findTarget(`registry/${specifier.slice('@/registry/'.length)}`);
+        target = findTarget(`registry/${specifier.slice('@/registry/'.length)}`)?.target;
       } else if (specifier.startsWith('.')) {
         const sourcePath = path.posix.normalize(
           path.posix.join(path.posix.dirname(file.path), specifier)
         );
-        target = findTarget(sourcePath);
+        const found = findTarget(sourcePath);
+        target = found?.target;
+        // A targetless hook another item installs sits in the folder of the consumer's hooks
+        // alias, so it is imported through the alias (shadcn rewrites it), never by a relative path.
+        const aliased = found && !found.isOwn ? aliasedHookImport(found.entry) : undefined;
+        if (aliased) return aliased;
         if (target) {
           let relative = path.posix.relative(path.posix.dirname(file.target ?? file.path), target);
           relative = relative.replace(/\.(?:tsx?|jsx?)$/, '');

@@ -302,6 +302,124 @@
       ]
     },
     {
+      "name": "marquee",
+      "type": "registry:component",
+      "title": "Marquee",
+      "description": "A looping marquee of short text items, driven by CSS, with a pause button, a hook for the pause state, and a static list for reduced motion, print and no JavaScript.",
+      "dependencies": ["cn"],
+      "registryDependencies": ["button", "@cesco/use-media-query"],
+      "files": [
+        {
+          "path": "registry/shared/components/marquee.tsx",
+          "type": "registry:component",
+          "target": "components/marquee.tsx"
+        }
+      ],
+      "css": {
+        "@keyframes cesco-marquee-x": {
+          "from": {
+            "transform": "translateX(0)"
+          },
+          "to": {
+            "transform": "translateX(calc(100% / var(--cesco-marquee-tiles) * var(--cesco-marquee-sign, -1)))"
+          }
+        },
+        "@keyframes cesco-marquee-y": {
+          "from": {
+            "transform": "translateY(0)"
+          },
+          "to": {
+            "transform": "translateY(calc(-100% / var(--cesco-marquee-tiles)))"
+          }
+        },
+        "@media screen and (prefers-reduced-motion: no-preference)": {
+          "[data-slot=\"marquee-content\"][data-enhanced]": {
+            "display": "flex",
+            "inline-size": "max-content",
+            "animation": "cesco-marquee-x 40s linear infinite"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-orientation=\"vertical\"]": {
+            "flex-direction": "column",
+            "inline-size": "100%",
+            "block-size": "max-content",
+            "animation-name": "cesco-marquee-y"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-direction=\"end\"]": {
+            "animation-direction": "reverse"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-inline-direction=\"rtl\"]": {
+            "--cesco-marquee-sign": "1"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-tiles=\"2\"]": {
+            "--cesco-marquee-tiles": "2"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-tiles=\"3\"]": {
+            "--cesco-marquee-tiles": "3"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-tiles=\"4\"]": {
+            "--cesco-marquee-tiles": "4"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-tiles=\"5\"]": {
+            "--cesco-marquee-tiles": "5"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-tiles=\"6\"]": {
+            "--cesco-marquee-tiles": "6"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-tiles=\"7\"]": {
+            "--cesco-marquee-tiles": "7"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-tiles=\"8\"]": {
+            "--cesco-marquee-tiles": "8"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-tiles=\"9\"]": {
+            "--cesco-marquee-tiles": "9"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced] > :is([data-slot=\"marquee-list\"], [data-slot=\"marquee-clone\"])": {
+            "display": "flex",
+            "flex-wrap": "nowrap",
+            "flex": "none",
+            "padding-inline-end": "var(--cesco-marquee-gap)"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-orientation=\"vertical\"] > :is([data-slot=\"marquee-list\"], [data-slot=\"marquee-clone\"])": {
+            "padding-inline-end": "0",
+            "padding-block-end": "var(--cesco-marquee-gap)"
+          },
+          "[data-slot=\"marquee-viewport\"][data-enhanced][data-orientation=\"vertical\"]": {
+            "block-size": "var(--cesco-marquee-extent)"
+          },
+          "[data-slot=\"marquee-viewport\"][data-enhanced][data-orientation=\"horizontal\"]": {
+            "display": "flex",
+            "justify-content": "left",
+            "min-inline-size": "0",
+            "contain": "inline-size"
+          },
+          "[data-slot=\"marquee-viewport\"][data-enhanced][data-orientation=\"horizontal\"][data-inline-direction=\"rtl\"]": {
+            "justify-content": "right"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-orientation=\"horizontal\"]": {
+            "flex": "none"
+          },
+          "[data-slot=\"marquee-content\"][data-enhanced][data-paused]": {
+            "animation-play-state": "paused"
+          },
+          "@media (hover: hover)": {
+            "[data-slot=\"marquee-viewport\"][data-enhanced][data-pause-on-hover]:hover > [data-slot=\"marquee-content\"]": {
+              "animation-play-state": "paused"
+            }
+          },
+          "@media (forced-colors: none)": {
+            "[data-slot=\"marquee-viewport\"][data-enhanced][data-fade]:not([data-paused])": {
+              "mask-image": "linear-gradient(to right, transparent, black 8%, black 92%, transparent)",
+              "mask-mode": "alpha"
+            },
+            "[data-slot=\"marquee-viewport\"][data-enhanced][data-orientation=\"vertical\"][data-fade]:not([data-paused])": {
+              "mask-image": "linear-gradient(to bottom, transparent, black 8%, black 92%, transparent)"
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "date-picker",
       "type": "registry:component",
       "title": "Date Picker",

@@ -1018,3 +1018,117 @@ export const datePickerPartsApi: ApiProp[] = [
       'For custom parts: value, setValue, clear, open, setOpen, text, locale, weekStartsOn, today(), min, max, isDisabled(iso), format(iso), formatExample, invalidReason (null, "out-of-range" or "unavailable"), disabled and readOnly.',
   },
 ];
+
+export const marqueeApi: ApiProp[] = [
+  {
+    name: 'MarqueeRoot',
+    type: 'div props',
+    defaultValue: '—',
+    description:
+      'The Provider and a plain div, with no landmark or role. Holds one MarqueeViewport with one MarqueeContent as its direct child, and one MarqueeToggle beside the viewport, never inside it. If the content needs a name, give the root an appropriate role together with its aria-label.',
+  },
+  {
+    name: 'orientation',
+    type: "'horizontal' | 'vertical'",
+    defaultValue: '"horizontal"',
+    description:
+      'Axis of the motion. A vertical marquee is clipped to the height of the viewport size while it moves.',
+  },
+  {
+    name: 'direction',
+    type: "'start' | 'end'",
+    defaultValue: '"start"',
+    description:
+      '"start" moves the content toward the inline start: left in LTR, right in RTL (taken from the real direction of the row: dir, dir=\"auto\" and CSS direction set when it renders, and changes made through dir, class, style or lang on the row or an ancestor, or to the text under dir=\"auto\". A flip that comes only from a stylesheet or media query is picked up at the next resize), and up when vertical. "end" is the opposite. Vertical motion does not depend on the text direction.',
+  },
+  {
+    name: 'gap',
+    type: "'sm' | 'md' | 'lg'",
+    defaultValue: '"md"',
+    description:
+      'Space between the items and after the last one, from the theme spacing scale (2, 4 and 8).',
+  },
+  {
+    name: 'shouldPauseOnHover',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Also pause while the pointer is over the viewport, on devices that can hover. A courtesy only: it never changes isPaused, and the toggle stays the control.',
+  },
+  {
+    name: 'isPaused, isDefaultPaused, onPausedChange',
+    type: 'boolean, boolean, (paused: boolean) => void',
+    defaultValue: 'undefined, false, undefined',
+    description:
+      "The user's pause choice, controlled or uncontrolled. A controlled marquee needs onPausedChange: without it Pause could do nothing, so the list stays static. The marquee starts moving by default only once it is ready; isDefaultPaused starts it paused.",
+  },
+  {
+    name: 'MarqueeViewport attributes',
+    type: 'div props',
+    defaultValue: '—',
+    description: 'Clips the moving content. Accepts the native div props.',
+  },
+  {
+    name: 'Width',
+    type: 'none',
+    defaultValue: '-',
+    description:
+      'A horizontal MarqueeViewport fills the width of its container and needs a definite one, such as w-full or flex-1 min-w-0 on the parent. In an auto-width flex item, inline-block or w-fit parent it has nothing to move through and stays a static list. If the container is narrower than one item, the list is static too, and it moves as soon as the container is wide enough.',
+  },
+  {
+    name: 'shouldFade',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Fade the content out at both edges with an alpha mask. The fade is off while paused, in print, in forced colors and in the static list.',
+  },
+  {
+    name: 'size',
+    type: "'sm' | 'md' | 'lg'",
+    defaultValue: '"md"',
+    description:
+      'Height of a vertical viewport while it moves (8, 12 or 16 rem). Ignored when horizontal, where the viewport takes the width of its parent.',
+  },
+  {
+    name: 'MarqueeContent attributes',
+    type: 'div props (except children)',
+    defaultValue: '—',
+    description:
+      'Accepts the native div props, including className and ref. Sets data-tiles while the marquee moves.',
+  },
+  {
+    name: 'items',
+    type: 'readonly string[]',
+    defaultValue: '—',
+    description:
+      'The text of each item, at most 20. Items are plain text because the hidden copies cannot be reached. Put links and anything people must read while paused in the page, outside the marquee. More items, a viewport that needs more than eight copies, or items wider than the viewport show the static list.',
+  },
+  {
+    name: 'MarqueeToggle visibility',
+    type: 'none',
+    defaultValue: '-',
+    description:
+      'Do not hide MarqueeToggle, with className, a responsive utility or any other CSS: the marquee would keep moving with no way to pause it (WCAG 2.2.2). If it should not show at some breakpoint, do not render the marquee there at all, or render the list without MarqueeToggle so it stays static.',
+  },
+  {
+    name: 'pauseLabel, playLabel',
+    type: 'string',
+    defaultValue: '"Pause marquee", "Play marquee"',
+    description:
+      'The accessible name of MarqueeToggle while the marquee moves and while it is paused. The name changes instead of using aria-pressed.',
+  },
+  {
+    name: 'className',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Layout classes for the button. It is an outline icon button that renders nothing until the marquee moves.',
+  },
+  {
+    name: 'useMarquee',
+    type: '() => { isPaused: boolean; isReducedMotion: boolean; pause(): void; play(): void; toggle(): void }',
+    defaultValue: '—',
+    description:
+      "Reads the state inside a MarqueeRoot and throws outside it. isPaused is the user's choice, so hover pauses and a static list never change it. play() cannot override reduced motion.",
+  },
+];
