@@ -221,7 +221,13 @@ describe('per-base example imports', () => {
       'rich-content.tsx',
       'with-field.tsx',
     ],
-    'truncated-text': ['default.tsx', 'link-tooltip.tsx', 'show-more.tsx', 'table-cell.tsx'],
+    'truncated-text': [
+      'default.tsx',
+      'detect.tsx',
+      'link-tooltip.tsx',
+      'show-more.tsx',
+      'table-cell.tsx',
+    ],
     marquee: ['default.tsx', 'vertical.tsx'],
     'phone-input': [
       'composition.tsx',
@@ -263,7 +269,11 @@ describe('per-base example imports', () => {
           const baseImport = sharedOnly.has(name)
             ? `@/registry/shared/components/${name}`
             : `@/registry/bases/${base}/${name}/${name}`;
-          expect(source).toContain(`from '${baseImport}'`);
+          // A shared-only item may also ship a server-safe `-static` entry, which examples can use.
+          expect(
+            source.includes(`from '${baseImport}'`) ||
+              source.includes(`from '${baseImport}-static'`)
+          ).toBe(true);
           expect(source).not.toMatch(/from ['"]@\/app\//);
 
           const normalized = source
@@ -273,7 +283,11 @@ describe('per-base example imports', () => {
             )
             .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/')
             .replace(/@\/registry\/shared\/lib\/([\w-]+)'/g, "@/lib/$1'")
-            .replaceAll(`@/registry/shared/components/${name}'`, `@/components/${name}'`);
+            .replaceAll(`@/registry/shared/components/${name}'`, `@/components/${name}'`)
+            .replaceAll(
+              `@/registry/shared/components/${name}-static'`,
+              `@/components/${name}-static'`
+            );
           // Examples that compose another primitive (a Dialog) or use the base's own button
           // API (React Aria's onPress and isDisabled) legitimately differ per base.
           const perBase =
@@ -296,13 +310,21 @@ describe('per-base example imports', () => {
 
 describe('truncated text docs', () => {
   it('documents the exports and defaults of the shared source', () => {
-    const path = 'registry/shared/components/truncated-text.tsx';
+    const path = 'registry/shared/components/truncated-text-static.tsx';
     const rows = new Set(truncatedTextApi.map(({ name }) => name));
-    for (const name of ['TruncatedText', 'useTruncatedText', 'lines', 'width']) {
+    for (const name of [
+      'TruncatedText',
+      'TruncatedTextContent',
+      'TruncatedTextStatic',
+      'truncatedTextVariants',
+      'useTruncatedText',
+      'lines',
+      'width',
+    ]) {
       expect(rows.has(name)).toBe(true);
     }
-    expect(declaredProps(path, 'TruncatedTextContentProps')).toEqual(['lines', 'width']);
-    const defaults = sourceParameterDefaults(path, 'TruncatedTextContent');
+    expect(declaredProps(path, 'TruncatedTextStaticProps')).toEqual(['lines', 'width']);
+    const defaults = sourceParameterDefaults(path, 'TruncatedTextStatic');
     for (const name of ['lines', 'width']) {
       const row = truncatedTextApi.find((item) => item.name === name);
       expect(row?.defaultValue).toBe(defaults.get(name)?.replaceAll("'", '"'));

@@ -14,7 +14,8 @@ function registryItemImport(base: ComponentBase) {
 }
 
 /** Matches an import of a shared-only item, which installs as `@/components/<item>`. */
-const SHARED_COMPONENT_IMPORT = /@\/registry\/shared\/components\/(truncated-text|marquee)(?=')/g;
+const SHARED_COMPONENT_IMPORT =
+  /@\/registry\/shared\/components\/(truncated-text(?:-static)?|marquee)(?=')/g;
 
 /** Matches an import of a shared lib file, which installs as `@/lib/<file>`. */
 const SHARED_LIB_IMPORT = /@\/registry\/shared\/lib\/(date-iso|date-intl|date-presets)(?=')/g;
