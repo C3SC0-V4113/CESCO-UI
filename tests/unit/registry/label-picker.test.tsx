@@ -104,9 +104,14 @@ describe.each([
     expect(swatchColor(dots[1]!)).toBe('#00aa00');
   });
 
-  it('names a chip with its text only', () => {
+  it('does not add the swatch to the accessible names of the chip', () => {
     render(<Picker api={api} defaultValue={['bug']} />);
-    expect(screen.getByText('Bug').textContent).toBe('Bug');
+    expect(screen.getByRole('button', { name: 'Remove Bug' })).toBeTruthy();
+    const swatch = swatches()[0]!;
+    expect(swatch.textContent).toBe('');
+    expect(swatch.getAttribute('aria-label')).toBeNull();
+    expect(swatch.getAttribute('aria-hidden')).toBe('true');
+    expect(swatch.parentElement?.textContent).toBe('Bug');
   });
 
   it('shows the current name after a rename', () => {

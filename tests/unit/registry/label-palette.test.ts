@@ -103,8 +103,8 @@ describe('label palette', () => {
 describe.each(themes)('label palette contrast in %s', (theme) => {
   const withForeground = defaultLabelPalette.filter((entry) => entry.foreground);
 
-  it('has a guaranteed foreground for primary and destructive', () => {
-    expect(withForeground.map((entry) => entry.token)).toEqual(['primary', 'destructive']);
+  it('has a foreground only on primary, the one real shadcn pair', () => {
+    expect(withForeground.map((entry) => entry.token)).toEqual(['primary']);
   });
 
   it.each(withForeground.map((entry) => [entry.token, entry] as const))(
@@ -115,4 +115,24 @@ describe.each(themes)('label palette contrast in %s', (theme) => {
       ).toBeGreaterThanOrEqual(4.5);
     }
   );
+});
+
+describe('label-badge server module', () => {
+  const source = readFileSync(
+    path.join(root, 'registry/shared/components/label-badge.tsx'),
+    'utf8'
+  );
+  const imports = [...source.matchAll(/^import[^;]*?from '([^']+)';/gm)].map((match) => match[1]);
+
+  it('is not a client module', () => {
+    expect(source).not.toMatch(/^['"]use client['"]/m);
+  });
+
+  it('imports no hooks, no context and no multi-select', () => {
+    expect(imports.filter((name) => name!.includes('multi-select'))).toEqual([]);
+    expect(imports.filter((name) => name!.includes('label-picker'))).toEqual([]);
+    expect(source).not.toMatch(/\buse[A-Z]\w*\(|createContext|useContext/);
+    const reactImports = [...source.matchAll(/import (type )?\{[^}]*\} from 'react';/g)];
+    for (const match of reactImports) expect(match[1]).toBe('type ');
+  });
 });

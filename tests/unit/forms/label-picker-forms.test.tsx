@@ -224,6 +224,7 @@ describe.each([
       fireEvent.click(screen.getByText('Reset'));
       await waitFor(() => expect(value()).toEqual(['bug']));
       await waitFor(() => expect(chips()).toEqual(['Bug']));
+      await waitFor(() => expect(submitted()).toEqual(['bug']));
     });
 
     it('marks the input invalid when validation fails', async () => {

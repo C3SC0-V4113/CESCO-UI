@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { auditAccessibility } from './helpers/axe';
 
@@ -17,15 +17,6 @@ async function waitForExample(page: Page, id: string) {
   return example;
 }
 
-async function chooseByKeyboard(page: Page, input: Locator, query: string) {
-  await input.focus();
-  await input.press('Control+A');
-  await input.pressSequentially(query);
-  await expect(page.getByRole('option').first()).toBeVisible();
-  await input.press('ArrowDown');
-  await input.press('Enter');
-}
-
 for (const base of bases) {
   test.describe(`label picker on ${base.label}`, () => {
     test('selects with the keyboard and passes axe with the popup open', async ({ page }) => {
@@ -39,9 +30,13 @@ for (const base of bases) {
       await expect(option).toBeVisible();
       expect(
         await auditAccessibility(page, {
-          // The whole open field and its portaled list. The docs shell around the preview is not
-          // part of the component, and React Aria hides it while the popup is open.
-          include: ['#preview [data-slot="multi-select-chips"]', '[role="listbox"]'],
+          // The open field and its portaled popup. Every base hides the docs shell and the other
+          // examples while the popup is open, so the audit is scoped to this example's parts.
+          include: [
+            '#preview [data-slot="multi-select-chips"]',
+            '[data-slot="multi-select-content"]',
+            '[role="listbox"]',
+          ],
         })
       ).toEqual([]);
       await input.press('ArrowDown');
@@ -64,7 +59,20 @@ for (const base of bases) {
       await page.goto(`/components/${base.id}/label-picker`);
       const example = await waitForExample(page, 'example-creatable');
       const input = example.getByRole('combobox', { name: 'Labels' });
-      await chooseByKeyboard(page, input, 'Perf');
+      await input.focus();
+      await input.pressSequentially('Perf');
+      await expect(page.getByRole('option', { name: /Create label/ })).toBeVisible();
+      expect(
+        await auditAccessibility(page, {
+          include: [
+            '#example-creatable [data-slot="multi-select-chips"]',
+            '[data-slot="multi-select-content"]',
+            '[role="listbox"]',
+          ],
+        })
+      ).toEqual([]);
+      await input.press('ArrowDown');
+      await input.press('Enter');
       await expect(page.getByRole('option', { name: 'Perf' })).toHaveAttribute(
         'aria-selected',
         'true'
