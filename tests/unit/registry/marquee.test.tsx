@@ -48,6 +48,7 @@ let reducedMotion = false;
 let vertical = false;
 let rtl = false;
 let itemWidth = 0;
+let parentWidth = 500;
 const mediaListeners = new Set<() => void>();
 
 function resize(next: { tile?: number; port?: number }) {
@@ -86,6 +87,7 @@ beforeEach(() => {
   vertical = false;
   rtl = false;
   itemWidth = 0;
+  parentWidth = 500;
   mediaListeners.clear();
   FakeResizeObserver.instances = [];
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
@@ -103,6 +105,7 @@ beforeEach(() => {
       removeEventListener: (_: string, listener: () => void) => mediaListeners.delete(listener),
     }))
   );
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => parentWidth);
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: HTMLElement
   ) {
@@ -215,7 +218,7 @@ describe.each(bases)('marquee on the %s button', (base) => {
     expect(clones()).toHaveLength(expected);
   });
 
-  it('goes back to the static list when the moving viewport collapses, until the window resizes', () => {
+  it('goes back to the static list when the moving viewport collapses, until its parent changes size', () => {
     // A parent that shrinks to fit: the port is wide while static and collapses once it moves.
     tile = 1000;
     port = 800;
@@ -228,10 +231,16 @@ describe.each(bases)('marquee on the %s button', (base) => {
     // The parent is wide again now that nothing moves, which must not start the motion again.
     resize({ port: 800 });
     expect(root().hasAttribute('data-enhanced')).toBe(false);
-    // Only a real resize of the window tries again.
+    // Neither does a window resize, or a parent that moved by a pixel or less.
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
+    parentWidth = 501;
+    resize({});
+    expect(root().hasAttribute('data-enhanced')).toBe(false);
+    // A parent that really changed size tries again.
+    parentWidth = 900;
+    resize({});
     expect(root().hasAttribute('data-enhanced')).toBe(true);
   });
 
