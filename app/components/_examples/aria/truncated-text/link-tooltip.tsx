@@ -2,7 +2,7 @@
 
 import { buttonVariants } from '@/registry/bases/aria/ui/button';
 import { Tooltip, TooltipTrigger } from '@/registry/bases/aria/ui/tooltip';
-import { TruncatedText, TruncatedTextContent } from '@/registry/shared/components/truncated-text';
+import { TruncatedTextStatic } from '@/registry/shared/components/truncated-text-static';
 
 // The tooltip sits on a real link with its own name and action. It describes where the link goes,
 // so it adds to the truncated text instead of repeating it.
@@ -18,9 +18,7 @@ export default function LinkTooltipExample() {
             className: 'w-full justify-start',
           })}
         >
-          <TruncatedText>
-            <TruncatedTextContent>Ana Torres, Team plan, renewal pending</TruncatedTextContent>
-          </TruncatedText>
+          <TruncatedTextStatic>Ana Torres, Team plan, renewal pending</TruncatedTextStatic>
         </a>
         <Tooltip>Open the customer record</Tooltip>
       </TooltipTrigger>

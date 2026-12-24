@@ -3,7 +3,7 @@
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 
-import { buttonVariants } from '@/registry/bases/radix/ui/button';
+import { Button } from '@/registry/bases/radix/ui/button';
 import {
   TruncatedText,
   TruncatedTextContent,
@@ -19,7 +19,8 @@ type ShowMoreButtonProps = {
 };
 
 // The button stays while the text is expanded or the button has focus, even when the text fits,
-// and goes away only after focus has left it.
+// and goes away only after focus has left it. Its row keeps the height of the button, so the
+// layout does not move when the button appears after hydration.
 function ShowMoreButton({
   label,
   contextLabel,
@@ -29,32 +30,35 @@ function ShowMoreButton({
 }: ShowMoreButtonProps) {
   const { isTruncated } = useTruncatedText();
   const [focused, setFocused] = useState(false);
-  if (!isTruncated && !isExpanded && !focused) return null;
+  const visible = isTruncated || isExpanded || focused;
 
   return (
-    <div className="print:hidden">
-      <button
-        type="button"
-        aria-expanded={isExpanded}
-        aria-controls={controls}
-        className={buttonVariants({ variant: 'link', size: 'xs' })}
-        onClick={onToggle}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-      >
-        {label}
-        {contextLabel ? (
-          <>
-            {' '}
-            <span className="sr-only">{contextLabel}</span>
-          </>
-        ) : null}
-        {isExpanded ? (
-          <ChevronUpIcon data-icon="inline-end" />
-        ) : (
-          <ChevronDownIcon data-icon="inline-end" />
-        )}
-      </button>
+    <div className="flex min-h-6 items-center print:hidden">
+      {visible ? (
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          aria-expanded={isExpanded}
+          aria-controls={controls}
+          onClick={onToggle}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+        >
+          {label}
+          {contextLabel ? (
+            <>
+              {' '}
+              <span className="sr-only">{contextLabel}</span>
+            </>
+          ) : null}
+          {isExpanded ? (
+            <ChevronUpIcon data-icon="inline-end" />
+          ) : (
+            <ChevronDownIcon data-icon="inline-end" />
+          )}
+        </Button>
+      ) : null}
     </div>
   );
 }
