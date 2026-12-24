@@ -284,6 +284,12 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
   const probeRef = useRef<HTMLUListElement>(null);
   const extentRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  // Set when containment collapsed the port: the width of the root's parent once the static list is
+  // back (`width`), which is what the parent must move away from before the motion tries again.
+  const latchRef = useRef<{ isLatched: boolean; width: number | null }>({
+    isLatched: false,
+    width: null,
+  });
   const markRef = useRef<HTMLSpanElement>(null);
   const itemCount = items.length;
   // The measuring copy exists only where the motion can start, so the server, browsers that
@@ -301,7 +307,10 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       setLayout({ tiles: null, isRtl: false });
       return;
     }
-    let isLatched = false;
+    const latch = latchRef.current;
+    latch.isLatched = false;
+    latch.width = null;
+    const parent = content.closest('[data-slot="marquee"]')?.parentElement ?? document.body;
     let lastTiles: number | null = null;
     const measure = (): MarqueeLayout => {
       const horizontal = orientation === 'horizontal';
@@ -315,16 +324,21 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       const tileSize = horizontal ? tile.width : tile.height;
       const portSize = horizontal ? port.width : port.height;
       // The moving viewport is contained, so in a parent that shrinks to fit its content the port
-      // collapses as soon as the motion starts. A port narrower than one item right after that
-      // means there is nothing to scroll through: go back to the static list and keep it there
-      // until the window is resized, or the collapse would start and stop the motion forever.
-      if (isLatched) return { tiles: null, isRtl };
+      // collapses as soon as the motion starts. A port narrower than one item then means there is
+      // nothing to scroll through: go back to the static list, and stay there until the parent
+      // itself changes size, or the collapse would start and stop the motion forever.
+      if (latch.isLatched) {
+        const moved = latch.width !== null && Math.abs(parent.clientWidth - latch.width) > 1;
+        if (!moved) return { tiles: null, isRtl };
+        latch.isLatched = false;
+        latch.width = null;
+      }
       if (horizontal) {
         const narrowest = Math.min(
           ...Array.from(probe.children, (child) => child.getBoundingClientRect().width)
         );
         if (portSize < narrowest) {
-          isLatched = lastTiles !== null;
+          latch.isLatched = lastTiles !== null;
           lastTiles = null;
           return { tiles: null, isRtl };
         }
@@ -337,15 +351,10 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       return { tiles: lastTiles, isRtl };
     };
     setLayout(measure());
-    // A real resize of the window is the one thing that lets a collapsed marquee try again.
-    const onWindowResize = () => {
-      isLatched = false;
-      setLayout(measure());
-    };
-    window.addEventListener('resize', onWindowResize);
     const resizes = new ResizeObserver(() => setLayout(measure()));
     resizes.observe(probe);
     resizes.observe(extent);
+    resizes.observe(parent);
     // A flip of the direction moves the mark without resizing anything. It can come from `dir`,
     // `class` or `style` on the row or any ancestor, or, under `dir="auto"`, from the text.
     const attributes = new MutationObserver(() => setLayout(measure()));
@@ -355,11 +364,17 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     }
     attributes.observe(content, { characterData: true, childList: true, subtree: true });
     return () => {
-      window.removeEventListener('resize', onWindowResize);
       resizes.disconnect();
       attributes.disconnect();
     };
   }, [isMeasurable, orientation, setLayout]);
+
+  // Once the static list is back after a collapse, the parent's width is the one to move away from.
+  useLayoutEffect(() => {
+    const latch = latchRef.current;
+    const parent = contentRef.current?.closest('[data-slot="marquee"]')?.parentElement;
+    if (latch.isLatched && latch.width === null && parent) latch.width = parent.clientWidth;
+  }, [layout]);
 
   // Equal items are told apart by how many came before them, so the keys stay stable.
   const seen = new Map<string, number>();
