@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 
-import { Button } from '@/components/ui/button';
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
@@ -82,7 +81,7 @@ function ModesCase({
             return created;
           }}
         />
-        <Button type="submit">{`Submit ${label} tags`}</Button>
+        <button type="submit">{`Submit ${label} tags`}</button>
       </form>
       <output aria-label={`${label} submitted tags`}>{submitted}</output>
       <MultiSelect
@@ -138,7 +137,7 @@ function MultiSelectCase({
             </MultiSelectList>
           </MultiSelectContent>
         </MultiSelectRoot>
-        <Button type="submit">Submit teams</Button>
+        <button type="submit">Submit teams</button>
       </form>
       <output aria-label={`${label} submitted teams`}>{submitted}</output>
 
@@ -166,8 +165,8 @@ function MultiSelectCase({
             </MultiSelectList>
           </MultiSelectContent>
         </MultiSelectRoot>
-        <Button type="reset">Reset squads</Button>
-        <Button type="submit">Submit squads</Button>
+        <button type="reset">Reset squads</button>
+        <button type="submit">Submit squads</button>
       </form>
       <output aria-label={`${label} submitted squads`}>{resetSubmitted}</output>
 
