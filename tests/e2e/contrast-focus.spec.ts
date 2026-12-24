@@ -364,6 +364,8 @@ for (const theme of ['light', 'dark'] as const) {
     test(`date range picker keeps visible focus and a readable range on ${base} in ${theme} theme`, async ({
       page,
     }) => {
+      // A mid-month date keeps the four day range off the other month's outside days.
+      await page.clock.setFixedTime(new Date('2026-06-15T12:00:00'));
       await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
       await page.goto(`/components/${base}/date-range-picker`);
       await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
