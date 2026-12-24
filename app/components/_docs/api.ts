@@ -1052,7 +1052,7 @@ export const marqueeApi: ApiProp[] = [
     type: 'none',
     defaultValue: '-',
     description:
-      'A horizontal MarqueeViewport fills the width of its container and needs a definite one, such as w-full or flex-1 min-w-0 on the parent. In an auto-width flex item, inline-block or w-fit parent it has nothing to move through and stays a static list until the window is resized.',
+      'A horizontal MarqueeViewport fills the width of its container and needs a definite one, such as w-full or flex-1 min-w-0 on the parent. In an auto-width flex item, inline-block or w-fit parent it has nothing to move through and stays a static list. If the container becomes narrower than one item, the list turns static, and it moves again once the container changes size.',
   },
   {
     name: 'shouldFade',
@@ -1080,7 +1080,7 @@ export const marqueeApi: ApiProp[] = [
     type: 'readonly string[]',
     defaultValue: '—',
     description:
-      'The text of each item, at most 20. Items are plain text because the hidden copies cannot be reached. Put links and anything people must read while paused in the page, outside the marquee. More items, or a viewport that needs more than eight copies, show the static list.',
+      'The text of each item, at most 20. Items are plain text because the hidden copies cannot be reached. Put links and anything people must read while paused in the page, outside the marquee. More items, a viewport that needs more than eight copies, or items wider than the viewport show the static list.',
   },
   {
     name: 'MarqueeToggle visibility',
