@@ -130,7 +130,7 @@ export function MarqueeDocsPage({ base }: { base: ComponentBase }) {
             for example <code>w-full</code> on a block or <code>flex-1 min-w-0</code> on a flex
             item. In a container that shrinks to fit its content (an auto-width flex item,{' '}
             <code>inline-block</code> or <code>w-fit</code>) there is no width to move through, so
-            the list stays static.
+            the list stays static until the window is resized.
           </li>
           <li>
             Resizing adds or removes copies without restarting the motion. Changing the items, the

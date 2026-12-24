@@ -301,6 +301,8 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       setLayout({ tiles: null, isRtl: false });
       return;
     }
+    let isLatched = false;
+    let lastTiles: number | null = null;
     const measure = (): MarqueeLayout => {
       const horizontal = orientation === 'horizontal';
       const tile = probe.getBoundingClientRect();
@@ -312,20 +314,35 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       const isRtl = point.left > row.left + row.width / 2;
       const tileSize = horizontal ? tile.width : tile.height;
       const portSize = horizontal ? port.width : port.height;
-      // A container that shrinks to fit its content is exactly as wide as the static list, so
-      // there is nothing to scroll through. Staying static there also keeps the viewport from
-      // collapsing once it is contained, which would recount it as a sliver, forever.
+      // The moving viewport is contained, so in a parent that shrinks to fit its content the port
+      // collapses as soon as the motion starts. A port narrower than one item right after that
+      // means there is nothing to scroll through: go back to the static list and keep it there
+      // until the window is resized, or the collapse would start and stop the motion forever.
+      if (isLatched) return { tiles: null, isRtl };
       if (horizontal) {
-        const gap = parseFloat(getComputedStyle(probe).paddingInlineEnd) || 0;
-        if (Math.abs(portSize - (tileSize - gap)) <= 1.5) return { tiles: null, isRtl };
+        const narrowest = Math.min(
+          ...Array.from(probe.children, (child) => child.getBoundingClientRect().width)
+        );
+        if (portSize < narrowest) {
+          isLatched = lastTiles !== null;
+          lastTiles = null;
+          return { tiles: null, isRtl };
+        }
       }
       if (!(tileSize > 0) || !(portSize > 0) || !Number.isFinite(portSize / tileSize)) {
         return { tiles: null, isRtl };
       }
       const copies = Math.max(1, Math.ceil(portSize / tileSize - 1e-6));
-      return { tiles: copies > MAX_CLONES ? null : copies + 1, isRtl };
+      lastTiles = copies > MAX_CLONES ? null : copies + 1;
+      return { tiles: lastTiles, isRtl };
     };
     setLayout(measure());
+    // A real resize of the window is the one thing that lets a collapsed marquee try again.
+    const onWindowResize = () => {
+      isLatched = false;
+      setLayout(measure());
+    };
+    window.addEventListener('resize', onWindowResize);
     const resizes = new ResizeObserver(() => setLayout(measure()));
     resizes.observe(probe);
     resizes.observe(extent);
@@ -338,6 +355,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     }
     attributes.observe(content, { characterData: true, childList: true, subtree: true });
     return () => {
+      window.removeEventListener('resize', onWindowResize);
       resizes.disconnect();
       attributes.disconnect();
     };
