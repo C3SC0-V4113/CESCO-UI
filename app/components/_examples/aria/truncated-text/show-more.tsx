@@ -19,7 +19,8 @@ type ShowMoreButtonProps = {
 };
 
 // The button stays while the text is expanded or the button has focus, even when the text fits,
-// and goes away only after focus has left it.
+// and goes away only after focus has left it. Its row keeps the height of the button, so the
+// layout does not move when the button appears after hydration.
 function ShowMoreButton({
   label,
   contextLabel,
@@ -29,33 +30,35 @@ function ShowMoreButton({
 }: ShowMoreButtonProps) {
   const { isTruncated } = useTruncatedText();
   const [focused, setFocused] = useState(false);
-  if (!isTruncated && !isExpanded && !focused) return null;
+  const visible = isTruncated || isExpanded || focused;
 
   return (
-    <div className="print:hidden">
-      <Button
-        type="button"
-        variant="link"
-        size="xs"
-        aria-expanded={isExpanded}
-        aria-controls={controls}
-        onPress={onToggle}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-      >
-        {label}
-        {contextLabel ? (
-          <>
-            {' '}
-            <span className="sr-only">{contextLabel}</span>
-          </>
-        ) : null}
-        {isExpanded ? (
-          <ChevronUpIcon data-icon="inline-end" />
-        ) : (
-          <ChevronDownIcon data-icon="inline-end" />
-        )}
-      </Button>
+    <div className="min-h-6 print:hidden">
+      {visible ? (
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          aria-expanded={isExpanded}
+          aria-controls={controls}
+          onPress={onToggle}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+        >
+          {label}
+          {contextLabel ? (
+            <>
+              {' '}
+              <span className="sr-only">{contextLabel}</span>
+            </>
+          ) : null}
+          {isExpanded ? (
+            <ChevronUpIcon data-icon="inline-end" />
+          ) : (
+            <ChevronDownIcon data-icon="inline-end" />
+          )}
+        </Button>
+      ) : null}
     </div>
   );
 }

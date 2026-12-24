@@ -54,7 +54,7 @@ export function TruncatedTextDocsPage({ base }: { base: ComponentBase }) {
     default: {
       title: 'Default',
       description:
-        'Cut a line, or a paragraph, off with an ellipsis. No root, no hook and no JavaScript: the clamp is in the server HTML. Cut text alone is only for text that is repeated elsewhere; the Composition examples give access to the rest.',
+        'Cut a line, or a paragraph, off with an ellipsis. TruncatedTextStatic has no root, no hook and no client JavaScript: the clamp is in the server HTML. Cut text alone is only for text that is repeated elsewhere; the Composition examples give access to the rest.',
       source: readExampleSource(base, 'truncated-text', 'default.tsx'),
       preview: renderPreview(previews.default),
     },
@@ -113,7 +113,7 @@ export function TruncatedTextDocsPage({ base }: { base: ComponentBase }) {
       <ComponentPreview example={examples[0]} />
       <InstallationSection name="truncated-text" />
       <UsageSection
-        usage={`import { TruncatedTextContent } from '@/components/truncated-text';\n\n<TruncatedTextContent lines={2}>A long description.</TruncatedTextContent>`}
+        usage={`import { TruncatedTextStatic } from '@/components/truncated-text-static';\n\n<TruncatedTextStatic lines={2}>A long description.</TruncatedTextStatic>`}
       />
       <section
         id="server-rendering"
@@ -123,29 +123,32 @@ export function TruncatedTextDocsPage({ base }: { base: ComponentBase }) {
         <h2 id="server-rendering-heading" className="text-xl font-semibold tracking-tight">
           Server rendering
         </h2>
+        <h3 className="text-base font-medium tracking-tight">Which to use</h3>
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <li>
+            <code>TruncatedTextStatic</code> by default. It works in a React Server Component, in
+            Astro with no <code>client:*</code> directive and in any server rendering setup.
+          </li>
+          <li>
+            <code>truncatedTextVariants</code> outside React: an Astro template, plain HTML or
+            another framework.
+          </li>
+          <li>
+            <code>TruncatedText</code>, <code>TruncatedTextContent</code> and{' '}
+            <code>useTruncatedText</code> only when something has to know whether the text is cut
+            off right now, such as a tooltip or a Show more button.
+          </li>
+        </ul>
+        <h3 className="text-base font-medium tracking-tight">No JavaScript: Static</h3>
         <p className="text-sm text-muted-foreground">
-          There are two ways to use it. The simple one needs no JavaScript at all. The measured one
-          needs the browser, and you opt in to it only when you need to know whether the text is cut
-          off.
-        </p>
-        <h3 className="text-base font-medium tracking-tight">Simple: no root, no JavaScript</h3>
-        <p className="text-sm text-muted-foreground">
-          Use <code>TruncatedTextContent</code> on its own. It renders the clamp classes in the
-          server HTML, so the text is cut off from the first paint, with no layout shift. It has no
-          state, no effects and no observers, and never sets <code>data-truncated</code>. It works
-          in a React Server Component, in Astro with no <code>client:*</code> directive, and in any
-          other server rendering setup.
-        </p>
-        <p className="text-sm text-muted-foreground">
-          <code>TruncatedTextContent</code> lives in a client file, so in a Server Component it adds
-          a small client module. To ship no JavaScript at all, import{' '}
-          <code>TruncatedTextStatic</code> from <code>@/components/truncated-text-static</code>{' '}
-          instead. It is the same text, in a file without <code>&quot;use client&quot;</code>, and{' '}
-          <code>TruncatedTextContent</code> renders it when there is no root.
+          <code>TruncatedTextStatic</code> renders the clamp classes in the server HTML, so the text
+          is cut off from the first paint, with no layout shift. It has no context, no state, no
+          effects and no observers, and never sets <code>data-truncated</code>. Its file has no{' '}
+          <code>&quot;use client&quot;</code>, so in a Server Component it ships no JavaScript.
         </p>
         <CodeBlock
           language="tsx"
-          title="Server Component with no client JavaScript"
+          title="Server Component"
           code={`import { TruncatedTextStatic } from '@/components/truncated-text-static';\n\nexport default function Page() {\n  return <TruncatedTextStatic lines={2}>A long description.</TruncatedTextStatic>;\n}`}
         />
         <h3 className="text-base font-medium tracking-tight">Outside React</h3>
@@ -162,12 +165,13 @@ export function TruncatedTextDocsPage({ base }: { base: ComponentBase }) {
         />
         <h3 className="text-base font-medium tracking-tight">Measured: root and hook</h3>
         <p className="text-sm text-muted-foreground">
-          Wrap the content in <code>TruncatedText</code> and read <code>useTruncatedText</code> when
-          something depends on whether the text is cut off, such as a tooltip or a Show more button.
-          This measures the layout in the browser, so it needs hydration. In Astro, give the React
-          island a directive such as <code>client:visible</code> or <code>client:load</code>. The
-          server HTML is the same as the simple path, with the clamp already on, and{' '}
-          <code>isTruncated</code> is <code>null</code> until the text has been measured.
+          Wrap <code>TruncatedTextContent</code> in <code>TruncatedText</code> and read{' '}
+          <code>useTruncatedText</code>. This measures the layout in the browser, so it needs
+          hydration. In Astro, give the React island a directive: use <code>client:load</code> for
+          content above the fold, and <code>client:visible</code> only for content further down. The
+          server HTML is the same as Static, with the clamp already on, and <code>isTruncated</code>{' '}
+          is <code>null</code> until the text has been measured. Outside a root,{' '}
+          <code>TruncatedTextContent</code> quietly renders the same as Static.
         </p>
         <CodeBlock
           language="tsx"
@@ -187,8 +191,9 @@ export function TruncatedTextDocsPage({ base }: { base: ComponentBase }) {
           </li>
           <li>
             The clamp is CSS and is in the server HTML, so the text is cut off from the first paint,
-            with or without JavaScript, and it does not change height after hydration. Print shows
-            the full, wrapped text, also with plain CSS.
+            with or without JavaScript, and the text itself does not change height after hydration.
+            The Composition examples keep the height of their button row for the same reason. Print
+            shows the full, wrapped text, also with plain CSS.
           </li>
           <li>
             Inside a <code>TruncatedText</code>, <code>useTruncatedText</code> returns{' '}
@@ -217,7 +222,7 @@ export function TruncatedTextDocsPage({ base }: { base: ComponentBase }) {
       <ExamplesSection
         id="composition"
         title="Composition"
-        description="Advanced, opt-in patterns. Each one wraps the content in a TruncatedText and reads useTruncatedText to give access to the full text, so they need hydration. Reach for them only when the text is not repeated elsewhere."
+        description="Advanced, opt-in patterns that give access to the full text. Show more and Table cell wrap the content in a TruncatedText and read useTruncatedText, so they need hydration; until then the rest of the text is only in the DOM, not behind a button. In Astro, use client:load for content above the fold. Link with a tooltip needs no root. Reach for them only when the text is not repeated elsewhere."
         examples={composition}
       />
       <ApiReference props={truncatedTextApi} />

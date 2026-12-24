@@ -14,7 +14,8 @@ function registryItemImport(base: ComponentBase) {
 }
 
 /** Matches an import of a shared-only item, which installs as `@/components/<item>`. */
-const SHARED_COMPONENT_IMPORT = /@\/registry\/shared\/components\/(truncated-text)(?=')/g;
+const SHARED_COMPONENT_IMPORT =
+  /@\/registry\/shared\/components\/(truncated-text(?:-static)?)(?=')/g;
 
 export function readExampleSource(base: ComponentBase, name: string, file: string) {
   const exampleRoot = resolve(process.cwd(), 'app/components/_examples');

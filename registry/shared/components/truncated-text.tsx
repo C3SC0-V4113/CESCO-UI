@@ -117,12 +117,7 @@ export function TruncatedTextContent(props: TruncatedTextContentProps) {
   return hasRoot ? <MeasuredTruncatedTextContent {...props} /> : <TruncatedTextStatic {...props} />;
 }
 
-function MeasuredTruncatedTextContent({
-  lines = 1,
-  width = 'full',
-  ref,
-  ...props
-}: TruncatedTextContentProps) {
+function MeasuredTruncatedTextContent({ lines = 1, ref, ...props }: TruncatedTextContentProps) {
   const setIsTruncated = useContext(SetterContext)!;
   const state = useContext(StateContext);
   const [element, setElement] = useState<HTMLSpanElement | null>(null);
@@ -142,7 +137,7 @@ function MeasuredTruncatedTextContent({
   // Reads the layout after every commit that can change it, before the browser paints.
   useLayoutEffect(() => {
     setIsTruncated(measure());
-  }, [element, lines, width, props.className, props.dir, setIsTruncated]);
+  }, [element, lines, props.width, props.className, props.dir, setIsTruncated]);
 
   // Resizes of the box and changes of the font, the text or its children. Without ResizeObserver
   // the overflow cannot be detected, so nothing is observed and the state stays `null`.
@@ -182,7 +177,6 @@ function MeasuredTruncatedTextContent({
   return (
     <TruncatedTextStatic
       lines={lines}
-      width={width}
       data-truncated={truncated ? '' : undefined}
       ref={refCallback}
       {...props}
