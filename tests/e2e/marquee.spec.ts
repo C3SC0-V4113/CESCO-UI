@@ -664,7 +664,21 @@ test.describe('a container that shrinks to fit', () => {
       await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
       await expect(section.locator('[data-slot="marquee-clone"]')).toHaveCount(0);
       await expect(toggle(section)).toHaveCount(0);
+      // The static list is readable: it has a width, every item sits inside it, in few rows.
+      const viewport = section.locator('[data-slot="marquee-viewport"]');
+      const view = await viewport.boundingBox();
+      expect(view!.width).toBeGreaterThan(100);
       await expect(section.getByRole('listitem')).toHaveCount(7);
+      const items = await section.getByRole('listitem').all();
+      const tops = new Set<number>();
+      for (const item of items) {
+        const box = (await item.boundingBox())!;
+        expect(box.width).toBeGreaterThan(0);
+        expect(box.x).toBeGreaterThanOrEqual(view!.x - 1);
+        expect(box.x + box.width).toBeLessThanOrEqual(view!.x + view!.width + 1);
+        tops.add(Math.round(box.y));
+      }
+      expect(tops.size).toBeLessThanOrEqual(3);
     });
   }
 });
