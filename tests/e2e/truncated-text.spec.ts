@@ -271,7 +271,8 @@ for (const base of bases) {
     const measure = async (javaScriptEnabled: boolean) => {
       const context = await browser.newContext({ javaScriptEnabled, baseURL });
       const page = await context.newPage();
-      await page.goto('/e2e/truncated-text', { waitUntil: 'domcontentloaded' });
+      // `load` waits for the stylesheets too, so the sizes are read with the final CSS.
+      await page.goto('/e2e/truncated-text', { waitUntil: 'load' });
       return { context, page, fixture: page.locator(`#fixture-${base.id}`) };
     };
     const read = async (fixture: Locator) => {
