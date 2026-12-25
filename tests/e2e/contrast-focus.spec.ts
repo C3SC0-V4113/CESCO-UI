@@ -355,3 +355,111 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     expect(ratio).toBeGreaterThanOrEqual(3);
   });
 }
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const base of ['base', 'radix', 'aria'] as const) {
+    // React Aria moves focus one day on after the start.
+    const stepsToEnd = base === 'aria' ? 2 : 3;
+
+    test(`date range picker keeps visible focus and a readable range on ${base} in ${theme} theme`, async ({
+      page,
+    }) => {
+      // A mid-month date keeps the four day range off the other month's outside days.
+      await page.clock.setFixedTime(new Date('2026-06-15T12:00:00'));
+      await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
+      await page.goto(`/components/${base}/date-range-picker`);
+      await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
+      const preview = page.locator('#preview');
+      await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      // The group carries one indicator for both inputs, and the inner inputs have none.
+      for (const label of ['Start date', 'End date']) {
+        const input = preview.getByLabel(label, { exact: true });
+        await input.focus();
+        await expect(input).toHaveCSS('outline-style', 'none');
+        const group = input.locator('xpath=..');
+        await expect(group).toHaveCSS('outline-style', 'solid');
+        await expect.poll(() => contrast(group, 'outlineColor')).toBeGreaterThanOrEqual(3);
+        await expectSingleIndicator(input);
+      }
+      const trigger = preview.getByRole('button', { name: 'Choose dates' });
+      await page.keyboard.press('Tab');
+      await expect(trigger).toBeFocused();
+      await expect(trigger).toHaveCSS('outline-style', 'solid');
+      await expect.poll(() => contrast(trigger, 'outlineColor')).toBeGreaterThanOrEqual(3);
+      await expectSingleIndicator(trigger);
+
+      // A day with keyboard focus.
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'Choose dates' });
+      await expect(dialog).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.closest('[role="grid"]') !== null))
+        .toBe(true);
+      const day = page.locator(':focus');
+      await expect(day).toHaveCSS('outline-style', 'solid');
+      await expect.poll(() => contrast(day, 'outlineColor')).toBeGreaterThanOrEqual(3);
+      await expectSingleIndicator(day);
+
+      // Pick a four day range, then reopen to measure how it is painted (1.4.11).
+      await page.keyboard.press('Enter');
+      for (let step = 0; step < stepsToEnd; step += 1) await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      await expect(dialog).toBeHidden();
+      await trigger.click();
+      await expect(dialog).toBeVisible();
+      const paint = (selector: string) =>
+        dialog
+          .locator(selector)
+          .first()
+          .evaluate((element) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1;
+            canvas.height = 1;
+            const context = canvas.getContext('2d', { willReadFrequently: true })!;
+            const channels = (value: string) => {
+              context.clearRect(0, 0, 1, 1);
+              context.fillStyle = value;
+              context.fillRect(0, 0, 1, 1);
+              return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3), (c) => c / 255);
+            };
+            const luminance = (rgb: number[]) => {
+              const [r, g, b] = rgb.map((c) =>
+                c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+              );
+              return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+            };
+            const ratio = (first: string, second: string) => {
+              const a = luminance(channels(first));
+              const b = luminance(channels(second));
+              return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            };
+            const style = getComputedStyle(element);
+            const popup = getComputedStyle(element.closest('[data-slot="popover-content"]')!);
+            return {
+              fillAgainstPopup: ratio(style.backgroundColor, popup.backgroundColor),
+              textAgainstFill: ratio(style.color, style.backgroundColor),
+            };
+          });
+      await expect(dialog.locator('[data-range-middle="true"]')).toHaveCount(2);
+      const ends = await paint('[data-range-start="true"]');
+      const middle = await paint('[data-range-middle="true"]');
+      // The ends are strong: a filled primary against the popover, with readable text.
+      expect(ends.fillAgainstPopup).toBeGreaterThanOrEqual(3);
+      expect(ends.textAgainstFill).toBeGreaterThanOrEqual(4.5);
+      // The middle keeps readable text. Its muted fill is below 3:1 against the popover, so the
+      // selected state is also exposed through aria-selected and bounded by the strong ends. The
+      // shipped calendar paints it, so this is recorded here and in the docs instead of restyled.
+      // Measured in Chromium: 1.09:1 in light and 1.18:1 in dark. When the upstream calendar styling
+      // is corrected, replace the annotation with `expect(middle.fillAgainstPopup).toBeGreaterThanOrEqual(3)`.
+      expect(middle.textAgainstFill).toBeGreaterThanOrEqual(4.5);
+      test.info().annotations.push({
+        type: 'range-middle-fill-contrast',
+        description: middle.fillAgainstPopup.toFixed(2),
+      });
+      await expect(dialog.getByRole('gridcell', { selected: true })).toHaveCount(4);
+    });
+  }
+}

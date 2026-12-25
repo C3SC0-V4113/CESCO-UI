@@ -650,6 +650,195 @@ describe.each(bases)('%s DatePicker', (name, parts) => {
     });
   });
 
+  describe('input method editors and controlled parents', () => {
+    it('commits a date composed with an IME at the end of the composition, before blur', () => {
+      const onValueChange = vi.fn();
+      render(<Harness parts={parts} locale="en-US" onValueChange={onValueChange} />);
+      act(() => input().focus());
+      fireEvent.compositionStart(input());
+      // Chromium fires the last `input` event before `compositionend`.
+      fireEvent.change(input(), { target: { value: '06/20/2026' } });
+      expect(onValueChange).not.toHaveBeenCalled();
+      fireEvent.compositionEnd(input());
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith('2026-06-20');
+      expect(probe().value).toBe('2026-06-20');
+    });
+
+    it('leaves half-composed text alone until it is a date', () => {
+      const onValueChange = vi.fn();
+      render(<Harness parts={parts} locale="en-US" onValueChange={onValueChange} />);
+      act(() => input().focus());
+      fireEvent.compositionStart(input());
+      fireEvent.change(input(), { target: { value: '06/2' } });
+      fireEvent.compositionEnd(input());
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it('resets a form that is associated by id from outside it', () => {
+      render(
+        <>
+          <form id="outside" data-slot="form" />
+          <Harness
+            parts={parts}
+            locale="en-US"
+            name="due"
+            form="outside"
+            defaultValue="2026-12-01"
+          />
+        </>
+      );
+      const form = screen.getByTestId('form') as HTMLFormElement;
+      expect(input().form).toBe(form);
+      type('01/01/2027');
+      commitByBlur();
+      expect(new FormData(form).get('due')).toBe('2027-01-01');
+      act(() => form.reset());
+      expect(input().value).toBe('12/01/2026');
+      expect(new FormData(form).get('due')).toBe('2026-12-01');
+    });
+
+    it('takes the picker back to the value of a parent that declines the update', () => {
+      const onValueChange = vi.fn();
+      render(
+        <form data-slot="form">
+          <Harness
+            parts={parts}
+            locale="en-US"
+            name="due"
+            value="2027-01-02"
+            onValueChange={onValueChange}
+          />
+        </form>
+      );
+      const form = screen.getByTestId('form') as HTMLFormElement;
+      type('01/08/2027');
+      commitByBlur();
+      // Typing and blur propose the same date, and the parent hears it once.
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith('2027-01-08');
+      expect(input().value).toBe('01/02/2027');
+      expect(probe().value).toBe('2027-01-02');
+      expect(new FormData(form).get('due')).toBe('2027-01-02');
+    });
+    it('proposes the same date again only as a new edit', () => {
+      const onValueChange = vi.fn();
+      render(
+        <Harness parts={parts} locale="en-US" value="2027-01-02" onValueChange={onValueChange} />
+      );
+      type('01/08/2027');
+      commitByBlur();
+      type('01/08/2027');
+      commitByBlur();
+      expect(onValueChange).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the text on the parent value when a preset, a day, clear or reset is declined', async () => {
+      const onValueChange = vi.fn();
+      render(
+        <form data-slot="form">
+          <Harness
+            parts={parts}
+            locale="en-US"
+            name="due"
+            value="2027-01-02"
+            defaultValue="2026-12-01"
+            onValueChange={onValueChange}
+          />
+        </form>
+      );
+      const form = screen.getByTestId('form') as HTMLFormElement;
+      const expectUnchanged = () => {
+        expect(input().value).toBe('01/02/2027');
+        expect(probe().value).toBe('2027-01-02');
+        expect(new FormData(form).get('due')).toBe('2027-01-02');
+      };
+      let dialog = await openCalendar();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Tomorrow' }));
+      expect(onValueChange).toHaveBeenLastCalledWith('2026-06-16');
+      expectUnchanged();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      dialog = await openCalendar();
+      fireEvent.click(within(dialog).getByRole('button', { name: /Friday, January 8, 2027/ }));
+      expect(onValueChange).toHaveBeenLastCalledWith('2027-01-08');
+      expectUnchanged();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      fireEvent.click(screen.getByRole('button', { name: 'Clear date' }));
+      expect(onValueChange).toHaveBeenLastCalledWith(null);
+      expectUnchanged();
+      act(() => form.reset());
+      // The reset proposes the default, a new proposal, and the declined text stays on the parent's.
+      expect(onValueChange).toHaveBeenLastCalledWith('2026-12-01');
+      expectUnchanged();
+    });
+
+    it('resets the form that owns the picker now, even when its element is replaced or its id changes', () => {
+      const props = {
+        parts,
+        locale: 'en-US',
+        name: 'due',
+        form: 'outside',
+        defaultValue: '2026-12-01',
+      };
+      const { rerender } = render(
+        <>
+          <form key="one" id="outside" data-slot="form" />
+          <Harness {...props} />
+        </>
+      );
+      rerender(
+        <>
+          <form key="two" id="outside" data-slot="form" />
+          <Harness {...props} />
+        </>
+      );
+      let owner = screen.getByTestId('form') as HTMLFormElement;
+      expect(input().form).toBe(owner);
+      type('01/01/2027');
+      commitByBlur();
+      act(() => owner.reset());
+      expect(input().value).toBe('12/01/2026');
+      expect(new FormData(owner).get('due')).toBe('2026-12-01');
+      rerender(
+        <>
+          <form key="two" id="outside" data-slot="form" />
+          <form key="three" id="third" data-slot="third" />
+          <Harness {...props} form="third" />
+        </>
+      );
+      owner = screen.getByTestId('third') as HTMLFormElement;
+      type('01/02/2027');
+      commitByBlur();
+      act(() => owner.reset());
+      expect(input().value).toBe('12/01/2026');
+      expect(new FormData(owner).get('due')).toBe('2026-12-01');
+    });
+
+    it('follows the form prop: a reset of the new owner restores the default', () => {
+      const props = { parts, locale: 'en-US', name: 'due', defaultValue: '2026-12-01' };
+      const { rerender } = render(
+        <>
+          <form id="outside" data-slot="form" />
+          <form id="other" data-slot="other" />
+          <Harness {...props} form="outside" />
+        </>
+      );
+      const other = screen.getByTestId('other') as HTMLFormElement;
+      rerender(
+        <>
+          <form id="outside" data-slot="form" />
+          <form id="other" data-slot="other" />
+          <Harness {...props} form="other" />
+        </>
+      );
+      expect(input().form).toBe(other);
+      type('01/01/2027');
+      commitByBlur();
+      expect(new FormData(other).get('due')).toBe('2027-01-01');
+      act(() => other.reset());
+      expect(input().value).toBe('12/01/2026');
+      expect(new FormData(other).get('due')).toBe('2026-12-01');
+    });
+  });
+
   describe('server rendering', () => {
     it('renders the text, no calendar and no clock-dependent markup on the server', () => {
       const html = toHtml(
