@@ -153,7 +153,7 @@ describe('per-base example imports', () => {
       'native-props.tsx',
       'with-text.tsx',
     ],
-    'label-picker': ['creatable.tsx', 'default.tsx'],
+    'label-picker': ['color-picker.tsx', 'creatable.tsx', 'create-dialog.tsx', 'default.tsx'],
     'multi-select': [
       'async-search.tsx',
       'composed-async.tsx',

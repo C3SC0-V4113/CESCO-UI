@@ -809,7 +809,7 @@ export const labelPickerApi: ApiProp[] = [
   {
     name: 'palette',
     type: 'readonly PaletteEntry[]',
-    defaultValue: 'chart-1 to chart-5, primary, destructive',
+    defaultValue: 'chart-1 to chart-5, primary, destructive (named Color 1 to Color 7)',
     description:
       'The colors a token resolves to, and the colors new labels cycle through: the first one no label uses, then round-robin.',
   },
@@ -878,10 +878,45 @@ export const labelPickerApi: ApiProp[] = [
       'A decorative dot (aria-hidden) for { token } or { hex }. The color reaches it through the --label-color custom property.',
   },
   {
-    name: 'useLabelPicker()',
-    type: '{ options, byId, selected, palette, resolveColor, manage }',
+    name: 'LabelPickerCreateDialog onOpenChange',
+    type: '(open: boolean) => void',
+    defaultValue: 'undefined',
+    description:
+      'A dialog to create a label with a name and a color. Mount it inside the root; it needs onCreate. With it mounted the Create row opens the dialog (name prefilled) instead of creating right away. Validates an empty or taken name, shows a pending state, and stays open with an error if onCreate rejects. It cannot be dismissed while pending. Calls onOpenChange after it opened or closed.',
+  },
+  {
+    name: 'LabelPickerCreateTrigger children',
+    type: 'ReactNode (and the Button props)',
+    defaultValue: 'labels.createTrigger',
+    description:
+      'A button that opens the Create dialog. Focus returns to it when the dialog closes.',
+  },
+  {
+    name: 'LabelColorPicker value / defaultValue / onValueChange',
+    type: 'LabelColor / LabelColor / (color: LabelColor) => void',
+    defaultValue: 'the next palette color',
+    description:
+      'A radio group of the palette swatches, named with labels.colorName. Controlled or uncontrolled. Also disabled. Children (LabelColorCustom) render under the swatches.',
+  },
+  {
+    name: 'LabelColorCustom',
+    type: '-',
     defaultValue: '-',
     description:
-      'Read-only state for custom parts. resolveColor(label) returns the CSS color and a foreground. useMultiSelect() stays available for search and selection state.',
+      'Mount it inside LabelColorPicker for a hex field. A valid #rgb or #rrggbb becomes the color and unchecks the swatches; an invalid one shows labels.invalidHex after the field loses focus. The color reaches the preview through a CSS custom property, no inline color.',
+  },
+  {
+    name: 'labels (Create dialog and color picker)',
+    type: 'createTrigger, createTitle, createDescription, nameLabel, colorLabel, colorName(entry), customColorLabel, customColorHint, invalidHex, createCancel, createSubmit, createPending, nameRequired, nameTaken(name), createError(name)',
+    defaultValue: 'English strings',
+    description:
+      'Every string of the dialog and the color picker. Pass them in the root labels. The default colorName is the palette entry name.',
+  },
+  {
+    name: 'useLabelPicker()',
+    type: '{ options, byId, selected, palette, resolveColor, manage, createDialog }',
+    defaultValue: '-',
+    description:
+      'State for custom parts. resolveColor(label) returns the CSS color and a foreground. createDialog.openDialog(name?) opens the Create dialog from anywhere. useMultiSelect() stays available for search and selection state.',
   },
 ];

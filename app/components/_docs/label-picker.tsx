@@ -28,6 +28,16 @@ const previews = {
     radix: lazy(() => import('../_examples/radix/label-picker/creatable')),
     aria: lazy(() => import('../_examples/aria/label-picker/creatable')),
   },
+  createDialog: {
+    base: lazy(() => import('../_examples/base/label-picker/create-dialog')),
+    radix: lazy(() => import('../_examples/radix/label-picker/create-dialog')),
+    aria: lazy(() => import('../_examples/aria/label-picker/create-dialog')),
+  },
+  colorPicker: {
+    base: lazy(() => import('../_examples/base/label-picker/color-picker')),
+    radix: lazy(() => import('../_examples/radix/label-picker/color-picker')),
+    aria: lazy(() => import('../_examples/aria/label-picker/color-picker')),
+  },
 };
 
 export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
@@ -49,6 +59,20 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
         'Pass onCreate to offer a Create row. The draft carries the typed name and the next palette color (the first one no label uses, then round-robin), and the row previews that color. You assign the id and store the label.',
       source: readExampleSource(base, 'label-picker', 'creatable.tsx'),
       preview: renderPreview(previews.creatable),
+    },
+    createDialog: {
+      title: 'Create dialog',
+      description:
+        'Mount LabelPickerCreateDialog to pick a name and a color before creating. The Create row opens it with the typed text, and LabelPickerCreateTrigger (or useLabelPicker().createDialog.openDialog()) opens it from your own button. onCreate may be async: the dialog shows a pending state and stays open with an error if it rejects.',
+      source: readExampleSource(base, 'label-picker', 'create-dialog.tsx'),
+      preview: renderPreview(previews.createDialog),
+    },
+    colorPicker: {
+      title: 'Color picker',
+      description:
+        'LabelColorPicker is a radio group of named swatches. Arrow keys move between swatches, the checked one has a solid border and a check, and its name is also shown as text. Mount LabelColorCustom inside it to accept a hex color.',
+      source: readExampleSource(base, 'label-picker', 'color-picker.tsx'),
+      preview: renderPreview(previews.colorPicker),
     },
   });
   const sections: PageSectionLink[] = [
@@ -111,7 +135,9 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
           <code>labels</code> is the UI strings), the picker keeps no copy, and the value is an
           array of ids. The parts wrap the Multi Select parts, so search, async options, limits and
           the form <code>name</code> behave the same, and <code>useMultiSelect</code> still works.
-          Editing and deleting labels will arrive as further opt-in parts that read the same state.
+          <code>LabelPickerCreateDialog</code> is an opt-in part for a create with a name and a
+          color (see Create dialog below). Editing and deleting labels will arrive as further opt-in
+          parts that read the same state.
         </p>
       </section>
       <section
@@ -159,6 +185,19 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
             primary-foreground).
           </li>
           <li>New labels get the first palette color that no label uses, then go round-robin.</li>
+          <li>
+            The default swatch names are neutral (<code>Color 1</code> to <code>Color 7</code>)
+            because the theme decides the hue: a hue name like Red would be wrong on a grayscale
+            theme. Give your own entries real names, or rename the defaults with{' '}
+            <code>labels.colorName</code>.
+          </li>
+          <li>
+            In the color picker a swatch has a border of <code>foreground/40</code> that reads on
+            grayscale tokens, and the checked one has a solid border and a check. Under reduced
+            motion the check appears without scaling. The dialog animation comes from the vendored
+            dialog: hide <code>[data-slot=&apos;dialog-content&apos;]</code> animations under{' '}
+            <code>prefers-reduced-motion</code> in your CSS, as this site does.
+          </li>
         </ul>
       </section>
       <ExamplesSection examples={examples.slice(1)} />
