@@ -120,13 +120,23 @@ for (const base of bases) {
       await expect(colorName).toHaveText('Color 4');
       await expect(dialog.getByRole('radio', { name: 'Color 4' })).toBeChecked();
       await expect(dialog.getByRole('radio', { name: 'Color 4' })).toBeFocused();
-      for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowLeft');
+      // Wait for each step: Radix moves focus in a timeout, so keys sent in one tick collapse.
+      for (const name of ['Color 3', 'Color 2', 'Color 1']) {
+        await page.keyboard.press('ArrowLeft');
+        await expect(dialog.getByRole('radio', { name })).toBeFocused();
+      }
       await expect(colorName).toHaveText('Color 1');
       await page.keyboard.press('ArrowLeft');
       // Wraps from the first swatch to the last.
       await expect(colorName).toHaveText('Color 7');
-      await page.keyboard.press('Shift+Tab');
-      await expect(name).toBeFocused();
+      await expect(dialog.getByRole('radio', { name: 'Color 7' })).toBeFocused();
+      // Tab leaves the swatches for the custom color, Cancel and then Create, which Enter activates.
+      await page.keyboard.press('Tab');
+      await expect(dialog.getByRole('textbox', { name: 'Custom color' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(dialog.getByRole('button', { name: 'Create', exact: true })).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(dialog).toBeHidden();
       await expect(fixture.getByRole('button', { name: 'Remove Perf' })).toBeVisible();
