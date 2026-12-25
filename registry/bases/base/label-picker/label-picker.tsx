@@ -212,7 +212,7 @@ export function LabelPickerItem({
 const optionClass =
   'group/color relative grid size-7 shrink-0 place-items-center rounded-full border border-foreground/40 bg-(--label-color) outline-none transition-transform duration-150 ease-out hover:border-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-2 data-checked:border-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-safe:active:scale-[0.97] motion-reduce:transition-none';
 const checkClass =
-  'grid size-4 place-items-center rounded-full bg-background text-foreground opacity-0 group-data-checked/color:opacity-100 group-data-checked/color:animate-in group-data-checked/color:fade-in-0 group-data-checked/color:zoom-in-75 group-data-checked/color:duration-150 motion-reduce:animate-none';
+  'grid size-4 place-items-center rounded-full bg-background text-foreground opacity-0 group-data-checked/color:opacity-100 motion-safe:group-data-checked/color:animate-in motion-safe:group-data-checked/color:fade-in-0 motion-safe:group-data-checked/color:zoom-in-75 motion-safe:group-data-checked/color:duration-150';
 
 /**
  * Picks a palette color: a radio group of named swatches. Every swatch is named by the palette entry
@@ -263,7 +263,7 @@ export function LabelColorPicker({
               style={{ '--label-color': entry.color } as CSSProperties}
               className={optionClass}
             >
-              <span aria-hidden="true" className={checkClass}>
+              <span aria-hidden="true" data-slot="label-picker-color-check" className={checkClass}>
                 <IconPlaceholder
                   lucide="CheckIcon"
                   tabler="IconCheck"
@@ -430,7 +430,7 @@ export function LabelPickerCreateDialog({
   const root = useCreateDialogRoot(onOpenChange);
   return (
     <Dialog open={root.open} onOpenChange={root.onOpenChange}>
-      <DialogContent showCloseButton={!root.pending}>
+      <DialogContent showCloseButton={!root.pending} finalFocus={() => root.getOpener() ?? true}>
         <CreateForm name={root.name} />
       </DialogContent>
     </Dialog>

@@ -1,7 +1,7 @@
 'use client';
 
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
-import { useId, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { useId, useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 
 import {
   MultiSelectChipList,
@@ -212,7 +212,7 @@ export function LabelPickerItem({
 const optionClass =
   'group/color relative grid size-7 shrink-0 place-items-center rounded-full border border-foreground/40 bg-(--label-color) outline-none transition-transform duration-150 ease-out hover:border-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=checked]:border-2 data-[state=checked]:border-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-safe:active:scale-[0.97] motion-reduce:transition-none';
 const checkClass =
-  'grid size-4 place-items-center rounded-full bg-background text-foreground opacity-0 group-data-[state=checked]/color:opacity-100 group-data-[state=checked]/color:animate-in group-data-[state=checked]/color:fade-in-0 group-data-[state=checked]/color:zoom-in-75 group-data-[state=checked]/color:duration-150 motion-reduce:animate-none';
+  'grid size-4 place-items-center rounded-full bg-background text-foreground opacity-0 group-data-[state=checked]/color:opacity-100 motion-safe:group-data-[state=checked]/color:animate-in motion-safe:group-data-[state=checked]/color:fade-in-0 motion-safe:group-data-[state=checked]/color:zoom-in-75 motion-safe:group-data-[state=checked]/color:duration-150';
 
 /**
  * Picks a palette color: a radio group of named swatches. Every swatch is named by the palette entry
@@ -234,6 +234,7 @@ export function LabelColorPicker({
   const options = useColorOptions();
   const { colorLabel } = useLabelPickerStrings();
   const labelId = useId();
+  const arrowKey = useRef(false);
   const selected =
     options.find((option) => option.entry.token === state.radioValue)?.name ??
     ('hex' in state.color && state.customText !== '' ? state.customText.trim() : '');
@@ -252,6 +253,12 @@ export function LabelColorPicker({
           aria-labelledby={labelId}
           value={state.radioValue}
           onValueChange={state.pickToken}
+          onKeyDownCapture={(event) => {
+            arrowKey.current = event.key.startsWith('Arrow');
+          }}
+          onPointerDownCapture={() => {
+            arrowKey.current = false;
+          }}
           className="flex w-auto flex-wrap gap-2.5 p-0.5"
         >
           {options.map(({ entry, name }) => (
@@ -260,10 +267,16 @@ export function LabelColorPicker({
               value={entry.token}
               aria-label={name}
               data-slot="label-picker-color-option"
+              // Radix moves focus on an arrow key in a timeout and checks the swatch only while it
+              // still sees the key down, so a quick press moves focus without checking. Check it
+              // here as well: an arrow key checks, Tab and the pointer do not.
+              onFocus={() => {
+                if (arrowKey.current) state.pickToken(entry.token);
+              }}
               style={{ '--label-color': entry.color } as CSSProperties}
               className={optionClass}
             >
-              <span aria-hidden="true" className={checkClass}>
+              <span aria-hidden="true" data-slot="label-picker-color-check" className={checkClass}>
                 <IconPlaceholder
                   lucide="CheckIcon"
                   tabler="IconCheck"
@@ -430,7 +443,14 @@ export function LabelPickerCreateDialog({
   const root = useCreateDialogRoot(onOpenChange);
   return (
     <Dialog open={root.open} onOpenChange={root.onOpenChange}>
-      <DialogContent showCloseButton={!root.pending}>
+      <DialogContent
+        showCloseButton={!root.pending}
+        onCloseAutoFocus={(event) => {
+          // Radix only gives focus back to a DialogTrigger, and this dialog has none.
+          event.preventDefault();
+          root.getOpener()?.focus();
+        }}
+      >
         <CreateForm name={root.name} />
       </DialogContent>
     </Dialog>

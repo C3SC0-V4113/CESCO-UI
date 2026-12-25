@@ -260,6 +260,17 @@ describe.each([
     expect((await within(dialog).findByRole('alert')).textContent).toBe('Falta el nombre');
   });
 
+  it('gives focus back to the button that opened the dialog', async () => {
+    render(<Picker api={api} onCreate={created} />);
+    const trigger = screen.getByRole('button', { name: 'New label' });
+    act(() => trigger.focus());
+    const dialog = await openDialog();
+    await waitFor(() => expect(nameField(dialog).matches(':focus')).toBe(true));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(trigger.matches(':focus')).toBe(true));
+  });
+
   it('opens from useLabelPicker().createDialog and reports onOpenChange', async () => {
     const onOpenChange = vi.fn();
     function Opener() {

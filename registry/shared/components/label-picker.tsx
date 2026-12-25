@@ -99,6 +99,8 @@ export interface LabelPickerCreateDialogState {
   /** Opens the dialog. Does nothing while no `LabelPickerCreateDialog` is mounted. */
   openDialog: (name?: string) => void;
   closeDialog: () => void;
+  /** The element that had focus when the dialog opened, while it is still in the document. */
+  getOpener: () => HTMLElement | null;
 }
 
 /** Where the Manage parts will keep their state (a later release). It is part of the context now. */
@@ -216,6 +218,7 @@ export function useLabelPickerRoot<Id extends LabelId>({
   const [dialog, setDialog] = useState({ open: false, name: '' });
   const dialogClaims = useRef(new Set<RefObject<((open: boolean) => void) | undefined>>());
   const dialogOpen = useRef(false);
+  const dialogOpener = useRef<HTMLElement | null>(null);
   const draftRequest = useRef<CreateDraftRequest | null>(null);
   const registerCreateDialog = useCallback(
     (onOpenChange: RefObject<((open: boolean) => void) | undefined>) => {
@@ -230,6 +233,12 @@ export function useLabelPickerRoot<Id extends LabelId>({
     setDialog((current) => ({ open, name: name ?? current.name }));
     if (dialogOpen.current === open) return;
     dialogOpen.current = open;
+    // Remember where focus was, so the dialog can give it back whichever way it was opened.
+    if (open) {
+      const active = document.activeElement;
+      dialogOpener.current =
+        active instanceof HTMLElement && active !== document.body ? active : null;
+    }
     for (const claim of dialogClaims.current) claim.current?.(open);
   }, []);
   const createDialog = useMemo<LabelPickerCreateDialogState>(
@@ -240,6 +249,7 @@ export function useLabelPickerRoot<Id extends LabelId>({
         if (dialogClaims.current.size > 0) changeDialog(true, name);
       },
       closeDialog: () => changeDialog(false),
+      getOpener: () => (dialogOpener.current?.isConnected ? dialogOpener.current : null),
     }),
     [dialog, changeDialog]
   );
@@ -546,6 +556,7 @@ export interface CreateDialogRoot {
   name: string;
   onOpenChange: (open: boolean) => void;
   pending: boolean;
+  getOpener: () => HTMLElement | null;
 }
 
 /** The state of `LabelPickerCreateDialog`: claims the Create row and keeps the dialog open while pending. */
@@ -562,6 +573,7 @@ export function useCreateDialogRoot(onOpenChange?: (open: boolean) => void): Cre
     open,
     name,
     pending: creating,
+    getOpener: createDialog.getOpener,
     // A create cannot be taken back: the dialog stays until it settles.
     onOpenChange: (next) => {
       if (next) openDialog(name);

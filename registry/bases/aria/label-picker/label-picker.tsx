@@ -4,7 +4,9 @@ import {
   cloneElement,
   isValidElement,
   useCallback,
+  useEffect,
   useId,
+  useRef,
   useState,
   type ComponentProps,
   type CSSProperties,
@@ -243,7 +245,7 @@ export function LabelPickerItem({
 const optionClass =
   'group/color relative grid size-7 shrink-0 place-items-center rounded-full border border-foreground/40 bg-(--label-color) outline-none transition-transform duration-150 ease-out data-hovered:border-foreground/70 data-focus-visible:border-ring data-focus-visible:ring-3 data-focus-visible:ring-ring/50 data-selected:border-2 data-selected:border-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-safe:data-pressed:scale-[0.97] motion-reduce:transition-none';
 const checkClass =
-  'grid size-4 place-items-center rounded-full bg-background text-foreground opacity-0 group-data-selected/color:opacity-100 group-data-selected/color:animate-in group-data-selected/color:fade-in-0 group-data-selected/color:zoom-in-75 group-data-selected/color:duration-150 motion-reduce:animate-none';
+  'grid size-4 place-items-center rounded-full bg-background text-foreground opacity-0 group-data-selected/color:opacity-100 motion-safe:group-data-selected/color:animate-in motion-safe:group-data-selected/color:fade-in-0 motion-safe:group-data-selected/color:zoom-in-75 motion-safe:group-data-selected/color:duration-150';
 
 /**
  * Picks a palette color: a radio group of named swatches. Every swatch is named by the palette entry
@@ -294,7 +296,7 @@ export function LabelColorPicker({
               style={{ '--label-color': entry.color } as CSSProperties}
               className={optionClass}
             >
-              <span aria-hidden="true" className={checkClass}>
+              <span aria-hidden="true" data-slot="label-picker-color-check" className={checkClass}>
                 <IconPlaceholder
                   lucide="CheckIcon"
                   tabler="IconCheck"
@@ -403,6 +405,19 @@ function ResetComboBoxContexts({ children }: { children: ReactNode }) {
 // React Aria builds the ComboBox collection by rendering its children a second time into a detached
 // tree. A Modal there would mount a second overlay that hides the real one, so the dialog only
 // renders once its marker is connected to the real document.
+function giveFocusBack(getOpener: () => HTMLElement | null) {
+  let frames = 0;
+  const tick = () => {
+    if (document.querySelector('[data-slot="dialog-overlay"]') && frames < 60) {
+      frames += 1;
+      requestAnimationFrame(tick);
+      return;
+    }
+    getOpener()?.focus();
+  };
+  requestAnimationFrame(tick);
+}
+
 function useInRealDocument() {
   const [real, setReal] = useState(false);
   const ref = useCallback((element: HTMLSpanElement | null) => {
@@ -500,6 +515,16 @@ export function LabelPickerCreateDialog({
 }) {
   const root = useCreateDialogRoot(onOpenChange);
   const { ref, real } = useInRealDocument();
+  const getOpener = useRef(root.getOpener);
+  useEffect(() => {
+    getOpener.current = root.getOpener;
+  });
+  useEffect(() => {
+    if (!root.open) return;
+    // React Aria gives focus back to its own trigger, and when the dialog opens from the Create row
+    // the field is made inert meanwhile: give focus back once the overlay is gone.
+    return () => giveFocusBack(() => getOpener.current());
+  }, [root.open]);
   return (
     <ResetComboBoxContexts>
       <span ref={ref} hidden />
