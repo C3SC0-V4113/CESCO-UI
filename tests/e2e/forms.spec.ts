@@ -252,3 +252,21 @@ for (const component of [
     ]);
   });
 }
+
+for (const { library } of cases.filter(({ component }) => component === 'label-picker')) {
+  test(`label-picker creates a label in the dialog without submitting the form with ${library}`, async ({
+    page,
+  }) => {
+    const example = await openExample(page, `label-picker-${library}`);
+    await example.getByRole('button', { name: 'New label' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create label' });
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('Perf');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(example.getByRole('button', { name: 'Remove Perf' })).toBeVisible();
+    // The dialog has its own form: the form around the picker was not submitted.
+    await expect(example.getByLabel('Submitted values')).toHaveCount(0);
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByLabel('Submitted values')).toContainText('label-perf');
+  });
+}
