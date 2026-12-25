@@ -12,18 +12,21 @@ import {
 import { defineExamples } from '@/app/components/_docs/types';
 
 import DatePickerFormisch from './_examples/formisch/date-picker';
+import DateRangePickerFormisch from './_examples/formisch/date-range-picker';
 import MoneyFieldFormisch from './_examples/formisch/money-field';
 import MultiSelectFormisch from './_examples/formisch/multi-select';
 import NumberFieldFormisch from './_examples/formisch/number-field';
 import PasswordInputFormisch from './_examples/formisch/password-input';
 import PhoneInputFormisch from './_examples/formisch/phone-input';
 import DatePickerReactHookForm from './_examples/react-hook-form/date-picker';
+import DateRangePickerReactHookForm from './_examples/react-hook-form/date-range-picker';
 import MoneyFieldReactHookForm from './_examples/react-hook-form/money-field';
 import MultiSelectReactHookForm from './_examples/react-hook-form/multi-select';
 import NumberFieldReactHookForm from './_examples/react-hook-form/number-field';
 import PasswordInputReactHookForm from './_examples/react-hook-form/password-input';
 import PhoneInputReactHookForm from './_examples/react-hook-form/phone-input';
 import DatePickerTanStackForm from './_examples/tanstack-form/date-picker';
+import DateRangePickerTanStackForm from './_examples/tanstack-form/date-range-picker';
 import MoneyFieldTanStackForm from './_examples/tanstack-form/money-field';
 import MultiSelectTanStackForm from './_examples/tanstack-form/multi-select';
 import NumberFieldTanStackForm from './_examples/tanstack-form/number-field';
@@ -70,6 +73,13 @@ const reactHookForm = defineExamples({
     source: readFormExampleSource('react-hook-form', 'date-picker'),
     preview: <DatePickerReactHookForm />,
   },
+  'date-range-picker-react-hook-form': {
+    title: 'Date Range Picker',
+    description:
+      'Bind the whole { start, end } object as one field and validate it with Zod: both dates, their order and the 2026 limits. Both inputs get aria-invalid and the same error.',
+    source: readFormExampleSource('react-hook-form', 'date-range-picker'),
+    preview: <DateRangePickerReactHookForm />,
+  },
   'money-field-react-hook-form': {
     title: 'Money Field',
     description: 'Store integer cents and validate the range. Empty is null.',
@@ -109,6 +119,13 @@ const tanstackForm = defineExamples({
     source: readFormExampleSource('tanstack-form', 'date-picker'),
     preview: <DatePickerTanStackForm />,
   },
+  'date-range-picker-tanstack-form': {
+    title: 'Date Range Picker',
+    description:
+      'Bind the whole { start, end } object as one field and validate it with Zod: both dates, their order and the 2026 limits. Both inputs get aria-invalid and the same error.',
+    source: readFormExampleSource('tanstack-form', 'date-range-picker'),
+    preview: <DateRangePickerTanStackForm />,
+  },
   'money-field-tanstack-form': {
     title: 'Money Field',
     description: 'Store integer cents and validate the range. Empty is null.',
@@ -147,6 +164,13 @@ const formisch = defineExamples({
     description: 'Validate an ISO date in 2026 with Valibot. Empty is null.',
     source: readFormExampleSource('formisch', 'date-picker'),
     preview: <DatePickerFormisch />,
+  },
+  'date-range-picker-formisch': {
+    title: 'Date Range Picker',
+    description:
+      'Bind the whole { start, end } object as one field and validate it with Valibot: both dates, their order and the 2026 limits. Both inputs get aria-invalid and the same error.',
+    source: readFormExampleSource('formisch', 'date-range-picker'),
+    preview: <DateRangePickerFormisch />,
   },
   'money-field-formisch': {
     title: 'Money Field',

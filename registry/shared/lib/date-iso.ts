@@ -168,3 +168,7 @@ export function todayIso(timeZone?: string, now: Date = new Date()): string {
     return dateToIso(now);
   }
 }
+
+/** A valid ISO date, or `null` for anything else. */
+export const normalizeIso = (next: string | null | undefined): string | null =>
+  isIso(next) ? next : null;
