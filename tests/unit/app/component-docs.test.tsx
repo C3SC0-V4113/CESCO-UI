@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   copyButtonApi,
+  datePickerApi,
   passwordInputApi,
   phoneInputApi,
   toggletipApi,
@@ -185,6 +186,14 @@ describe('per-base example imports', () => {
       'spanish.tsx',
       'use-confirm.tsx',
     ],
+    'date-picker': [
+      'default.tsx',
+      'form.tsx',
+      'locale-es.tsx',
+      'min-max.tsx',
+      'presets.tsx',
+      'with-field.tsx',
+    ],
     'money-field': ['default.tsx', 'minor-units.tsx', 'whole-amounts.tsx', 'with-field.tsx'],
     'number-field': [
       'currency-es.tsx',
@@ -271,6 +280,7 @@ describe('per-base example imports', () => {
               '@/components/$1'
             )
             .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/')
+            .replace(/@\/registry\/shared\/lib\/([\w-]+)'/g, "@/lib/$1'")
             .replaceAll(`@/registry/shared/components/${name}'`, `@/components/${name}'`)
             .replaceAll(
               `@/registry/shared/components/${name}-static'`,
@@ -330,11 +340,30 @@ describe('truncated text docs', () => {
   );
 });
 
+describe('date picker docs', () => {
+  it('documents every root prop of the shared source', () => {
+    const rows = datePickerApi.flatMap(({ name }) => name.split(', '));
+    const props = declaredProps(
+      'registry/shared/components/date-picker.tsx',
+      'DatePickerCoreProps'
+    );
+    expect(props.length).toBeGreaterThan(10);
+    expect(props.filter((name) => !rows.includes(name))).toEqual([]);
+  });
+});
+
 describe('form guide examples', () => {
   const forms = (['react-hook-form', 'tanstack-form', 'formisch'] as const).flatMap((library) =>
-    (['phone-input', 'password-input', 'multi-select', 'number-field', 'money-field'] as const).map(
-      (name) => [library, name] as const
-    )
+    (
+      [
+        'phone-input',
+        'password-input',
+        'multi-select',
+        'number-field',
+        'money-field',
+        'date-picker',
+      ] as const
+    ).map((name) => [library, name] as const)
   );
 
   it.each(forms)('shows an installable import for %s %s', (library, name) => {

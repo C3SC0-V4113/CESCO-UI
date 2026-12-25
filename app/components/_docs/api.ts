@@ -815,3 +815,206 @@ export const moneyFieldApi: ApiProp[] = [
       'Accepts locale, min, max, step, clampOnBlur, disabled, name and the rest of the number field root props.',
   },
 ];
+
+export const datePickerApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'string | null',
+    defaultValue: 'undefined',
+    description:
+      'Controlled value: an ISO date such as "2026-12-31", or null when empty. Anything that is not a real calendar date (2026-02-30) is read as null. The value is never an empty string and never a Date.',
+  },
+  {
+    name: 'defaultValue',
+    type: 'string | null',
+    defaultValue: 'null',
+    description: 'Initial value of an uncontrolled picker. A form reset restores it.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: string | null) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called after a commit: blur or Enter in the input, a chosen day, a preset, clear or reset. Not called on every keystroke, so a half-typed date never reaches your form state.',
+  },
+  {
+    name: 'min',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Earliest ISO date. Earlier days and presets are disabled. A typed date before it is still committed, so your schema can report it; read useDatePicker().invalidReason.',
+  },
+  {
+    name: 'max',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'Latest ISO date. Same rules as min.',
+  },
+  {
+    name: 'isDateDisabled',
+    type: '(iso: string) => boolean',
+    defaultValue: 'undefined',
+    description:
+      'Marks a date as unavailable. It is disabled in the calendar and in the presets. A typed unavailable date is committed and reported as "unavailable".',
+  },
+  {
+    name: 'locale',
+    type: 'string',
+    defaultValue: 'runtime locale (en-US on the server)',
+    description:
+      'BCP 47 locale. It sets the order of the typed text, the digits, every name in the calendar and the first day of the week. The calendar is always Gregorian, even in locales such as th-TH and ar-SA.',
+  },
+  {
+    name: 'timeZone',
+    type: 'string',
+    defaultValue: 'runtime time zone',
+    description:
+      'IANA time zone used to compute today for the presets and the default month. It does not shift the value. React Aria marks today in the grid with the real clock and the local time zone.',
+  },
+  {
+    name: 'today',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'ISO date to use as today, for tests and fixed previews. It drives the presets and the default month. React Aria marks today in the grid with the real clock instead.',
+  },
+  {
+    name: 'open, defaultOpen, onOpenChange',
+    type: 'boolean, boolean, (open: boolean) => void',
+    defaultValue: 'undefined, false',
+    description:
+      'Control the calendar dialog. Today, the presets and the focus target are read after hydration, so defaultOpen renders the dialog empty on the server.',
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Disables the input, the trigger, the clear button and the hidden input.',
+  },
+  {
+    name: 'readOnly',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'The text is selectable but not editable, the trigger and the presets are inert, and the hidden input still submits.',
+  },
+  {
+    name: 'required',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Sets aria-required on the input. Native validation cannot read the hidden input, so validate with a schema and add noValidate to the form.',
+  },
+  {
+    name: 'name',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Name of the hidden input that submits the ISO value ("" when empty). The visible input has no name, because its text is formatted for the locale.',
+  },
+  {
+    name: 'form',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'The form the hidden input belongs to.',
+  },
+  {
+    name: 'dir',
+    type: "'ltr' | 'rtl'",
+    defaultValue: 'page direction',
+    description:
+      'Direction of the calendar. The input is always left to right, because dates are digits.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<DatePickerLabels>',
+    defaultValue: 'English strings',
+    description:
+      'Strings that no part renders: announcements (selectedDate, cleared, rejectUnparseable), the hidden hint, the close button, the default preset names (today, yesterday, tomorrow, inSevenDays) and the calendar names (todayPrefix, selectedSuffix, previousMonth, nextMonth, navigation, monthDropdown, yearDropdown, weekNumber, weekNumberHeader). todayPrefix starts the name of today in the grid and today names the Today preset, so each has its own key. On React Aria the calendar names are ignored, because React Aria localizes them from the locale. Names of parts you render are aria-label props instead.',
+  },
+  {
+    name: 'onTextReject',
+    type: "(text: string, reason: 'unparseable') => void",
+    defaultValue: 'undefined',
+    description:
+      'Called when typed text is not a date. The previous value is restored and announced; use this to show a visible message.',
+  },
+];
+
+export const datePickerPartsApi: ApiProp[] = [
+  {
+    name: 'DatePicker',
+    type: 'component',
+    defaultValue: '—',
+    description:
+      'Root. Owns the value, the text, the open state, the hidden input and the live region. It renders no calendar itself.',
+  },
+  {
+    name: 'DatePickerGroup',
+    type: 'InputGroup',
+    defaultValue: '—',
+    description: 'Border, focus ring and invalid styling around the input, clear and trigger.',
+  },
+  {
+    name: 'DatePickerInput',
+    type: 'input props',
+    defaultValue: '—',
+    description:
+      'The text input. It accepts the native input attributes: id (match FieldLabel htmlFor), aria-* (pass aria-invalid and aria-describedby here), placeholder (defaults to an example date such as 12/31/2026), autoComplete (off; use "bday" for a birthday), className, events and ref. The picker owns type, value, inputMode, name, min, max and dir. It commits on blur and Enter, accepts the locale order and ISO in every locale, and opens the calendar with Alt+Down.',
+  },
+  {
+    name: 'DatePickerClear',
+    type: 'button props',
+    defaultValue: 'aria-label "Clear date"',
+    description:
+      'Optional. Empties the field, announces it and moves focus to the input. It is not rendered while the field is empty.',
+  },
+  {
+    name: 'DatePickerTrigger',
+    type: 'button props',
+    defaultValue: 'aria-label "Choose date"',
+    description:
+      'The button that opens the calendar, 24px square inside the group. Give it a specific aria-label when a page has several pickers.',
+  },
+  {
+    name: 'DatePickerContent',
+    type: 'div props',
+    defaultValue: 'aria-label "Choose date"',
+    description:
+      'The modal dialog under the trigger, with a Close button. aria-label names the dialog; every other attribute goes to the layout element inside it. Focus lands on the selected day (else today, else the first allowed day) and returns to the trigger.',
+  },
+  {
+    name: 'DatePickerPresets',
+    type: '{ presets?: DatePreset[] } & div props',
+    defaultValue: 'aria-label "Presets"',
+    description:
+      'A group of buttons, before the calendar in the tab order. They are actions, not a selection. Without presets it lists Today, Yesterday, Tomorrow and In 7 days. Pass children to compose DatePickerPreset buttons yourself. A preset outside min and max is disabled.',
+  },
+  {
+    name: 'DatePickerPreset',
+    type: '{ preset: DatePreset } & button props',
+    defaultValue: '—',
+    description: 'One preset button. Its label comes from the preset.',
+  },
+  {
+    name: 'DatePickerCalendar',
+    type: "{ captionLayout?: 'label' | 'dropdown'; numberOfMonths?: number; showWeekNumber?: boolean; className?: string }",
+    defaultValue: '—',
+    description:
+      'The shadcn calendar for your base, wired to the picker. The picker owns the selection, limits, locale, week start, names and today, so those are not accepted.',
+  },
+  {
+    name: 'DatePreset',
+    type: '{ id: string; label: string; value: (context) => string }',
+    defaultValue: '—',
+    description:
+      'context is { today, locale, weekStartsOn } and value returns an ISO date. Use addDays, startOfWeek and the other helpers of lib/date-iso. Presets are computed with ISO arithmetic, so there is no daylight saving drift.',
+  },
+  {
+    name: 'useDatePicker',
+    type: '() => DatePickerState',
+    defaultValue: '—',
+    description:
+      'For custom parts: value, setValue, clear, open, setOpen, text, locale, weekStartsOn, today(), min, max, isDisabled(iso), format(iso), formatExample, invalidReason (null, "out-of-range" or "unavailable"), disabled and readOnly.',
+  },
+];

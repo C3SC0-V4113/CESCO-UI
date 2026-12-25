@@ -2,7 +2,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 type FormCase = {
   library: 'react-hook-form' | 'tanstack-form' | 'formisch';
-  component: 'phone-input' | 'password-input' | 'multi-select' | 'number-field' | 'money-field';
+  component:
+    | 'phone-input'
+    | 'password-input'
+    | 'multi-select'
+    | 'number-field'
+    | 'money-field'
+    | 'date-picker';
   label: string;
   output: string;
   invalid: (control: Locator, page: Page) => Promise<void>;
@@ -62,22 +68,34 @@ const amount = {
   fill: async (control: Locator) => control.fill('12.34'),
 } as const;
 
+const due = {
+  component: 'date-picker',
+  label: 'Due date',
+  output: 'due date submitted (2026-06-15)',
+  invalid: async (control: Locator) => control.fill('2030-01-01'),
+  invalidMessage: 'Choose a date in 2026 or earlier.',
+  fill: async (control: Locator) => control.fill('2026-06-15'),
+} as const;
+
 const cases: FormCase[] = [
   { library: 'react-hook-form', ...phone },
   { library: 'react-hook-form', ...password },
   { library: 'react-hook-form', ...teams },
   { library: 'react-hook-form', ...quantity },
   { library: 'react-hook-form', ...amount },
+  { library: 'react-hook-form', ...due },
   { library: 'tanstack-form', ...phone },
   { library: 'tanstack-form', ...password },
   { library: 'tanstack-form', ...teams },
   { library: 'tanstack-form', ...quantity },
   { library: 'tanstack-form', ...amount },
+  { library: 'tanstack-form', ...due },
   { library: 'formisch', ...phone },
   { library: 'formisch', ...password },
   { library: 'formisch', ...teams },
   { library: 'formisch', ...quantity },
   { library: 'formisch', ...amount },
+  { library: 'formisch', ...due },
 ];
 
 function getControl(example: Locator, component: string, label: string) {
@@ -206,6 +224,7 @@ for (const component of [
   'multi-select',
   'number-field',
   'money-field',
+  'date-picker',
 ]) {
   test(`${component} docs link to the forms guide`, async ({ page }) => {
     await page.goto(`/components/base/${component}`);
@@ -218,5 +237,36 @@ for (const component of [
       page.waitForURL(/\/forms$/),
       page.getByRole('link', { name: 'Read the Forms guide' }).click(),
     ]);
+  });
+}
+
+for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
+  test(`date-picker submits the typed date when Enter submits the form with ${library}`, async ({
+    page,
+  }) => {
+    const example = await openExample(page, `date-picker-${library}`);
+    const control = example.getByLabel('Due date', { exact: true });
+    await control.click();
+    await control.pressSequentially('3/4/2026');
+    await page.keyboard.press('Enter');
+    await expect(example.getByLabel('Submitted values')).toContainText('2026-03-04');
+    await expect(control).toHaveValue('03/04/2026');
+  });
+}
+
+for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
+  test(`date-picker submits with one pointer click after the error is fixed with ${library}`, async ({
+    page,
+  }) => {
+    const example = await openExample(page, `date-picker-${library}`);
+    const control = example.getByLabel('Due date', { exact: true });
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByRole('alert')).toBeVisible();
+    await control.click();
+    await control.pressSequentially('6/15/2026');
+    // The error goes away while typing, before blur, so the button does not move under the click.
+    await expect(example.getByRole('alert')).toHaveCount(0);
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByLabel('Submitted values')).toContainText('2026-06-15');
   });
 }

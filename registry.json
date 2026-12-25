@@ -153,6 +153,11 @@
       "registryDependencies": ["input-group", "button"],
       "files": [
         {
+          "path": "registry/shared/hooks/use-default-locale.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-default-locale.ts"
+        },
+        {
           "path": "registry/shared/lib/number-format.ts",
           "type": "registry:lib",
           "target": "lib/number-format.ts"
@@ -295,6 +300,78 @@
           "target": "components/truncated-text.tsx"
         }
       ]
+    },
+    {
+      "name": "date-picker",
+      "type": "registry:component",
+      "title": "Date Picker",
+      "description": "A compound date picker with locale-aware typed entry, a calendar dialog, presets and an ISO YYYY-MM-DD | null value.",
+      "dependencies": ["cn"],
+      "dependenciesByBase": {
+        "base": ["@base-ui/react", "react-day-picker", "date-fns"],
+        "radix": ["radix-ui", "react-day-picker", "date-fns"],
+        "aria": ["react-aria-components", "@internationalized/date"]
+      },
+      "registryDependencies": ["button", "calendar", "input-group", "popover"],
+      "files": [
+        {
+          "path": "registry/shared/hooks/use-default-locale.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-default-locale.ts"
+        },
+        {
+          "path": "registry/shared/hooks/use-hydrated.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-hydrated.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-iso.ts",
+          "type": "registry:lib",
+          "target": "lib/date-iso.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-intl.ts",
+          "type": "registry:lib",
+          "target": "lib/date-intl.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-presets.ts",
+          "type": "registry:lib",
+          "target": "lib/date-presets.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-picker-labels.ts",
+          "type": "registry:lib",
+          "target": "lib/date-picker-labels.ts"
+        },
+        {
+          "path": "registry/shared/components/date-picker.tsx",
+          "type": "registry:component",
+          "target": "components/date-picker/date-picker-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/date-picker/date-picker.tsx",
+          "type": "registry:component",
+          "target": "components/date-picker/index.tsx"
+        }
+      ],
+      "filesByBase": {
+        "base": [
+          {
+            "path": "registry/shared/components/date-picker-rdp.ts",
+            "type": "registry:component",
+            "target": "components/date-picker/date-picker-rdp.ts"
+          }
+        ],
+        "radix": [
+          {
+            "path": "registry/shared/components/date-picker-rdp.ts",
+            "type": "registry:component",
+            "target": "components/date-picker/date-picker-rdp.ts"
+          }
+        ],
+        "aria": []
+      }
     }
   ]
 }

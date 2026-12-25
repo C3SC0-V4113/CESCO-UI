@@ -11,16 +11,19 @@ import {
 } from '@/app/components/_docs/code';
 import { defineExamples } from '@/app/components/_docs/types';
 
+import DatePickerFormisch from './_examples/formisch/date-picker';
 import MoneyFieldFormisch from './_examples/formisch/money-field';
 import MultiSelectFormisch from './_examples/formisch/multi-select';
 import NumberFieldFormisch from './_examples/formisch/number-field';
 import PasswordInputFormisch from './_examples/formisch/password-input';
 import PhoneInputFormisch from './_examples/formisch/phone-input';
+import DatePickerReactHookForm from './_examples/react-hook-form/date-picker';
 import MoneyFieldReactHookForm from './_examples/react-hook-form/money-field';
 import MultiSelectReactHookForm from './_examples/react-hook-form/multi-select';
 import NumberFieldReactHookForm from './_examples/react-hook-form/number-field';
 import PasswordInputReactHookForm from './_examples/react-hook-form/password-input';
 import PhoneInputReactHookForm from './_examples/react-hook-form/phone-input';
+import DatePickerTanStackForm from './_examples/tanstack-form/date-picker';
 import MoneyFieldTanStackForm from './_examples/tanstack-form/money-field';
 import MultiSelectTanStackForm from './_examples/tanstack-form/multi-select';
 import NumberFieldTanStackForm from './_examples/tanstack-form/number-field';
@@ -60,6 +63,13 @@ const reactHookForm = defineExamples({
     source: readFormExampleSource('react-hook-form', 'number-field'),
     preview: <NumberFieldReactHookForm />,
   },
+  'date-picker-react-hook-form': {
+    title: 'Date Picker',
+    description:
+      'Validate an ISO date in 2026 with Zod. Empty is null, and the field ref focuses the input on error.',
+    source: readFormExampleSource('react-hook-form', 'date-picker'),
+    preview: <DatePickerReactHookForm />,
+  },
   'money-field-react-hook-form': {
     title: 'Money Field',
     description: 'Store integer cents and validate the range. Empty is null.',
@@ -93,6 +103,12 @@ const tanstackForm = defineExamples({
     source: readFormExampleSource('tanstack-form', 'number-field'),
     preview: <NumberFieldTanStackForm />,
   },
+  'date-picker-tanstack-form': {
+    title: 'Date Picker',
+    description: 'Validate an ISO date in 2026 with Zod on submit. Empty is null.',
+    source: readFormExampleSource('tanstack-form', 'date-picker'),
+    preview: <DatePickerTanStackForm />,
+  },
   'money-field-tanstack-form': {
     title: 'Money Field',
     description: 'Store integer cents and validate the range. Empty is null.',
@@ -125,6 +141,12 @@ const formisch = defineExamples({
     description: 'Require a number between 1 and 99. Empty is null, never NaN.',
     source: readFormExampleSource('formisch', 'number-field'),
     preview: <NumberFieldFormisch />,
+  },
+  'date-picker-formisch': {
+    title: 'Date Picker',
+    description: 'Validate an ISO date in 2026 with Valibot. Empty is null.',
+    source: readFormExampleSource('formisch', 'date-picker'),
+    preview: <DatePickerFormisch />,
   },
   'money-field-formisch': {
     title: 'Money Field',
