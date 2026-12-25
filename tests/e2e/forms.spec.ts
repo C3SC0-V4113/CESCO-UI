@@ -264,8 +264,11 @@ for (const { library } of cases.filter(({ component }) => component === 'label-p
     await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden();
     await expect(example.getByRole('button', { name: 'Remove Perf' })).toBeVisible();
-    // The dialog has its own form: the form around the picker was not submitted.
-    await expect(example.getByLabel('Submitted values')).toHaveCount(0);
+    // The dialog has its own form: the form around the picker is not submitted. A submit shows its
+    // values within a few frames, so the region must stay absent for a whole window, not just once.
+    await expect(async () => {
+      await expect(example.getByLabel('Submitted values')).toBeAttached({ timeout: 250 });
+    }).not.toPass({ timeout: 1500 });
     await example.getByRole('button', { name: 'Submit' }).click();
     await expect(example.getByLabel('Submitted values')).toContainText('label-perf');
   });

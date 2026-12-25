@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { auditAccessibility } from './helpers/axe';
 
@@ -15,6 +15,30 @@ async function waitForExample(page: Page, id: string) {
     'true'
   );
   return example;
+}
+
+// Shift+Tab from the last swatch goes back to the name and Tab returns to the swatch. Radix on
+// Firefox is the exception: its RovingFocusGroup keeps Shift+Tab on the checked swatch, also in a
+// plain vendored RadioGroup outside any dialog, so there Tab forward is the only way out.
+async function shiftTabBackToName(
+  page: Page,
+  dialog: Locator,
+  name: Locator,
+  baseId: string,
+  browserName: string
+) {
+  if (baseId === 'radix' && browserName === 'firefox') {
+    test.info().annotations.push({
+      type: 'upstream',
+      description:
+        'Firefox + Radix RadioGroup: Shift+Tab does not leave the group (https://github.com/radix-ui/primitives, RovingFocusGroup)',
+    });
+    return;
+  }
+  await page.keyboard.press('Shift+Tab');
+  await expect(name).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('radio', { name: 'Color 7' })).toBeFocused();
 }
 
 for (const base of bases) {
@@ -98,6 +122,7 @@ for (const base of bases) {
 
     test('creates a label with the keyboard only and returns focus to the field', async ({
       page,
+      browserName,
     }) => {
       const fixture = await openFixture(page);
       const input = fixture.getByRole('combobox', { name: `${base.label} labels` });
@@ -110,6 +135,7 @@ for (const base of bases) {
       const name = dialog.getByRole('textbox', { name: 'Name' });
       await expect(name).toBeFocused();
       await expect(name).toHaveValue('Perf');
+      await expect(dialog).toHaveAccessibleDescription('Give the label a name and a color.');
       // Tab goes to the checked swatch (one tab stop) and the arrows pick another color.
       await page.keyboard.press('Tab');
       const colorName = dialog.locator('[data-slot="label-picker-color-name"]');
@@ -130,6 +156,7 @@ for (const base of bases) {
       // Wraps from the first swatch to the last.
       await expect(colorName).toHaveText('Color 7');
       await expect(dialog.getByRole('radio', { name: 'Color 7' })).toBeFocused();
+      await shiftTabBackToName(page, dialog, name, base.id, browserName);
       // Tab leaves the swatches for the custom color, Cancel and then Create, which Enter activates.
       await page.keyboard.press('Tab');
       await expect(dialog.getByRole('textbox', { name: 'Custom color' })).toBeFocused();
@@ -146,6 +173,25 @@ for (const base of bases) {
       );
       // Creating from the dialog is not a submit of the form around the picker.
       await expect(page.getByLabel(`${base.label} submits`)).toHaveText('0');
+    });
+
+    test('goes back to a swatch when the custom hex is cleared', async ({ page }) => {
+      const fixture = await openFixture(page);
+      await fixture.getByRole('button', { name: `New ${base.label} label` }).click();
+      const dialog = dialogOf(page);
+      const custom = dialog.getByRole('textbox', { name: 'Custom color' });
+      const colorName = dialog.locator('[data-slot="label-picker-color-name"]');
+      await expect(colorName).toHaveText('Color 3');
+      await custom.fill('3b82f6');
+      await expect(colorName).toHaveText('3b82f6');
+      await custom.fill('');
+      await expect(colorName).toHaveText('Color 3');
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('Cleared');
+      await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByLabel(`${base.label} drafts`)).toHaveText(
+        '[{"name":"Cleared","color":{"token":"chart-3"}}]'
+      );
     });
 
     test('opens from a button, closes with Escape and returns focus to the button', async ({

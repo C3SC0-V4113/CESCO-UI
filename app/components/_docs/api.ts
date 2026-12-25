@@ -882,21 +882,21 @@ export const labelPickerApi: ApiProp[] = [
     type: '(open: boolean) => void',
     defaultValue: 'undefined',
     description:
-      'A dialog to create a label with a name and a color. Mount it inside the root; it needs onCreate. With it mounted the Create row opens the dialog (name prefilled) instead of creating right away. Validates an empty or taken name, shows a pending state, and stays open with an error if onCreate rejects. It cannot be dismissed while pending. Calls onOpenChange after it opened or closed.',
+      'A dialog to create a label with a name and a color. Mount it inside the root; it needs onCreate. With it mounted the Create row opens the dialog (name prefilled) instead of creating right away. Validates an empty name and a name already in the options (with server search the options hold only the matches, so let onCreate reject a taken name as well), shows a pending state, and stays open with an error if onCreate rejects. It cannot be dismissed while pending. Calls onOpenChange after it opened or closed.',
   },
   {
     name: 'LabelPickerCreateTrigger children',
-    type: 'ReactNode (and the Button props)',
+    type: 'ReactNode (and className)',
     defaultValue: 'labels.createTrigger',
     description:
-      'A button that opens the Create dialog. Focus returns to it when the dialog closes.',
+      'A button that opens the Create dialog. It accepts children and className only, and is disabled with the root. Focus returns to it when the dialog closes.',
   },
   {
-    name: 'LabelColorPicker value / defaultValue / onValueChange',
-    type: 'LabelColor / LabelColor / (color: LabelColor) => void',
-    defaultValue: 'the next palette color',
+    name: 'LabelColorPicker value / defaultValue / onValueChange / labels / palette',
+    type: 'LabelColor / LabelColor / (color: LabelColor) => void / Partial<labels> / PaletteEntry[]',
+    defaultValue: 'the next palette color, the root labels and palette',
     description:
-      'A radio group of the palette swatches, named with labels.colorName. Controlled or uncontrolled. Also disabled. Children (LabelColorCustom) render under the swatches.',
+      'A radio group of the palette swatches, named with labels.colorName. Controlled or uncontrolled. Outside a root, pass labels and palette here; inside one they layer over the root. Children (LabelColorCustom) render under the swatches.',
   },
   {
     name: 'LabelColorCustom',
@@ -907,7 +907,7 @@ export const labelPickerApi: ApiProp[] = [
   },
   {
     name: 'labels (Create dialog and color picker)',
-    type: 'createTrigger, createTitle, createDescription, nameLabel, colorLabel, colorName(entry), customColorLabel, customColorHint, invalidHex, createCancel, createSubmit, createPending, nameRequired, nameTaken(name), createError(name)',
+    type: 'createTrigger, createTitle, createDescription, nameLabel, colorLabel, colorName(entry), customColorLabel, customColorHint, customColorPlaceholder, invalidHex, createCancel, createSubmit, createPending, nameRequired, nameTaken(name), createError(name)',
     defaultValue: 'English strings',
     description:
       'Every string of the dialog and the color picker. Pass them in the root labels. The default colorName is the palette entry name.',
