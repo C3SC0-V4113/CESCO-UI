@@ -1,22 +1,30 @@
 'use client';
 
 import { cn } from 'cn';
-import { type ReactNode } from 'react';
-import { Separator, ToggleButton, Toolbar, Button } from 'react-aria-components';
+import { useRef, type ReactNode } from 'react';
+import { Dialog, Separator, ToggleButton, Toolbar, Button } from 'react-aria-components';
 
-import { buttonVariants } from '@/registry/bases/aria/ui/button';
+import { Button as UiButton, buttonVariants } from '@/registry/bases/aria/ui/button';
+import { Field, FieldError, FieldLabel } from '@/registry/bases/aria/ui/field';
+import { Input } from '@/registry/bases/aria/ui/input';
+import { Popover } from '@/registry/bases/aria/ui/popover';
 import { Tooltip, TooltipTrigger } from '@/registry/bases/aria/ui/tooltip';
 import {
   RichTextActionHint,
   RichTextActionIcon,
+  RichTextLinkIcon,
   RichTextEditorContent,
   RichTextEditorInput,
   RichTextEditorRoot,
   useRichTextAction,
   useRichTextEditor,
+  useRichTextLink,
   useRichTextToolbar,
 } from '@/registry/shared/components/rich-text-editor';
-import { type RichTextAction } from '@/registry/shared/lib/rich-text-editor';
+import {
+  type RichTextAction,
+  type RichTextHeadingLevel,
+} from '@/registry/shared/lib/rich-text-editor';
 
 export { RichTextEditorContent, RichTextEditorInput, RichTextEditorRoot, useRichTextEditor };
 export type {
@@ -29,6 +37,7 @@ export type {
   RichTextAction,
   RichTextEditorLabels,
   RichTextFeature,
+  RichTextHeadingLevel,
 } from '@/registry/shared/lib/rich-text-editor';
 
 type RichTextEditorToolbarProps = {
@@ -112,7 +121,7 @@ function ActionButton({
 }: RichTextEditorActionProps & { action: RichTextAction }) {
   const state = useRichTextAction(action, ariaLabel);
   if (!state.supported) return null;
-  const slot = state.isToggle ? 'rich-text-editor-mark-button' : 'rich-text-editor-history-button';
+  const slot = state.slot;
   const buttonClassName = cn(
     buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
     // Pressed adds a foreground border and a fill, so it does not rely on color alone (1.4.11).
@@ -192,10 +201,135 @@ function RichTextEditorRedo(props: RichTextEditorActionProps) {
   return <ActionButton action="redo" {...props} />;
 }
 
+function RichTextEditorBulletList(props: RichTextEditorActionProps) {
+  return <ActionButton action="bulletList" {...props} />;
+}
+
+function RichTextEditorOrderedList(props: RichTextEditorActionProps) {
+  return <ActionButton action="orderedList" {...props} />;
+}
+
+function RichTextEditorBlockquote(props: RichTextEditorActionProps) {
+  return <ActionButton action="blockquote" {...props} />;
+}
+
+const HEADING_ACTIONS = { 1: 'heading1', 2: 'heading2', 3: 'heading3' } as const;
+
+type RichTextEditorHeadingProps = RichTextEditorActionProps & {
+  /** The heading level this button toggles. */
+  level: RichTextHeadingLevel;
+};
+
+function RichTextEditorHeading({ level, ...props }: RichTextEditorHeadingProps) {
+  return <ActionButton action={HEADING_ACTIONS[level]} {...props} />;
+}
+
+/**
+ * A button that opens a popover with an address field. Apply and Enter set the link on the
+ * selection, or insert the address as a new link when nothing is selected; Remove appears when the
+ * selection is in a link. Escape and Apply return focus to the text.
+ */
+function RichTextEditorLink({
+  'aria-label': ariaLabel,
+  className,
+  children,
+}: RichTextEditorActionProps) {
+  const link = useRichTextLink(ariaLabel);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  if (!link.supported) return null;
+  // React Aria Components do not forward `aria-keyshortcuts`, so it is set on the element itself.
+  const setKeyShortcuts = (node: HTMLButtonElement | null) => {
+    triggerRef.current = node;
+    if (!node) return;
+    if (link.ariaKeyShortcuts) node.setAttribute('aria-keyshortcuts', link.ariaKeyShortcuts);
+    else node.removeAttribute('aria-keyshortcuts');
+  };
+  return (
+    <>
+      <TooltipTrigger delay={500}>
+        <Button
+          ref={setKeyShortcuts}
+          data-slot="rich-text-editor-link"
+          data-action="link"
+          data-active={link.active ? '' : undefined}
+          aria-label={link.label}
+          aria-haspopup="dialog"
+          aria-expanded={link.open}
+          isDisabled={link.disabled}
+          onPress={() => {
+            // React Aria restores focus to the element that had it when the popover opened. That
+            // is the text, not this button, so move there first.
+            link.focusTextNow();
+            link.openPopover();
+          }}
+          className={cn(
+            buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+            // An active link adds a foreground border and a fill, so it does not rely on color alone (1.4.11).
+            'data-active:border-foreground data-active:bg-muted data-active:text-foreground',
+            className
+          )}
+        >
+          {children ?? <RichTextLinkIcon />}
+        </Button>
+        <Tooltip>
+          <RichTextActionHint label={link.label} keys={link.shortcutKeys} />
+        </Tooltip>
+      </TooltipTrigger>
+      <Popover
+        triggerRef={triggerRef}
+        isOpen={link.open}
+        onOpenChange={link.onOpenChange}
+        placement="bottom start"
+        data-rich-text-editor-popover=""
+        className="motion-reduce:animate-none! motion-reduce:transition-none!"
+      >
+        <Dialog aria-label={link.label} className="flex flex-col gap-2.5 outline-hidden">
+          <div className="flex flex-col gap-2.5" onKeyDown={link.onContentKeyDown}>
+            <Field data-invalid={link.invalid ? '' : undefined}>
+              <FieldLabel htmlFor={link.inputId}>{link.labels.linkUrl}</FieldLabel>
+              <Input
+                id={link.inputId}
+                value={link.value}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                inputMode="url"
+                aria-invalid={link.invalid || undefined}
+                aria-describedby={link.invalid ? link.errorId : undefined}
+                onChange={(event) => link.onValueChange(event.target.value)}
+                onKeyDown={link.onInputKeyDown}
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              {link.invalid ? (
+                <FieldError id={link.errorId}>{link.labels.linkInvalid}</FieldError>
+              ) : null}
+            </Field>
+            <div className="flex justify-end gap-2">
+              {link.canRemove ? (
+                <UiButton type="button" variant="outline" size="sm" onPress={link.remove}>
+                  {link.labels.linkRemove}
+                </UiButton>
+              ) : null}
+              <UiButton type="button" size="sm" onPress={link.apply}>
+                {link.labels.linkApply}
+              </UiButton>
+            </div>
+          </div>
+        </Dialog>
+      </Popover>
+    </>
+  );
+}
+
 export {
+  RichTextEditorBlockquote,
   RichTextEditorBold,
+  RichTextEditorBulletList,
   RichTextEditorCode,
+  RichTextEditorHeading,
   RichTextEditorItalic,
+  RichTextEditorLink,
+  RichTextEditorOrderedList,
   RichTextEditorRedo,
   RichTextEditorSeparator,
   RichTextEditorStrike,

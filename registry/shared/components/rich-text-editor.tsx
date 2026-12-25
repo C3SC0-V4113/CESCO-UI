@@ -1,10 +1,14 @@
 'use client';
 
 import { createDocument, type Editor, type Extensions } from '@tiptap/core';
+import { Blockquote } from '@tiptap/extension-blockquote';
 import { Bold } from '@tiptap/extension-bold';
 import { Code } from '@tiptap/extension-code';
 import { Document } from '@tiptap/extension-document';
+import { Heading } from '@tiptap/extension-heading';
 import { Italic } from '@tiptap/extension-italic';
+import { Link } from '@tiptap/extension-link';
+import { BulletList, ListItem, OrderedList } from '@tiptap/extension-list';
 import { Paragraph } from '@tiptap/extension-paragraph';
 import { Strike } from '@tiptap/extension-strike';
 import { Text } from '@tiptap/extension-text';
@@ -19,6 +23,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -37,6 +42,9 @@ import {
   RICH_TEXT_ACTION_FEATURE,
   isRichTextDocEmpty,
   normalizeRichTextFeatures,
+  isAllowedRichTextUri,
+  normalizeRichTextLinkInput,
+  richTextActionSlot,
   richTextAriaKeyShortcuts,
   richTextShortcutKeys,
   unknownRichTextFeatures,
@@ -105,6 +113,8 @@ type RichTextEditorContextValue = {
   setContentAttributes: (attributes: ContentAttributes) => void;
   focus: () => void;
   reset: () => void;
+  /** Registers what Mod+K runs. Returns the cleanup. Only the link part uses it. */
+  registerLinkOpener: (open: () => void) => () => void;
 };
 
 const RichTextEditorContext = createContext<RichTextEditorContextValue | null>(null);
@@ -118,17 +128,61 @@ export function useRichTextEditorContext() {
   return context;
 }
 
-const MARK_EXTENSIONS = {
-  bold: Bold,
-  italic: Italic,
-  underline: Underline,
-  strike: Strike,
-  code: Code,
-  history: UndoRedo,
-} as const;
+// A list item holds one paragraph and the lists do not nest, so Tab is never taken by the editor
+// and always moves focus on. Enter splits the item; Enter on an empty item leaves the list.
+const FlatListItem = ListItem.extend({
+  content: 'paragraph',
+  addKeyboardShortcuts() {
+    return { Enter: () => this.editor.commands.splitListItem(this.name) };
+  },
+});
+
+// No click navigation inside the text, no autolink and no link-on-paste: a link exists only when
+// the user applies one in the popover, and every address must pass the protocol allow-list, also
+// when it comes from loaded or pasted HTML.
+const SafeLink = Link.extend({
+  // Only the address is read from HTML. A pasted target, rel or class is ignored, so every link is
+  // written with the same rel and never opens a window.
+  addAttributes() {
+    return {
+      href: { default: null },
+      rel: {
+        default: 'noopener noreferrer nofollow',
+        parseHTML: () => 'noopener noreferrer nofollow',
+      },
+    };
+  },
+}).configure({
+  openOnClick: false,
+  autolink: false,
+  linkOnPaste: false,
+  enableClickSelection: true,
+  isAllowedUri: (url) => isAllowedRichTextUri(url),
+  // The defaults add target="_blank"; the rel comes from the attribute above.
+  HTMLAttributes: { target: null, rel: null, class: null },
+});
+
+const FEATURE_EXTENSIONS: Record<RichTextFeature, Extensions> = {
+  bold: [Bold],
+  italic: [Italic],
+  underline: [Underline],
+  strike: [Strike],
+  code: [Code],
+  history: [UndoRedo],
+  bulletList: [BulletList, FlatListItem],
+  orderedList: [OrderedList, FlatListItem],
+  blockquote: [Blockquote],
+  heading: [Heading.configure({ levels: [1, 2, 3] })],
+  link: [SafeLink],
+};
 
 function createExtensions(features: readonly RichTextFeature[]): Extensions {
-  return [Document, Paragraph, Text, ...features.map((feature) => MARK_EXTENSIONS[feature])];
+  const extensions: Extensions = [Document, Paragraph, Text];
+  // The list item is shared by both lists and must be added once.
+  for (const extension of new Set(features.flatMap((feature) => FEATURE_EXTENSIONS[feature]))) {
+    extensions.push(extension);
+  }
+  return extensions;
 }
 
 /** The canonical value: `''` for a document without content, otherwise the editor's HTML. */
@@ -160,6 +214,10 @@ function replaceDocument(editor: Editor, html: string) {
 }
 
 const EMPTY_ATTRIBUTES: ContentAttributes = {};
+
+/** Marks the portaled link popover, so moving focus into it is not a blur of the widget. */
+const POPOVER_SELECTOR = '[data-rich-text-editor-popover]';
+export const RICH_TEXT_POPOVER_ATTRIBUTE = 'data-rich-text-editor-popover';
 
 function sameAttributes(a: ContentAttributes, b: ContentAttributes) {
   const keys = Object.keys(a);
@@ -198,7 +256,29 @@ function RichTextEditorEngine({
   const extensions = useMemo(() => createExtensions(features), [features]);
   // The editor starts from the value of the first render. Later values are applied by the sync below.
   const [initialContent] = useState(() => valueProp ?? internalValue);
-  const editorProps = useMemo(() => ({ attributes: contentAttributes }), [contentAttributes]);
+  const linkOpener = useRef<(() => void) | null>(null);
+  const editorProps = useMemo(
+    () => ({
+      attributes: contentAttributes,
+      handleKeyDown: (_view: unknown, event: globalThis.KeyboardEvent) => {
+        // Mod+K opens the link popover, only while a link part is mounted to receive it.
+        const isMac = /Mac|iP(hone|[oa]d)/.test(navigator.platform);
+        const mod = isMac ? event.metaKey : event.ctrlKey;
+        if (!mod || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'k') return false;
+        if (!linkOpener.current) return false;
+        event.preventDefault();
+        linkOpener.current();
+        return true;
+      },
+    }),
+    [contentAttributes]
+  );
+  const registerLinkOpener = useCallback((open: () => void) => {
+    linkOpener.current = open;
+    return () => {
+      if (linkOpener.current === open) linkOpener.current = null;
+    };
+  }, []);
   const labels = useMemo(
     () => ({ ...DEFAULT_RICH_TEXT_EDITOR_LABELS, ...labelsProp }),
     [labelsProp]
@@ -294,6 +374,10 @@ function RichTextEditorEngine({
 
   const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (rootRef.current?.contains(event.relatedTarget)) return;
+    // The link popover is portaled out of the root, but it is part of the widget.
+    if (event.relatedTarget instanceof Element && event.relatedTarget.closest(POPOVER_SELECTOR)) {
+      return;
+    }
     onBlur?.(event);
   };
 
@@ -316,6 +400,7 @@ function RichTextEditorEngine({
       setContentAttributes: updateContentAttributes,
       focus,
       reset,
+      registerLinkOpener,
     }),
     [
       editor,
@@ -333,6 +418,7 @@ function RichTextEditorEngine({
       updateContentAttributes,
       focus,
       reset,
+      registerLinkOpener,
     ]
   );
 
@@ -406,23 +492,44 @@ const NO_ACTIONS: Record<RichTextAction, boolean> = {
   code: false,
   undo: false,
   redo: false,
+  bulletList: false,
+  orderedList: false,
+  blockquote: false,
+  heading1: false,
+  heading2: false,
+  heading3: false,
 };
 
-const MARK_NAMES = {
-  bold: 'bold',
-  italic: 'italic',
-  underline: 'underline',
-  strike: 'strike',
-  code: 'code',
-} as const;
+/** Whether the format of a toggle action is on at the selection. */
+function isActionActive(editor: Editor, action: RichTextAction) {
+  switch (action) {
+    case 'bold':
+    case 'italic':
+    case 'underline':
+    case 'strike':
+    case 'code':
+    case 'bulletList':
+    case 'orderedList':
+    case 'blockquote':
+      return editor.isActive(action);
+    case 'heading1':
+      return editor.isActive('heading', { level: 1 });
+    case 'heading2':
+      return editor.isActive('heading', { level: 2 });
+    case 'heading3':
+      return editor.isActive('heading', { level: 3 });
+    case 'undo':
+    case 'redo':
+      return false;
+  }
+}
 
 function readActive(editor: Editor, features: readonly RichTextFeature[]) {
   const active = { ...NO_ACTIONS };
   const enabled = new Set(features);
-  for (const [action, name] of Object.entries(MARK_NAMES)) {
-    if (enabled.has(RICH_TEXT_ACTION_FEATURE[action as keyof typeof MARK_NAMES])) {
-      active[action as keyof typeof MARK_NAMES] = editor.isActive(name);
-    }
+  for (const action of Object.keys(NO_ACTIONS) as RichTextAction[]) {
+    if (enabled.has(RICH_TEXT_ACTION_FEATURE[action]))
+      active[action] = isActionActive(editor, action);
   }
   return active;
 }
@@ -455,6 +562,18 @@ function runEditorAction(editor: Editor, action: RichTextAction) {
       return chain.undo().run();
     case 'redo':
       return chain.redo().run();
+    case 'bulletList':
+      return chain.toggleBulletList().run();
+    case 'orderedList':
+      return chain.toggleOrderedList().run();
+    case 'blockquote':
+      return chain.toggleBlockquote().run();
+    case 'heading1':
+      return chain.toggleHeading({ level: 1 }).run();
+    case 'heading2':
+      return chain.toggleHeading({ level: 2 }).run();
+    case 'heading3':
+      return chain.toggleHeading({ level: 3 }).run();
   }
 }
 
@@ -524,14 +643,14 @@ export function useRichTextEditor(): RichTextEditorState {
     canRun: (action) =>
       context.editable &&
       features.includes(RICH_TEXT_ACTION_FEATURE[action]) &&
-      (isMarkAction(action) || (state?.can[action] ?? false)),
+      (isToggleAction(action) || (state?.can[action] ?? false)),
     run,
     focus: context.focus,
     getText: () => (editor && !editor.isDestroyed ? editor.getText() : ''),
   };
 }
 
-function isMarkAction(action: RichTextAction) {
+function isToggleAction(action: RichTextAction) {
   return action !== 'undo' && action !== 'redo';
 }
 
@@ -553,8 +672,10 @@ export type RichTextActionState = {
   /** False when the root does not have the feature. The part should render nothing. */
   supported: boolean;
   label: string;
-  /** True for the mark actions, which are toggle buttons with `aria-pressed`. */
+  /** True for every action but Undo and Redo: toggle buttons with `aria-pressed`. */
   isToggle: boolean;
+  /** The `data-slot` of the button. */
+  slot: string;
   pressed: boolean;
   disabled: BooleanProp;
   /** The keys to show in the tooltip, or null until the platform is known. */
@@ -570,7 +691,7 @@ export function useRichTextAction(action: RichTextAction, ariaLabel?: string): R
   const { editor, features, labels, editable, ready } = context;
   const feature = RICH_TEXT_ACTION_FEATURE[action];
   const supported = features.includes(feature);
-  const isToggle = isMarkAction(action);
+  const isToggle = isToggleAction(action);
   const isMac = usePlatformIsMac();
 
   useEffect(() => {
@@ -586,7 +707,7 @@ export function useRichTextAction(action: RichTextAction, ariaLabel?: string): R
     selector: ({ editor: current }) => {
       if (!current || !supported) return null;
       return {
-        pressed: isToggle ? current.isActive(MARK_NAMES[action as keyof typeof MARK_NAMES]) : false,
+        pressed: isToggle ? isActionActive(current, action) : false,
         canRun: isToggle ? true : action === 'undo' ? current.can().undo() : current.can().redo(),
       };
     },
@@ -605,11 +726,189 @@ export function useRichTextAction(action: RichTextAction, ariaLabel?: string): R
     supported,
     label: ariaLabel ?? labels[action],
     isToggle,
+    slot: richTextActionSlot(action),
     pressed: state?.pressed ?? false,
     disabled: !ready || !editable || !(state?.canRun ?? false),
     shortcutKeys: isMac === null ? null : richTextShortcutKeys(action, isMac),
     ariaKeyShortcuts: isMac === null ? undefined : richTextAriaKeyShortcuts(action, isMac),
     run,
+  };
+}
+
+/** What the link button and its popover need, shared by every base. */
+export type RichTextLinkState = {
+  /** False when the root does not have the `link` feature. The part should render nothing. */
+  supported: boolean;
+  label: string;
+  /** True when the selection is inside a link. */
+  active: boolean;
+  disabled: BooleanProp;
+  shortcutKeys: string[] | null;
+  ariaKeyShortcuts: string | undefined;
+  open: boolean;
+  /** Pass to the popover. Closing moves focus back to the text. */
+  onOpenChange: (open: boolean) => void;
+  /** Opens the popover for the current selection. */
+  openPopover: () => void;
+  /** The text of the URL field. */
+  value: string;
+  onValueChange: (value: string) => void;
+  /** True after an apply with an empty address or a protocol that is not allowed. */
+  invalid: boolean;
+  /** Ids for the field: the input, and the error the input points to. */
+  inputId: string;
+  errorId: string;
+  labels: Pick<RichTextEditorLabels, 'linkUrl' | 'linkApply' | 'linkRemove' | 'linkInvalid'>;
+  /** True when there is a link to remove. */
+  canRemove: boolean;
+  apply: () => void;
+  remove: () => void;
+  /** Enter applies. Everything else stays inside the popover. */
+  onInputKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+  /** Gives the text focus again. Used as the focus return of the popover. */
+  focusText: () => void;
+  /**
+   * Moves focus to the text now, not on the next frame. A popover that saves the focused element
+   * when it opens and restores it on close can be made to restore the text instead.
+   */
+  focusTextNow: () => void;
+  /** Keeps keys typed in the popover away from the toolbar that contains it. */
+  onContentKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+};
+
+/** The state and handlers of the link button and its popover. */
+export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
+  const context = useRichTextEditorContext();
+  const { editor, features, labels, editable, ready, registerLinkOpener } = context;
+  const supported = features.includes('link');
+  const isMac = usePlatformIsMac();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const inputId = useId();
+  const errorId = useId();
+  // The popover primitives focus their first control themselves, but not reliably when the button
+  // that opened them has a tooltip. The field always receives focus.
+  useEffect(() => {
+    if (!open) return undefined;
+    const frame = requestAnimationFrame(() => document.getElementById(inputId)?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [open, inputId]);
+
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production' && !supported) {
+      console.warn(
+        'The link action needs the "link" feature. Add it to the features of RichTextEditorRoot.'
+      );
+    }
+  }, [supported]);
+
+  const state = useEditorState<{ active: boolean; href: string } | null>({
+    editor,
+    selector: ({ editor: current }) => {
+      if (!current || !supported) return null;
+      const href = current.getAttributes('link').href;
+      return { active: current.isActive('link'), href: typeof href === 'string' ? href : '' };
+    },
+  });
+  const active = state?.active ?? false;
+  const available = ready && editable && supported;
+
+  const openPopover = () => {
+    if (!available) return;
+    setValue(state?.href ?? '');
+    setInvalid(false);
+    setOpen(true);
+  };
+  // Mod+K reaches the latest render through a ref, so the registration never changes.
+  const openRef = useRef(openPopover);
+  useIsomorphicLayoutEffect(() => {
+    openRef.current = openPopover;
+  });
+  useEffect(() => {
+    if (!supported) return undefined;
+    return registerLinkOpener(() => openRef.current());
+  }, [supported, registerLinkOpener]);
+
+  const focusText = () => context.focus();
+  const onOpenChange = (next: boolean) => {
+    if (next) {
+      openPopover();
+      return;
+    }
+    setOpen(false);
+    // Escape, an outside press and Apply all return to the text. A press on another control moves
+    // focus to that control right after.
+    focusText();
+  };
+
+  const apply = () => {
+    if (!editor || editor.isDestroyed || !available) return;
+    const result = normalizeRichTextLinkInput(value);
+    if (!result.ok) {
+      setInvalid(true);
+      return;
+    }
+    const { href } = result;
+    // Focus moves to the text first and at once, so the popover never sees its focused button unmount.
+    editor.view.focus();
+    const chain = editor.chain();
+    if (editor.isActive('link')) {
+      chain.extendMarkRange('link').setLink({ href }).run();
+    } else if (editor.state.selection.empty) {
+      // Nothing is selected, so the address is also the text of the new link.
+      chain
+        .insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] })
+        .run();
+    } else {
+      chain.setLink({ href }).run();
+    }
+    setOpen(false);
+  };
+
+  const remove = () => {
+    if (!editor || editor.isDestroyed || !available) return;
+    editor.view.focus();
+    editor.chain().extendMarkRange('link').unsetLink().run();
+    setOpen(false);
+  };
+
+  return {
+    supported,
+    label: ariaLabel ?? labels.link,
+    active,
+    disabled: !available,
+    shortcutKeys: isMac === null ? null : richTextShortcutKeys('link', isMac),
+    ariaKeyShortcuts: isMac === null ? undefined : richTextAriaKeyShortcuts('link', isMac),
+    open,
+    onOpenChange,
+    openPopover,
+    value,
+    onValueChange: (next) => {
+      setValue(next);
+      setInvalid(false);
+    },
+    invalid,
+    inputId,
+    errorId,
+    labels,
+    canRemove: active,
+    apply,
+    remove,
+    onInputKeyDown: (event) => {
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      apply();
+    },
+    focusText,
+    focusTextNow: () => {
+      if (editor && !editor.isDestroyed && editable) editor.view.focus();
+    },
+    // The popover is rendered inside the toolbar's React tree. Keys typed in its field must not
+    // reach the toolbar, which would move focus between buttons or return it to the text.
+    onContentKeyDown: (event) => {
+      if (event.key !== 'Escape') event.stopPropagation();
+    },
   };
 }
 
@@ -686,7 +985,80 @@ export function RichTextActionIcon({ action }: { action: RichTextAction }) {
           remixicon="RiArrowGoForwardLine"
         />
       );
+    case 'bulletList':
+      return (
+        <IconPlaceholder
+          lucide="ListIcon"
+          tabler="IconList"
+          hugeicons="LeftToRightListBulletIcon"
+          phosphor="ListBulletsIcon"
+          remixicon="RiListUnordered"
+        />
+      );
+    case 'orderedList':
+      return (
+        <IconPlaceholder
+          lucide="ListOrderedIcon"
+          tabler="IconListNumbers"
+          hugeicons="LeftToRightListNumberIcon"
+          phosphor="ListNumbersIcon"
+          remixicon="RiListOrdered"
+        />
+      );
+    case 'blockquote':
+      return (
+        <IconPlaceholder
+          lucide="QuoteIcon"
+          tabler="IconBlockquote"
+          hugeicons="QuoteDownIcon"
+          phosphor="QuotesIcon"
+          remixicon="RiDoubleQuotesL"
+        />
+      );
+    case 'heading1':
+      return (
+        <IconPlaceholder
+          lucide="Heading1Icon"
+          tabler="IconH1"
+          hugeicons="Heading01Icon"
+          phosphor="TextHOneIcon"
+          remixicon="RiH1"
+        />
+      );
+    case 'heading2':
+      return (
+        <IconPlaceholder
+          lucide="Heading2Icon"
+          tabler="IconH2"
+          hugeicons="Heading02Icon"
+          phosphor="TextHTwoIcon"
+          remixicon="RiH2"
+        />
+      );
+    case 'heading3':
+      return (
+        <IconPlaceholder
+          lucide="Heading3Icon"
+          tabler="IconH3"
+          hugeicons="Heading03Icon"
+          phosphor="TextHThreeIcon"
+          remixicon="RiH3"
+        />
+      );
   }
+}
+
+/** The default icon of the link button. */
+export function RichTextLinkIcon() {
+  return (
+    <IconPlaceholder
+      lucide="LinkIcon"
+      tabler="IconLink"
+      hugeicons="Link01Icon"
+      phosphor="LinkIcon"
+      remixicon="RiLink"
+    />
+  );
 }
 
 /** The tooltip text of an action: its name and, once the platform is known, its shortcut. */
@@ -711,6 +1083,8 @@ export function useRichTextToolbar(ariaLabel?: string) {
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       // An open tooltip dismisses itself on the same key and marks the event as handled.
       if (event.key !== 'Escape') return;
+      // The link popover is rendered inside the toolbar's React tree. It handles its own Escape.
+      if (event.target instanceof Element && event.target.closest(POPOVER_SELECTOR)) return;
       event.preventDefault();
       focus();
     },
@@ -768,7 +1142,7 @@ export function RichTextEditorContent({
       'data-slot': 'rich-text-editor-textbox',
       'aria-multiline': 'true',
       class:
-        'relative min-h-24 px-2.5 py-2 text-base break-words whitespace-break-spaces outline-none md:text-sm [font-variant-ligatures:none] [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_p]:m-0',
+        'relative min-h-24 px-2.5 py-2 text-base break-words whitespace-break-spaces outline-none md:text-sm [font-variant-ligatures:none] [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_p]:m-0 [&_h1]:my-1 [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:my-1 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:my-1 [&_h3]:text-lg [&_h3]:font-semibold [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:my-1 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2',
     };
     if (id) next.id = id;
     if (ariaLabelledBy) next['aria-labelledby'] = ariaLabelledBy;
