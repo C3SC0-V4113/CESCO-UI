@@ -1,6 +1,7 @@
 'use client';
 
-import { type ComponentProps, type ReactNode } from 'react';
+import { Radio } from '@base-ui/react/radio';
+import { useId, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 
 import {
   MultiSelectChipList,
@@ -16,19 +17,41 @@ import {
   MultiSelectSearch,
   MultiSelectTrigger,
   MultiSelectValue,
+  useMultiSelect,
   type MultiSelectRootProps,
 } from '@/registry/bases/base/multi-select/multi-select';
+import { Button } from '@/registry/bases/base/ui/button';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/registry/bases/base/ui/dialog';
+import { Input } from '@/registry/bases/base/ui/input';
+import { RadioGroup } from '@/registry/bases/base/ui/radio-group';
+import {
+  CreateFieldError,
+  CreateFormShell,
   LabelChipContent,
+  LabelColorStateProvider,
   LabelItemContent,
   LabelPickerProvider,
   LabelSwatch,
+  useColorOptions,
+  useCreateDialogRoot,
+  useLabelColorPickerState,
+  useLabelColorStateContext,
   useLabelPickerInternals,
   useLabelPickerRoot,
+  useLabelPickerStrings,
   useNextLabelColor,
+  type CreateFormState,
   type LabelPickerRootProps,
 } from '@/registry/shared/components/label-picker';
-import { type Label, type LabelId } from '@/registry/shared/lib/label-palette';
+import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
+import { type Label, type LabelColor, type LabelId } from '@/registry/shared/lib/label-palette';
 
 export { useMultiSelect } from '@/registry/bases/base/multi-select/multi-select';
 export { LabelBadge } from '@/registry/shared/components/label-badge';
@@ -40,6 +63,8 @@ export {
   resolveLabelColor,
 } from '@/registry/shared/lib/label-palette';
 export type {
+  LabelPickerCreateDialogState,
+  LabelPickerCreateLabels,
   LabelPickerLabels,
   LabelPickerManage,
   LabelPickerRootProps,
@@ -179,5 +204,260 @@ export function LabelPickerItem({
     <MultiSelectItem option={option}>
       <LabelItemContent label={label}>{children}</LabelItemContent>
     </MultiSelectItem>
+  );
+}
+
+// A swatch is a radio. The selected one has a solid border and a check, so it does not rely on color.
+// The border of the others is `foreground/40`, which reads on grayscale chart tokens too.
+const optionClass =
+  'group/color relative grid size-7 shrink-0 place-items-center rounded-full border border-foreground/40 bg-(--label-color) outline-none transition-transform duration-150 ease-out hover:border-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-2 data-checked:border-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-safe:active:scale-[0.97] motion-reduce:transition-none';
+const checkClass =
+  'grid size-4 place-items-center rounded-full bg-background text-foreground opacity-0 group-data-checked/color:opacity-100 group-data-checked/color:animate-in group-data-checked/color:fade-in-0 group-data-checked/color:zoom-in-75 group-data-checked/color:duration-150 motion-reduce:animate-none';
+
+/**
+ * Picks a palette color: a radio group of named swatches. Every swatch is named by the palette entry
+ * (`labels.colorName`), the checked one has a solid border and a check, and the name is also shown as
+ * text. Mount `LabelColorCustom` inside it to also accept a hex color.
+ */
+export function LabelColorPicker({
+  value,
+  defaultValue,
+  onValueChange,
+  children,
+}: {
+  value?: LabelColor;
+  defaultValue?: LabelColor;
+  onValueChange?: (color: LabelColor) => void;
+  children?: ReactNode;
+}) {
+  const state = useLabelColorPickerState({ value, defaultValue, onValueChange });
+  const options = useColorOptions();
+  const { colorLabel } = useLabelPickerStrings();
+  const labelId = useId();
+  const selected =
+    options.find((option) => option.entry.token === state.radioValue)?.name ??
+    ('hex' in state.color && state.customText !== '' ? state.customText.trim() : '');
+  return (
+    <LabelColorStateProvider value={state}>
+      <div data-slot="label-picker-color-picker" className="flex flex-col gap-2">
+        <div className="flex items-baseline justify-between gap-2 text-sm">
+          <span id={labelId} className="font-medium">
+            {colorLabel}
+          </span>
+          <span data-slot="label-picker-color-name" className="truncate text-muted-foreground">
+            {selected}
+          </span>
+        </div>
+        <RadioGroup
+          aria-labelledby={labelId}
+          value={state.radioValue}
+          onValueChange={(next) => state.pickToken(String(next))}
+          className="flex w-auto flex-wrap gap-2.5 p-0.5"
+        >
+          {options.map(({ entry, name }) => (
+            <Radio.Root
+              key={entry.token}
+              value={entry.token}
+              aria-label={name}
+              data-slot="label-picker-color-option"
+              style={{ '--label-color': entry.color } as CSSProperties}
+              className={optionClass}
+            >
+              <span aria-hidden="true" className={checkClass}>
+                <IconPlaceholder
+                  lucide="CheckIcon"
+                  tabler="IconCheck"
+                  hugeicons="Tick02Icon"
+                  phosphor="CheckIcon"
+                  remixicon="RiCheckLine"
+                  className="size-3"
+                />
+              </span>
+            </Radio.Root>
+          ))}
+        </RadioGroup>
+        {children}
+      </div>
+    </LabelColorStateProvider>
+  );
+}
+
+function FieldRow({
+  id,
+  label,
+  slot,
+  children,
+}: {
+  id: string;
+  label: string;
+  slot?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div data-slot={slot} className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+/** A hex field for `LabelColorPicker`. A valid hex becomes the color and unchecks the swatches. */
+export function LabelColorCustom() {
+  const state = useLabelColorStateContext();
+  const { customColorLabel, customColorHint, invalidHex } = useLabelPickerStrings();
+  const id = useId();
+  const messageId = `${id}-message`;
+  const showError = state.customInvalid && state.customTouched;
+  const preview = 'hex' in state.color && state.customText !== '' ? state.color : null;
+  return (
+    <FieldRow id={id} label={customColorLabel} slot="label-picker-color-custom">
+      <div className="flex items-center gap-2">
+        {preview && <LabelSwatch color={preview} className="size-5" />}
+        <Input
+          id={id}
+          data-slot="label-picker-color-custom-input"
+          value={state.customText}
+          onChange={(event) => state.typeCustom(event.target.value)}
+          onBlur={state.touchCustom}
+          placeholder="#3b82f6"
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={showError || undefined}
+          aria-describedby={messageId}
+          className="font-mono"
+        />
+      </div>
+      <p
+        id={messageId}
+        data-slot="label-picker-color-custom-message"
+        className={showError ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}
+      >
+        {showError ? invalidHex : customColorHint}
+      </p>
+    </FieldRow>
+  );
+}
+
+function CreateHeader() {
+  const strings = useLabelPickerStrings();
+  return (
+    <DialogHeader>
+      <DialogTitle>{strings.createTitle}</DialogTitle>
+      <DialogDescription>{strings.createDescription}</DialogDescription>
+    </DialogHeader>
+  );
+}
+
+function CreateNameField({ form }: { form: CreateFormState }) {
+  const strings = useLabelPickerStrings();
+  const nameError = form.error?.field === 'name' ? form.error.message : null;
+  return (
+    <FieldRow id={form.nameId} label={strings.nameLabel}>
+      <Input
+        id={form.nameId}
+        data-slot="label-picker-create-name"
+        autoFocus
+        autoComplete="off"
+        value={form.name}
+        onChange={(event) => form.setName(event.target.value)}
+        aria-invalid={nameError ? true : undefined}
+        aria-describedby={nameError ? form.errorId : undefined}
+      />
+      {nameError && <CreateFieldError id={form.errorId}>{nameError}</CreateFieldError>}
+    </FieldRow>
+  );
+}
+
+function CreateFooter({ form }: { form: CreateFormState }) {
+  const strings = useLabelPickerStrings();
+  return (
+    <DialogFooter>
+      <Button type="button" variant="outline" disabled={form.pending} onClick={form.cancel}>
+        {strings.createCancel}
+      </Button>
+      <Button type="submit" aria-disabled={form.pending || undefined}>
+        {form.pending && (
+          <IconPlaceholder
+            lucide="Loader2Icon"
+            tabler="IconLoader"
+            hugeicons="Loading03Icon"
+            phosphor="SpinnerIcon"
+            remixicon="RiLoaderLine"
+            className="motion-safe:animate-spin"
+          />
+        )}
+        {form.pending ? strings.createPending : strings.createSubmit}
+      </Button>
+    </DialogFooter>
+  );
+}
+
+function CreateColors() {
+  return (
+    <LabelColorPicker>
+      <LabelColorCustom />
+    </LabelColorPicker>
+  );
+}
+
+function CreateForm({ name }: { name: string }) {
+  return (
+    <CreateFormShell
+      name={name}
+      Header={CreateHeader}
+      NameField={CreateNameField}
+      Colors={CreateColors}
+      Footer={CreateFooter}
+    />
+  );
+}
+
+/**
+ * A dialog to create a label with a name and a color. Mount it once inside the root: with it the
+ * Create row opens the dialog (with the typed text as the name) instead of creating right away, and
+ * `LabelPickerCreateTrigger` or `useLabelPicker().createDialog.openDialog()` open it from anywhere.
+ * It needs `onCreate` on the root. Validation (empty or taken name) is shown inline, a rejected
+ * `onCreate` keeps the dialog open with an error, and the dialog cannot be dismissed while pending.
+ */
+export function LabelPickerCreateDialog({
+  onOpenChange,
+}: {
+  /** Called after the dialog opened or closed. */
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const root = useCreateDialogRoot(onOpenChange);
+  return (
+    <Dialog open={root.open} onOpenChange={root.onOpenChange}>
+      <DialogContent showCloseButton={!root.pending}>
+        <CreateForm name={root.name} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A button that opens the Create dialog. Its text is `labels.createTrigger`. */
+export function LabelPickerCreateTrigger({
+  children,
+  className,
+}: {
+  children?: ReactNode;
+  className?: string;
+}) {
+  const { createDialog } = useLabelPickerInternals();
+  const { disabled } = useMultiSelect();
+  const strings = useLabelPickerStrings();
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      data-slot="label-picker-create-trigger"
+      className={className}
+      disabled={disabled}
+      onClick={() => createDialog.openDialog()}
+    >
+      {children ?? strings.createTrigger}
+    </Button>
   );
 }

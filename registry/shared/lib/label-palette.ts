@@ -24,7 +24,11 @@ export type LabelDraft = Omit<Label<LabelId>, 'id'>;
 /** A palette color. `color` and `foreground` are CSS values that reference existing theme tokens. */
 export interface PaletteEntry {
   token: string;
-  /** Default English name. The swatch is decorative, so the name carries the meaning. */
+  /**
+   * The name of the color. The color picker uses it as the accessible name of the swatch, so it must
+   * tell colors apart without seeing them. The default names are neutral ("Color 1"): a theme decides
+   * the real hue, so a hue name would be wrong on a grayscale theme. Name your own entries ("Red").
+   */
   name: string;
   color: string;
   /**
@@ -49,18 +53,18 @@ export interface ResolvedLabelColor {
  * to the label text. Pass `palette` to the root to bring your own entries.
  */
 export const defaultLabelPalette: readonly PaletteEntry[] = [
-  { token: 'chart-1', name: 'Chart 1', color: 'var(--chart-1)' },
-  { token: 'chart-2', name: 'Chart 2', color: 'var(--chart-2)' },
-  { token: 'chart-3', name: 'Chart 3', color: 'var(--chart-3)' },
-  { token: 'chart-4', name: 'Chart 4', color: 'var(--chart-4)' },
-  { token: 'chart-5', name: 'Chart 5', color: 'var(--chart-5)' },
+  { token: 'chart-1', name: 'Color 1', color: 'var(--chart-1)' },
+  { token: 'chart-2', name: 'Color 2', color: 'var(--chart-2)' },
+  { token: 'chart-3', name: 'Color 3', color: 'var(--chart-3)' },
+  { token: 'chart-4', name: 'Color 4', color: 'var(--chart-4)' },
+  { token: 'chart-5', name: 'Color 5', color: 'var(--chart-5)' },
   {
     token: 'primary',
-    name: 'Primary',
+    name: 'Color 6',
     color: 'var(--primary)',
     foreground: 'var(--primary-foreground)',
   },
-  { token: 'destructive', name: 'Destructive', color: 'var(--destructive)' },
+  { token: 'destructive', name: 'Color 7', color: 'var(--destructive)' },
 ];
 
 /** The tokens of the default palette. */

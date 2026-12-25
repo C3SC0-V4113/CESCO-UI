@@ -5,17 +5,27 @@ import {
   useForm as useFormisch,
 } from '@formisch/react';
 import { useForm as useTanStack } from '@tanstack/react-form';
-import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { Controller, useForm as useReactHookForm, useWatch } from 'react-hook-form';
 import * as v from 'valibot';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import * as Aria from '@/registry/bases/aria/label-picker/label-picker';
 import * as Base from '@/registry/bases/base/label-picker/label-picker';
 import * as Radix from '@/registry/bases/radix/label-picker/label-picker';
 
 import type { Label } from '@/registry/shared/lib/label-palette';
+
+// Radix measures a radio inside a form with a ResizeObserver, which jsdom does not have.
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+);
 
 configure({ asyncUtilTimeout: 4000 });
 
@@ -40,7 +50,7 @@ function Picker({
   api: Api;
   field: Controlled;
   name: string;
-  canCreate?: boolean;
+  canCreate?: boolean | 'dialog';
 }) {
   const [options, setOptions] = useState(initial);
   return (
@@ -68,11 +78,17 @@ function Picker({
         <api.LabelPickerEmpty />
         <api.LabelPickerList />
       </api.LabelPickerContent>
+      {canCreate === 'dialog' && (
+        <>
+          <api.LabelPickerCreateTrigger />
+          <api.LabelPickerCreateDialog />
+        </>
+      )}
     </api.LabelPickerRoot>
   );
 }
 
-function ReactHookFormHarness({ api, canCreate }: { api: Api; canCreate?: boolean }) {
+function ReactHookFormHarness({ api, canCreate }: { api: Api; canCreate?: boolean | 'dialog' }) {
   const form = useReactHookForm({ defaultValues: { labels: ['bug'] } });
   const watched = useWatch({ control: form.control, name: 'labels' });
   return (
@@ -101,7 +117,7 @@ function ReactHookFormHarness({ api, canCreate }: { api: Api; canCreate?: boolea
   );
 }
 
-function TanStackHarness({ api, canCreate }: { api: Api; canCreate?: boolean }) {
+function TanStackHarness({ api, canCreate }: { api: Api; canCreate?: boolean | 'dialog' }) {
   const form = useTanStack({ defaultValues: { labels: ['bug'] } });
   return (
     <form data-testid="harness">
@@ -133,7 +149,7 @@ function TanStackHarness({ api, canCreate }: { api: Api; canCreate?: boolean }) 
 }
 
 const formischSchema = v.object({ labels: v.pipe(v.array(v.string()), v.minLength(2)) });
-function FormischHarness({ api, canCreate }: { api: Api; canCreate?: boolean }) {
+function FormischHarness({ api, canCreate }: { api: Api; canCreate?: boolean | 'dialog' }) {
   const form = useFormisch({ schema: formischSchema, initialInput: { labels: ['bug'] } });
   return (
     <FormischForm of={form} onSubmit={() => undefined} data-testid="harness">
@@ -215,6 +231,20 @@ describe.each([
       await pick('Perf', 'Create label "Perf"');
       await waitFor(() => expect(value()).toEqual(['bug', 'perf']));
       expect(chips()).toEqual(['Bug', 'Perf']);
+    });
+
+    it('adds the id of a label created in the dialog', async () => {
+      render(<Harness api={api} canCreate="dialog" />);
+      fireEvent.click(screen.getByRole('button', { name: 'New label' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Create label' });
+      fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), {
+        target: { value: 'Perf' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+      await waitFor(() => expect(value()).toEqual(['bug', 'perf']));
+      expect(chips()).toEqual(['Bug', 'Perf']);
+      expect(submitted()).toEqual(['bug', 'perf']);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
     it('restores the initial ids on reset', async () => {

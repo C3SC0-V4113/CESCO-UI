@@ -72,7 +72,12 @@
       "title": "Label Picker",
       "description": "A composable picker for consumer-owned labels with a color swatch, built on multi-select. The value is an array of label ids; the parts you mount decide what it can do.",
       "dependencies": ["cn"],
-      "registryDependencies": ["@cesco/multi-select"],
+      "registryDependencies": ["@cesco/multi-select", "button", "dialog", "input", "radio-group"],
+      "dependenciesByBase": {
+        "base": ["@base-ui/react"],
+        "radix": ["radix-ui"],
+        "aria": ["react-aria-components"]
+      },
       "files": [
         {
           "path": "registry/shared/components/label-picker.tsx",
