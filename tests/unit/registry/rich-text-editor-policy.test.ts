@@ -2,8 +2,10 @@ import { Schema } from '@tiptap/pm/model';
 import { describe, expect, it } from 'vitest';
 
 import {
+  isAllowedRichTextUri,
   isRichTextDocEmpty,
   normalizeRichTextFeatures,
+  normalizeRichTextLinkInput,
   richTextAriaKeyShortcuts,
   richTextShortcutKeys,
   unknownRichTextFeatures,
@@ -33,8 +35,14 @@ describe('rich text feature policy', () => {
     expect(normalizeRichTextFeatures(['italic', 'bold', 'italic'])).toEqual(['bold', 'italic']);
     expect(normalizeRichTextFeatures(['history', 'bold'])).toEqual(['bold', 'history']);
     expect(normalizeRichTextFeatures(undefined)).toEqual([]);
-    expect(normalizeRichTextFeatures(['bold', 'heading'])).toEqual(['bold']);
-    expect(unknownRichTextFeatures(['bold', 'heading', 'link'])).toEqual(['heading', 'link']);
+    expect(normalizeRichTextFeatures(['bold', 'table'])).toEqual(['bold']);
+    expect(unknownRichTextFeatures(['bold', 'table', 'image'])).toEqual(['table', 'image']);
+    expect(normalizeRichTextFeatures(['link', 'heading', 'bulletList', 'bold'])).toEqual([
+      'bold',
+      'bulletList',
+      'heading',
+      'link',
+    ]);
   });
 
   it('gives the same list for a different order', () => {
@@ -72,5 +80,85 @@ describe('rich text shortcuts', () => {
     expect(richTextAriaKeyShortcuts('bold', false)).toBe('Control+B');
     expect(richTextAriaKeyShortcuts('redo', true)).toBe('Meta+Shift+Z');
     expect(richTextAriaKeyShortcuts('underline', false)).not.toContain('Mod');
+  });
+});
+
+describe('rich text block shortcuts', () => {
+  it('shows the keys of the blocks, headings and link', () => {
+    expect(richTextShortcutKeys('bulletList', false)).toEqual(['Ctrl', 'Shift', '8']);
+    expect(richTextShortcutKeys('heading2', true)).toEqual(['⌘', '⌥', '2']);
+    expect(richTextShortcutKeys('heading1', false)).toEqual(['Ctrl', 'Alt', '1']);
+    expect(richTextAriaKeyShortcuts('blockquote', false)).toBe('Control+Shift+B');
+    expect(richTextAriaKeyShortcuts('link', true)).toBe('Meta+K');
+  });
+});
+
+describe('rich text link policy', () => {
+  it.each([
+    'http://example.com',
+    'https://example.com/a?b=1#c',
+    'HTTPS://EXAMPLE.COM',
+    'mailto:me@example.com',
+    'https://localhost:3000/x',
+  ])('allows %s', (url) => {
+    expect(isAllowedRichTextUri(url)).toBe(true);
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    ' javascript:alert(1)',
+    'JaVaScRiPt:alert(1)',
+    'java\tscript:alert(1)',
+    'java\nscript:alert(1)',
+    '\u0001javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'vbscript:msgbox(1)',
+    'file:///etc/passwd',
+    'ftp://example.com',
+    'tel:+123',
+    '//example.com',
+    '/relative',
+    'example.com',
+    '',
+    'https://',
+    'mailto:',
+    'https://exa mple.com',
+    'http://exa\tmple.com',
+  ])('refuses %j', (url) => {
+    expect(isAllowedRichTextUri(url)).toBe(false);
+  });
+
+  it('refuses a missing address', () => {
+    expect(isAllowedRichTextUri(null)).toBe(false);
+    expect(isAllowedRichTextUri(undefined)).toBe(false);
+  });
+
+  it('normalizes what the user typed', () => {
+    expect(normalizeRichTextLinkInput('  https://example.com  ')).toEqual({
+      ok: true,
+      href: 'https://example.com',
+    });
+    expect(normalizeRichTextLinkInput('example.com/path')).toEqual({
+      ok: true,
+      href: 'https://example.com/path',
+    });
+    expect(normalizeRichTextLinkInput('mailto:me@example.com')).toEqual({
+      ok: true,
+      href: 'mailto:me@example.com',
+    });
+    for (const bad of [
+      '',
+      '   ',
+      'javascript:alert(1)',
+      'data:text/html;base64,AAAA',
+      '//evil.example',
+      '/path',
+      '#anchor',
+      'two words.com',
+      'localhost:3000',
+      'ftp://example.com',
+    ]) {
+      expect(normalizeRichTextLinkInput(bad)).toEqual({ ok: false });
+    }
   });
 });
