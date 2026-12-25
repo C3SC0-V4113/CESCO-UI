@@ -12,6 +12,11 @@ const previews = {
     radix: lazy(() => import('./radix/rich-text-editor/default')),
     aria: lazy(() => import('./aria/rich-text-editor/default')),
   },
+  blocks: {
+    base: lazy(() => import('./base/rich-text-editor/blocks')),
+    radix: lazy(() => import('./radix/rich-text-editor/blocks')),
+    aria: lazy(() => import('./aria/rich-text-editor/blocks')),
+  },
   form: {
     base: lazy(() => import('./base/rich-text-editor/form')),
     radix: lazy(() => import('./radix/rich-text-editor/form')),

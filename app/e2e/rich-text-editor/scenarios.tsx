@@ -11,6 +11,16 @@ export type Parts = typeof BaseParts;
 
 const ALL = ['bold', 'italic', 'underline', 'strike', 'code', 'history'] as const;
 
+const BLOCK_FEATURES = [
+  'bold',
+  'history',
+  'heading',
+  'bulletList',
+  'orderedList',
+  'blockquote',
+  'link',
+] as const;
+
 function Value({ parts, id }: { parts: Parts; id: string }) {
   const state = parts.useRichTextEditor();
   return (
@@ -230,6 +240,51 @@ function States({ parts }: { parts: Parts }) {
   );
 }
 
+function Blocks({ parts }: { parts: Parts }) {
+  const {
+    RichTextEditorRoot,
+    RichTextEditorContent,
+    RichTextEditorToolbar,
+    RichTextEditorBold,
+    RichTextEditorHeading,
+    RichTextEditorBulletList,
+    RichTextEditorOrderedList,
+    RichTextEditorBlockquote,
+    RichTextEditorLink,
+    RichTextEditorSeparator,
+    RichTextEditorUndo,
+  } = parts;
+  const [blurs, setBlurs] = useState(0);
+  return (
+    <section aria-label="Blocks" className="space-y-1">
+      <Button type="button">Before blocks</Button>
+      <Field>
+        <FieldLabel id="blocks-label">Blocks</FieldLabel>
+        <RichTextEditorRoot features={BLOCK_FEATURES} onBlur={() => setBlurs((count) => count + 1)}>
+          <RichTextEditorToolbar>
+            <RichTextEditorBold />
+            <RichTextEditorSeparator />
+            <RichTextEditorHeading level={1} />
+            <RichTextEditorHeading level={2} />
+            <RichTextEditorHeading level={3} />
+            <RichTextEditorSeparator />
+            <RichTextEditorBulletList />
+            <RichTextEditorOrderedList />
+            <RichTextEditorBlockquote />
+            <RichTextEditorSeparator />
+            <RichTextEditorLink />
+            <RichTextEditorUndo />
+          </RichTextEditorToolbar>
+          <RichTextEditorContent aria-labelledby="blocks-label" />
+          <Value parts={parts} id="blocks" />
+        </RichTextEditorRoot>
+      </Field>
+      <output data-testid="blocks-blur-count">{blurs}</output>
+      <Button type="button">After blocks</Button>
+    </section>
+  );
+}
+
 function Paste({ parts }: { parts: Parts }) {
   const {
     RichTextEditorRoot,
@@ -281,6 +336,7 @@ export function Scenarios({ parts }: { parts: Parts }) {
       <NativeForm parts={parts} />
       <External parts={parts} />
       <States parts={parts} />
+      <Blocks parts={parts} />
       <Paste parts={parts} />
       <Blur parts={parts} />
     </main>

@@ -1042,10 +1042,10 @@ export const richTextEditorApi: ApiProp[] = [
   },
   {
     name: 'features',
-    type: "('bold' | 'italic' | 'underline' | 'strike' | 'code' | 'history')[]",
+    type: "('bold' | 'italic' | 'underline' | 'strike' | 'code' | 'history' | 'bulletList' | 'orderedList' | 'blockquote' | 'heading' | 'link')[]",
     defaultValue: '[]',
     description:
-      'The formats the document supports, and whether it keeps an undo history. They are fixed when the editor is created, because Tiptap builds the schema and the shortcuts once. A new array with the same features, in any order, changes nothing; a different set remounts the editor and resets the selection and the history. A format that is off is dropped from pasted and loaded HTML, and its toolbar button renders nothing.',
+      'The formats and blocks the document supports, and whether it keeps an undo history. They are fixed when the editor is created, because Tiptap builds the schema and the shortcuts once. A new array with the same features, in any order, changes nothing; a different set remounts the editor and resets the selection and the history. A format that is off is dropped from pasted and loaded HTML, and its toolbar button renders nothing. heading allows levels 1 to 3. Lists do not nest and a link must use http, https or mailto.',
   },
   {
     name: 'disabled',
@@ -1079,7 +1079,7 @@ export const richTextEditorApi: ApiProp[] = [
     type: 'Partial<RichTextEditorLabels>',
     defaultValue: 'English',
     description:
-      'Strings no part renders from its children: toolbar, editor (the fallback name of the editable area), loading, bold, italic, underline, strike, code, undo and redo. A part can also take its own aria-label.',
+      'Strings no part renders from its children: toolbar, editor (the fallback name of the editable area), loading, bold, italic, underline, strike, code, undo, redo, bulletList, orderedList, blockquote, heading1 to heading3, link, linkUrl, linkApply, linkRemove and linkInvalid. A part can also take its own aria-label.',
   },
   {
     name: 'onReadyChange',
@@ -1139,6 +1139,27 @@ export const richTextEditorPartsApi: ApiProp[] = [
       'Plain buttons that need the history feature. They are disabled while there is nothing to undo or redo.',
   },
   {
+    name: 'RichTextEditorBulletList, RichTextEditorOrderedList, RichTextEditorBlockquote',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'Toggle buttons with aria-pressed that need the bulletList, orderedList or blockquote feature. A list holds one paragraph per item and does not nest, so Tab always leaves the editor; Enter on an empty item leaves the list.',
+  },
+  {
+    name: 'RichTextEditorHeading',
+    type: 'level, aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'A toggle button with aria-pressed for one heading level, 1, 2 or 3, that needs the heading feature. Render one per level you offer. A pressed level turns back into a paragraph when pressed again.',
+  },
+  {
+    name: 'RichTextEditorLink',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'A button that needs the link feature and opens a popover with an address field. Enter or Apply sets the link on the selection, or inserts the address as a new link when nothing is selected; Remove appears inside a link. A plain domain gets https://. Only http, https and mailto are accepted, in the field and in loaded and pasted HTML; anything else, including javascript: and data:, is refused or stripped. Escape and Apply return focus to the text. Links never open when clicked in the editor. Mod+K opens it from the text.',
+  },
+  {
     name: 'RichTextEditorContent',
     type: 'id, placeholder, aria-label, aria-labelledby, aria-describedby, ref, className',
     defaultValue: '—',
@@ -1157,6 +1178,6 @@ export const richTextEditorPartsApi: ApiProp[] = [
     type: '() => RichTextEditorState',
     defaultValue: '—',
     description:
-      'ready, value, isEmpty, isFocused, disabled, readOnly, invalid, required, features, isActive(action), canRun(action), run(action), focus() and getText(). It never returns the Tiptap editor, and run is a no-op while disabled, read-only or when the feature is off.',
+      'ready, value, isEmpty, isFocused, disabled, readOnly, invalid, required, features, isActive(action), canRun(action), run(action), focus() and getText(). Actions are the marks, undo, redo, bulletList, orderedList, blockquote and heading1 to heading3; the link is set through its part. It never returns the Tiptap editor, and run is a no-op while disabled, read-only or when the feature is off.',
   },
 ];
