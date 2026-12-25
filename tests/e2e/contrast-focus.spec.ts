@@ -423,3 +423,64 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     await expect(frame).not.toHaveCSS('outline-width', '0px');
   });
 }
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`rich text editor block toggles show pressed state without color on ${base}`, async ({
+    page,
+  }) => {
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const blocks = page.getByRole('region', { name: 'Blocks', exact: true });
+    const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+    const border = (locator: Locator) =>
+      locator.evaluate((element) => getComputedStyle(element).borderTopColor);
+    await textbox.click();
+    await page.keyboard.type('abc');
+    for (const [name, shortcut] of [
+      ['Bulleted list', 'ControlOrMeta+Shift+8'],
+      ['Quote', 'ControlOrMeta+Shift+b'],
+      ['Heading 2', 'ControlOrMeta+Alt+2'],
+    ] as const) {
+      const toggle = blocks.getByRole('button', { name });
+      const idle = await border(toggle);
+      expect(idle).toBe('rgba(0, 0, 0, 0)');
+      await page.keyboard.press(shortcut);
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      // A boundary, not only a fill, with 3:1 against the toolbar (WCAG 1.4.11).
+      await expect.poll(() => border(toggle)).not.toBe('rgba(0, 0, 0, 0)');
+      await expect.poll(() => contrast(toggle, 'borderTopColor')).toBeGreaterThanOrEqual(3);
+      await page.keyboard.press(shortcut);
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    }
+  });
+
+  test(`rich text editor link button keeps a single, visible focus indicator and marks an active link on ${base}`, async ({
+    page,
+  }) => {
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const blocks = page.getByRole('region', { name: 'Blocks', exact: true });
+    const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+    const link = blocks.getByRole('button', { name: 'Link' });
+    const frame = blocks.locator('[data-slot="rich-text-editor"]');
+    await textbox.click();
+    await page.keyboard.type('abc');
+    await link.focus();
+    await expect(link).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(link, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(link);
+    await expect(frame).toHaveCSS('outline-style', 'none');
+
+    // An active link has a border that is not a color alone.
+    await page.keyboard.press('Enter');
+    const field = page.getByRole('textbox', { name: 'Link URL' });
+    await expect(field).toBeFocused();
+    await page.keyboard.type('example.com');
+    await page.keyboard.press('Enter');
+    await expect(textbox).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowLeft');
+    await expect(link).toHaveAttribute('data-active', '');
+    await expect.poll(() => contrast(link, 'borderTopColor')).toBeGreaterThanOrEqual(3);
+  });
+}

@@ -315,6 +315,241 @@ for (const base of bases) {
       await expect(textbox.locator('p')).toHaveCount(2);
     });
 
+    test('toggles lists, quote and headings with shortcuts and the toolbar, and Tab leaves a list', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const blocks = section(page, 'Blocks');
+      const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+      const value = blocks.getByTestId('blocks-value');
+      const pressed = (name: string) => blocks.getByRole('button', { name });
+      await textbox.click();
+      await page.keyboard.type('one');
+      await page.keyboard.press('ControlOrMeta+Shift+8');
+      await expect(textbox.locator('ul > li > p')).toHaveText('one');
+      await expect(pressed('Bulleted list')).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('two');
+      await expect(textbox.locator('li')).toHaveCount(2);
+      // Enter on an empty item leaves the list.
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('after');
+      await expect(value).toHaveText('<ul><li><p>one</p></li><li><p>two</p></li></ul><p>after</p>');
+      await expect(pressed('Bulleted list')).toHaveAttribute('aria-pressed', 'false');
+
+      await page.keyboard.press('ControlOrMeta+Shift+7');
+      await expect(textbox.locator('ol > li > p')).toHaveText('after');
+      await expect(pressed('Numbered list')).toHaveAttribute('aria-pressed', 'true');
+      await expect(pressed('Bulleted list')).toHaveAttribute('aria-pressed', 'false');
+      // Tab is never taken by a list, not on a second item and not on the first.
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('more');
+      await page.keyboard.press('Tab');
+      await expect(blocks.getByRole('button', { name: 'After blocks' })).toBeFocused();
+      await expect(textbox.locator('li li')).toHaveCount(0);
+      await textbox.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('ControlOrMeta+Shift+7');
+      await expect(textbox.locator('ol')).toHaveCount(0);
+      await page.keyboard.press('ControlOrMeta+End');
+
+      await page.keyboard.press('ControlOrMeta+Shift+b');
+      await expect(textbox.locator('blockquote > p').last()).toHaveText('more');
+      await expect(pressed('Quote')).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('ControlOrMeta+Shift+b');
+      await expect(textbox.locator('blockquote')).toHaveCount(0);
+
+      await page.keyboard.press('ControlOrMeta+Alt+2');
+      await expect(textbox.locator('h2')).toHaveText('more');
+      await expect(pressed('Heading 2')).toHaveAttribute('aria-pressed', 'true');
+      await expect(pressed('Heading 1')).toHaveAttribute('aria-pressed', 'false');
+      await page.keyboard.press('ControlOrMeta+Alt+3');
+      await expect(textbox.locator('h3')).toHaveText('more');
+      await expect(pressed('Heading 2')).toHaveAttribute('aria-pressed', 'false');
+
+      // The same state through the toolbar by keyboard: focus stays on the button.
+      const heading1 = pressed('Heading 1');
+      await heading1.focus();
+      await page.keyboard.press('Enter');
+      await expect(textbox.locator('h1')).toHaveText('more');
+      await expect(heading1).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(textbox.locator('h1')).toHaveCount(0);
+      await page.keyboard.press('ArrowRight');
+      await expect(pressed('Heading 2')).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(pressed('Heading 3')).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(pressed('Bulleted list')).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(textbox.locator('ul')).toHaveCount(1);
+      await expect(pressed('Bulleted list')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(textbox).toBeFocused();
+    });
+
+    test('adds, edits and removes a link by keyboard and returns focus to the text', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const blocks = section(page, 'Blocks');
+      const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+      const dialog = page.getByRole('dialog', { name: 'Link' });
+      const field = dialog.getByRole('textbox', { name: 'Link URL' });
+      const value = blocks.getByTestId('blocks-value');
+      await textbox.click();
+      await page.keyboard.type('Visit docs');
+      await page.keyboard.press('ControlOrMeta+a');
+      // Mod+K opens it from the text, with the selection kept.
+      await page.keyboard.press('ControlOrMeta+k');
+      await expect(dialog).toBeVisible();
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue('');
+      await expect(dialog.getByRole('button', { name: 'Remove link' })).toHaveCount(0);
+      await page.keyboard.type('example.com');
+      await page.keyboard.press('Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(textbox).toBeFocused();
+      await expect(value).toHaveText(
+        '<p><a rel="noopener noreferrer nofollow" href="https://example.com">Visit docs</a></p>'
+      );
+
+      // The caret is inside the link: open it from the toolbar by keyboard and edit.
+      // The selection still covers the link: collapse it to the end, then step inside.
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowLeft');
+      const trigger = blocks.getByRole('button', { name: 'Link' });
+      await expect(trigger).toHaveAttribute('data-active', '');
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue('https://example.com');
+      await page.keyboard.type('mailto:team@example.com');
+      await page.keyboard.press('Enter');
+      await expect(textbox).toBeFocused();
+      await expect(value).toHaveText(
+        '<p><a rel="noopener noreferrer nofollow" href="mailto:team@example.com">Visit docs</a></p>'
+      );
+
+      // Remove, reached with Tab from the field.
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowLeft');
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      await expect(field).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(dialog.getByRole('button', { name: 'Remove link' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(textbox).toBeFocused();
+      await expect(value).toHaveText('<p>Visit docs</p>');
+      await expect(textbox.locator('a')).toHaveCount(0);
+      // None of it left the widget.
+      await expect(blocks.getByTestId('blocks-blur-count')).toHaveText('0');
+    });
+
+    test('does not follow a link clicked in the editor', async ({ page, context }) => {
+      await openScenarios(page, base.id);
+      const blocks = section(page, 'Blocks');
+      const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+      await textbox.click();
+      await page.keyboard.type('Go');
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('ControlOrMeta+k');
+      await page.keyboard.type('https://example.com/never');
+      await page.keyboard.press('Enter');
+      const url = page.url();
+      await textbox.locator('a').click();
+      // A followed link would navigate or open a tab; neither may happen.
+      await expect.poll(() => context.pages().length, { timeout: 1000 }).toBe(1);
+      await expect(page).toHaveURL(url);
+      await expect(textbox.locator('a')).toHaveAttribute('href', 'https://example.com/never');
+      await expect(textbox.locator('a')).not.toHaveAttribute('target', /.+/);
+    });
+
+    test('refuses typed protocols that are not allowed and keeps the document', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const blocks = section(page, 'Blocks');
+      const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+      const dialog = page.getByRole('dialog', { name: 'Link' });
+      const field = dialog.getByRole('textbox', { name: 'Link URL' });
+      const value = blocks.getByTestId('blocks-value');
+      await textbox.click();
+      await page.keyboard.type('click me');
+      await page.keyboard.press('ControlOrMeta+a');
+      for (const typed of [
+        'javascript:alert(1)',
+        'JaVaScRiPt:alert(document.cookie)',
+        'data:text/html,<script>alert(1)</script>',
+        'vbscript:msgbox(1)',
+        '//evil.example',
+      ]) {
+        await page.keyboard.press('ControlOrMeta+k');
+        await expect(field).toBeFocused();
+        await page.keyboard.type(typed);
+        await page.keyboard.press('Enter');
+        await expect(dialog.getByRole('alert')).toContainText('http://, https:// or mailto:');
+        await expect(field).toHaveAttribute('aria-invalid', 'true');
+        await expect(field).toBeFocused();
+        await expect(value).toHaveText('<p>click me</p>');
+        await expect(textbox.locator('a')).toHaveCount(0);
+        // Escape closes and returns to the text, with the selection still there.
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(textbox).toBeFocused();
+      }
+      await expect(blocks.getByTestId('blocks-blur-count')).toHaveText('0');
+      // An allowed address still works afterwards.
+      await page.keyboard.press('ControlOrMeta+k');
+      await page.keyboard.type('http://example.com');
+      await page.keyboard.press('Enter');
+      await expect(textbox.locator('a')).toHaveAttribute('href', 'http://example.com');
+    });
+
+    test('strips pasted links that use a protocol that is not allowed', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const blocks = section(page, 'Blocks');
+      const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+      const value = blocks.getByTestId('blocks-value');
+      await textbox.click();
+      await paste(textbox, {
+        'text/html':
+          '<p><a href="javascript:alert(1)">js</a> <a href="JaVaScRiPt:alert(2)">mixed</a> <a href="data:text/html,x">data</a> <a href="vbscript:x">vb</a> <a href="/relative">rel</a> <a href="https://ok.example/a" target="_blank" onclick="x()">ok</a> <a href="mailto:me@example.com">mail</a></p><ul><li>item</li></ul><h4>four</h4>',
+        'text/plain': 'js mixed data vb rel ok mail item four',
+      });
+      await expect(value).toContainText('href="https://ok.example/a"');
+      await expect(textbox.locator('a')).toHaveCount(2);
+      await expect(textbox.locator('a').first()).toHaveAttribute('href', 'https://ok.example/a');
+      await expect(textbox.locator('a').nth(1)).toHaveAttribute('href', 'mailto:me@example.com');
+      const html = (await value.textContent()) ?? '';
+      expect(html).not.toMatch(
+        /javascript:|data:text|vbscript|href="\/relative"|target=|onclick|<h4/i
+      );
+      // The text of every stripped link stays.
+      for (const word of ['js', 'mixed', 'data', 'vb', 'rel', 'ok', 'mail', 'item', 'four']) {
+        await expect(textbox).toContainText(word);
+      }
+      await expect(textbox.locator('ul > li')).toHaveCount(1);
+    });
+
+    test('drops pasted blocks and links when their features are off', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const pasteSection = section(page, 'Paste');
+      const textbox = pasteSection.getByRole('textbox', { name: 'Paste' });
+      await textbox.click();
+      await paste(textbox, {
+        'text/html':
+          '<h2>head</h2><ul><li>item</li></ul><ol><li>num</li></ol><blockquote>quote</blockquote><p><a href="https://example.com">link</a></p>',
+        'text/plain': 'head item num quote link',
+      });
+      await expect(textbox).toContainText('head');
+      await expect(textbox).toContainText('link');
+      await expect(textbox.locator('h2, ul, ol, li, blockquote, a')).toHaveCount(0);
+    });
+
     test('reports blur only when focus leaves the whole widget', async ({ page }) => {
       await openScenarios(page, base.id);
       const blur = section(page, 'Blur');
