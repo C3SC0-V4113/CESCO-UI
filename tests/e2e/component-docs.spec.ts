@@ -70,6 +70,15 @@ const pages = [
       'Composition',
     ],
   },
+  {
+    name: 'truncated-text',
+    title: 'Truncated Text',
+    input: '#preview [data-slot="truncated-text"]',
+    example: '#example-show-more',
+    codeMarker: '@/components/truncated-text',
+    apiRow: 'truncatedTextVariants',
+    examples: ['Detect truncation', 'Show more', 'Table cell', 'Link with a tooltip'],
+  },
 ] as const;
 
 for (const component of pages) {
