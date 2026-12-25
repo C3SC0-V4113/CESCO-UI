@@ -435,6 +435,7 @@ for (const base of bases) {
       // Remove, reached with Tab from the field.
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowLeft');
+      await expect(trigger).toHaveAttribute('data-active', '');
       await trigger.focus();
       await page.keyboard.press('Enter');
       await expect(field).toBeFocused();

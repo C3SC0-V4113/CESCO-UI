@@ -815,8 +815,11 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
   const available = ready && editable && supported;
 
   const openPopover = () => {
-    if (!available) return;
-    setValue(state?.href ?? '');
+    if (!available || !editor || editor.isDestroyed) return;
+    // Read from the editor, not from the last render, so a shortcut that follows a selection
+    // change at once still sees the link under the caret.
+    const href = editor.getAttributes('link').href;
+    setValue(typeof href === 'string' ? href : '');
     setInvalid(false);
     setOpen(true);
   };
