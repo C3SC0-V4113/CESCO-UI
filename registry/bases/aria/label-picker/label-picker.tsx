@@ -2,8 +2,10 @@
 
 import {
   cloneElement,
+  createContext,
   isValidElement,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -22,7 +24,6 @@ import {
   PopoverContext,
   Radio,
   TextContext,
-  useSlottedContext,
 } from 'react-aria-components';
 
 import {
@@ -51,6 +52,7 @@ import {
   DialogTitle,
 } from '@/registry/bases/aria/ui/dialog';
 import { Input } from '@/registry/bases/aria/ui/input';
+import { Label as FieldLabel } from '@/registry/bases/aria/ui/label';
 import { RadioGroup } from '@/registry/bases/aria/ui/radio-group';
 import {
   CreateFieldError,
@@ -69,10 +71,16 @@ import {
   useLabelPickerStrings,
   useNextLabelColor,
   type CreateFormState,
+  type LabelPickerCreateLabels,
   type LabelPickerRootProps,
 } from '@/registry/shared/components/label-picker';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
-import { type Label, type LabelColor, type LabelId } from '@/registry/shared/lib/label-palette';
+import {
+  type Label,
+  type LabelColor,
+  type LabelId,
+  type PaletteEntry,
+} from '@/registry/shared/lib/label-palette';
 
 export { useMultiSelect } from '@/registry/bases/aria/multi-select/multi-select';
 export { LabelBadge } from '@/registry/shared/components/label-badge';
@@ -256,16 +264,22 @@ export function LabelColorPicker({
   value,
   defaultValue,
   onValueChange,
+  labels,
+  palette,
   children,
 }: {
   value?: LabelColor;
   defaultValue?: LabelColor;
   onValueChange?: (color: LabelColor) => void;
+  /** Strings for this picker. Inside a root they are layered over the root's `labels`. */
+  labels?: Partial<LabelPickerCreateLabels>;
+  /** The swatches to offer. Defaults to the root's palette. */
+  palette?: readonly PaletteEntry[];
   children?: ReactNode;
 }) {
-  const state = useLabelColorPickerState({ value, defaultValue, onValueChange });
-  const options = useColorOptions();
-  const { colorLabel } = useLabelPickerStrings();
+  const state = useLabelColorPickerState({ value, defaultValue, onValueChange, labels, palette });
+  const options = useColorOptions(state);
+  const { colorLabel } = state.strings;
   const labelId = useId();
   const selected =
     options.find((option) => option.entry.token === state.radioValue)?.name ??
@@ -328,9 +342,7 @@ function FieldRow({
 }) {
   return (
     <div data-slot={slot} className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       {children}
     </div>
   );
@@ -339,7 +351,7 @@ function FieldRow({
 /** A hex field for `LabelColorPicker`. A valid hex becomes the color and unchecks the swatches. */
 export function LabelColorCustom() {
   const state = useLabelColorStateContext();
-  const { customColorLabel, customColorHint, invalidHex } = useLabelPickerStrings();
+  const { customColorLabel, customColorHint, customColorPlaceholder, invalidHex } = state.strings;
   const id = useId();
   const messageId = `${id}-message`;
   const showError = state.customInvalid && state.customTouched;
@@ -354,7 +366,7 @@ export function LabelColorCustom() {
           value={state.customText}
           onChange={(event) => state.typeCustom(event.target.value)}
           onBlur={state.touchCustom}
-          placeholder="#3b82f6"
+          placeholder={customColorPlaceholder}
           autoComplete="off"
           spellCheck={false}
           aria-invalid={showError || undefined}
@@ -373,10 +385,16 @@ export function LabelColorCustom() {
   );
 }
 
-// React Aria's Dialog hands out the id its aria-describedby points at through TextContext.
+// React Aria only describes a dialog whose role is `alertdialog`, so the description is linked by hand:
+// the dialog element gets `aria-describedby` once the header is mounted inside it.
+const DescriptionIdContext = createContext('');
+
 function CreateDescription({ children }: { children: ReactNode }) {
-  const description = useSlottedContext(TextContext, 'description');
-  return <DialogDescription id={description?.id}>{children}</DialogDescription>;
+  const id = useContext(DescriptionIdContext);
+  useEffect(() => {
+    document.getElementById(id)?.closest('[role="dialog"]')?.setAttribute('aria-describedby', id);
+  }, [id]);
+  return <DialogDescription id={id}>{children}</DialogDescription>;
 }
 
 // The parts of the Create dialog render inside the root, which is a React Aria ComboBox. The ComboBox
@@ -405,10 +423,11 @@ function ResetComboBoxContexts({ children }: { children: ReactNode }) {
 // React Aria builds the ComboBox collection by rendering its children a second time into a detached
 // tree. A Modal there would mount a second overlay that hides the real one, so the dialog only
 // renders once its marker is connected to the real document.
-function giveFocusBack(getOpener: () => HTMLElement | null) {
+// Gives focus back to the opener once this dialog (found by its description) left the document.
+function giveFocusBack(descriptionId: string, getOpener: () => HTMLElement | null) {
   let frames = 0;
   const tick = () => {
-    if (document.querySelector('[data-slot="dialog-overlay"]') && frames < 60) {
+    if (document.getElementById(descriptionId) && frames < 60) {
       frames += 1;
       requestAnimationFrame(tick);
       return;
@@ -513,18 +532,19 @@ export function LabelPickerCreateDialog({
   /** Called after the dialog opened or closed. */
   onOpenChange?: (open: boolean) => void;
 }) {
-  const root = useCreateDialogRoot(onOpenChange);
   const { ref, real } = useInRealDocument();
+  const root = useCreateDialogRoot(onOpenChange, real);
+  const descriptionId = useId();
   const getOpener = useRef(root.getOpener);
   useEffect(() => {
     getOpener.current = root.getOpener;
   });
   useEffect(() => {
-    if (!root.open) return;
+    if (!real || !root.open) return;
     // React Aria gives focus back to its own trigger, and when the dialog opens from the Create row
     // the field is made inert meanwhile: give focus back once the overlay is gone.
-    return () => giveFocusBack(() => getOpener.current());
-  }, [root.open]);
+    return () => giveFocusBack(descriptionId, () => getOpener.current());
+  }, [real, root.open, descriptionId]);
   return (
     <ResetComboBoxContexts>
       <span ref={ref} hidden />
@@ -533,9 +553,11 @@ export function LabelPickerCreateDialog({
           isOpen={root.open}
           onOpenChange={root.onOpenChange}
           isKeyboardDismissDisabled={root.pending}
-          showCloseButton={!root.pending}
+          showCloseButton={false}
         >
-          <CreateForm name={root.name} />
+          <DescriptionIdContext value={descriptionId}>
+            <CreateForm name={root.name} />
+          </DescriptionIdContext>
         </Dialog>
       )}
     </ResetComboBoxContexts>

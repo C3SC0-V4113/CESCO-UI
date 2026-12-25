@@ -51,6 +51,8 @@ export interface LabelPickerCreateLabels {
   /** The label of the hex field in `LabelColorCustom`. */
   customColorLabel: string;
   customColorHint: string;
+  /** The placeholder of the hex field. */
+  customColorPlaceholder: string;
   invalidHex: string;
   createCancel: string;
   createSubmit: string;
@@ -74,6 +76,7 @@ const defaultCreateLabels: LabelPickerCreateLabels = {
   colorName: (entry) => entry.name,
   customColorLabel: 'Custom color',
   customColorHint: 'Three or six hex digits, for example 3b82f6',
+  customColorPlaceholder: 'for example 3b82f6',
   invalidHex: 'Enter three or six hex digits, for example 3b82f6',
   createCancel: 'Cancel',
   createSubmit: 'Create',
@@ -431,14 +434,13 @@ export function useLabelPickerStrings() {
   return useContext(LabelPickerContext)?.strings ?? { ...defaultCreateLabels };
 }
 
-/** The palette of the root, or the default one outside a root. */
-export function useLabelPickerPalette() {
-  return useContext(LabelPickerContext)?.palette ?? defaultLabelPalette;
-}
-
 // ---- Color picker state ----
 
 export interface LabelColorState {
+  /** The strings of the picker: the root's, with the `labels` of `LabelColorPicker` on top. */
+  strings: LabelPickerCreateLabels;
+  /** The palette to offer: the `palette` of `LabelColorPicker`, else the root's, else the default. */
+  palette: readonly PaletteEntry[];
   color: LabelColor;
   setColor: (color: LabelColor) => void;
   /** What was typed in `LabelColorCustom`. Empty while a palette swatch is the color. */
@@ -477,15 +479,26 @@ export function useLabelColorState({
   value,
   defaultValue,
   onValueChange,
+  labels,
+  palette: ownPalette,
 }: {
   value?: LabelColor;
   defaultValue?: LabelColor;
   onValueChange?: (color: LabelColor) => void;
+  labels?: Partial<LabelPickerCreateLabels>;
+  palette?: readonly PaletteEntry[];
 }): LabelColorState {
-  const fallback = useContext(LabelPickerContext)?.nextColor ?? {
-    token: defaultLabelPalette[0]!.token,
-  };
+  const root = useContext(LabelPickerContext);
+  const palette = ownPalette ?? root?.palette ?? defaultLabelPalette;
+  const strings = useMemo(
+    () => ({ ...(root?.strings ?? defaultCreateLabels), ...labels }),
+    [root?.strings, labels]
+  );
+  const fallback = root?.nextColor ?? { token: palette[0]!.token };
   const [inner, setInner] = useState<LabelColor>(defaultValue ?? fallback);
+  // The swatch to go back to when the custom field is cleared.
+  const initialColor = value ?? defaultValue ?? fallback;
+  const lastToken = useRef('token' in initialColor ? initialColor.token : palette[0]!.token);
   const [customText, setCustomText] = useState(() => {
     const initial = value ?? defaultValue;
     return initial && 'hex' in initial ? initial.hex : '';
@@ -501,6 +514,8 @@ export function useLabelColorState({
   const [customTouched, setCustomTouched] = useState(false);
   const customInvalid = customText.trim() !== '' && normalizeHex(customText) === null;
   return {
+    strings,
+    palette,
     color,
     setColor,
     customText,
@@ -512,12 +527,15 @@ export function useLabelColorState({
     pickToken: (token) => {
       setCustomText('');
       setCustomTouched(false);
+      lastToken.current = token;
       setColor({ token });
     },
     typeCustom: (text) => {
       setCustomText(text);
       const hex = normalizeHex(text);
       if (hex) setColor({ hex });
+      // An empty field leaves no hidden hex behind: the last swatch is the color again.
+      else if (text.trim() === '' && 'hex' in color) setColor({ token: lastToken.current });
     },
   };
 }
@@ -534,15 +552,16 @@ export function useLabelColorPickerState(props: {
   value?: LabelColor;
   defaultValue?: LabelColor;
   onValueChange?: (color: LabelColor) => void;
+  labels?: Partial<LabelPickerCreateLabels>;
+  palette?: readonly PaletteEntry[];
 }) {
   const own = useLabelColorState(props);
   return useContext(LabelColorStateContext) ?? own;
 }
 
 /** The swatches to offer: the palette entries with their accessible names. */
-export function useColorOptions() {
-  const palette = useLabelPickerPalette();
-  const { colorName } = useLabelPickerStrings();
+export function useColorOptions({ palette, strings }: LabelColorState) {
+  const { colorName } = strings;
   return useMemo(
     () => palette.map((entry) => ({ entry, name: colorName(entry) })),
     [palette, colorName]
@@ -560,14 +579,21 @@ export interface CreateDialogRoot {
 }
 
 /** The state of `LabelPickerCreateDialog`: claims the Create row and keeps the dialog open while pending. */
-export function useCreateDialogRoot(onOpenChange?: (open: boolean) => void): CreateDialogRoot {
+export function useCreateDialogRoot(
+  onOpenChange?: (open: boolean) => void,
+  // False for a copy that is not in the document (React Aria's hidden collection render).
+  isActive = true
+): CreateDialogRoot {
   const { createDialog, registerCreateDialog } = useLabelPickerContext();
   const { creating } = useMultiSelect();
   const handler = useRef(onOpenChange);
   useEffect(() => {
     handler.current = onOpenChange;
   });
-  useEffect(() => registerCreateDialog(handler), [registerCreateDialog]);
+  useEffect(
+    () => (isActive ? registerCreateDialog(handler) : undefined),
+    [registerCreateDialog, isActive]
+  );
   const { open, name, closeDialog, openDialog } = createDialog;
   return {
     open,

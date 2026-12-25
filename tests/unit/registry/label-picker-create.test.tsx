@@ -271,6 +271,82 @@ describe.each([
     await waitFor(() => expect(trigger.matches(':focus')).toBe(true));
   });
 
+  it('describes the dialog with its description and has no close button of its own', async () => {
+    render(<Picker api={api} onCreate={created} />);
+    const dialog = await openDialog();
+    const description = within(dialog).getByText('Give the label a name and a color.');
+    expect(dialog.getAttribute('aria-describedby')).toBe(description.id);
+    // Cancel is the way out: the vendored close button has a fixed English name.
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).toBeNull();
+  });
+
+  it('goes back to a swatch when a valid custom hex is cleared', async () => {
+    const onCreate = vi.fn(created);
+    render(<Picker api={api} onCreate={onCreate} />);
+    const dialog = await openDialog();
+    fireEvent.click(radio(dialog, 'Color 4'));
+    const field = within(dialog).getByRole('textbox', { name: 'Custom color' });
+    fireEvent.change(field, { target: { value: '3b82f6' } });
+    expect(within(dialog).queryAllByRole('radio', { checked: true })).toHaveLength(0);
+    fireEvent.change(field, { target: { value: '' } });
+    // The swatch that was picked before the hex is the color again, visibly checked.
+    expect(isChecked(radio(dialog, 'Color 4'))).toBe(true);
+    fireEvent.change(nameField(dialog), { target: { value: 'Cleared' } });
+    submit(dialog);
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    expect(onCreate).toHaveBeenCalledWith({ name: 'Cleared', color: { token: 'chart-4' } });
+  });
+
+  it('overrides the validation, pending and error strings', async () => {
+    let fail = true;
+    const onCreate = vi.fn((draft: { name: string; color: LabelColor }) =>
+      fail ? Promise.reject(new Error('no')) : Promise.resolve(created(draft))
+    );
+    render(
+      <Picker
+        api={api}
+        onCreate={onCreate}
+        labels={{
+          customColorLabel: 'Color propio',
+          customColorHint: 'Tres o seis cifras',
+          customColorPlaceholder: 'por ejemplo 3b82f6',
+          invalidHex: 'Hex no valido',
+          createPending: 'Creando',
+          nameTaken: (name) => `Ya existe ${name}`,
+          createError: (name) => `Fallo ${name}`,
+        }}
+      />
+    );
+    const dialog = await openDialog();
+    const field = within(dialog).getByRole('textbox', { name: 'Color propio' });
+    expect(field.getAttribute('placeholder')).toBe('por ejemplo 3b82f6');
+    expect(within(dialog).getByText('Tres o seis cifras')).toBeTruthy();
+    fireEvent.change(nameField(dialog), { target: { value: 'bug' } });
+    submit(dialog);
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('Ya existe bug');
+    fireEvent.change(nameField(dialog), { target: { value: 'Nuevo' } });
+    fireEvent.change(field, { target: { value: 'zz' } });
+    submit(dialog);
+    expect(await within(dialog).findByText('Hex no valido')).toBeTruthy();
+    fireEvent.change(field, { target: { value: '' } });
+    submit(dialog);
+    expect(await within(dialog).findByText('Fallo Nuevo')).toBeTruthy();
+    fail = false;
+    let finish: () => void = () => {};
+    onCreate.mockImplementationOnce(
+      (draft) =>
+        new Promise<Label>((resolve) => {
+          finish = () => resolve(created(draft));
+        }) as never
+    );
+    submit(dialog);
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Creando' })).toBeTruthy()
+    );
+    await act(async () => finish());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('opens from useLabelPicker().createDialog and reports onOpenChange', async () => {
     const onOpenChange = vi.fn();
     function Opener() {
@@ -294,6 +370,8 @@ describe.each([
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Once per change: React Aria's hidden collection copy must not report a second time.
+    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
   });
 });
 
@@ -325,6 +403,32 @@ describe.each([
     expect(isChecked(screen.getByRole('radio', { name: 'Color 2' }))).toBe(true);
     // The name is visible text, so the choice does not depend on seeing the color.
     expect(screen.getByText('Color 2')).toBeTruthy();
+  });
+
+  it('takes its strings and its palette as props outside a root', () => {
+    render(
+      <api.LabelColorPicker
+        defaultValue={{ token: 'mine-2' }}
+        labels={{
+          colorLabel: 'Tono',
+          colorName: (entry) => `Tinte ${entry.token}`,
+          customColorLabel: 'Hex propio',
+          customColorPlaceholder: 'ej 3b82f6',
+        }}
+        palette={[
+          { token: 'mine-1', name: 'One', color: 'red', foreground: 'white' },
+          { token: 'mine-2', name: 'Two', color: 'blue', foreground: 'white' },
+        ]}
+      >
+        <api.LabelColorCustom />
+      </api.LabelColorPicker>
+    );
+    const group = screen.getByRole('radiogroup', { name: 'Tono' });
+    expect(within(group).getAllByRole('radio')).toHaveLength(2);
+    expect(isChecked(screen.getByRole('radio', { name: 'Tinte mine-2' }))).toBe(true);
+    expect(screen.getByRole('textbox', { name: 'Hex propio' }).getAttribute('placeholder')).toBe(
+      'ej 3b82f6'
+    );
   });
 
   it('reports the token of the swatch that was picked', () => {
