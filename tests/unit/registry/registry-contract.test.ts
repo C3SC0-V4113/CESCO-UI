@@ -94,7 +94,7 @@ describe('rich-text-editor engine dependencies', () => {
   const tiptap = (item?.dependencies ?? []).filter((name) => name.startsWith('@tiptap/'));
 
   it('pins every direct Tiptap package to one exact version', () => {
-    expect(tiptap.length).toBe(16);
+    expect(tiptap.length).toBe(15);
     const versions = new Set(tiptap.map((name) => name.slice(name.lastIndexOf('@') + 1)));
     expect(versions.size).toBe(1);
     expect([...versions][0]).toMatch(/^\d+\.\d+\.\d+$/);
@@ -104,12 +104,12 @@ describe('rich-text-editor engine dependencies', () => {
     }
   });
 
-  it('pins the block and link extensions and ships the primitives of the link popover', () => {
+  it('pins the block extensions, ships the link popover primitives and no linkify', () => {
+    expect(tiptap.some((name) => name.startsWith('@tiptap/extension-link@'))).toBe(false);
     for (const required of [
       '@tiptap/extension-heading',
       '@tiptap/extension-list',
       '@tiptap/extension-blockquote',
-      '@tiptap/extension-link',
     ]) {
       expect(tiptap.filter((name) => name.startsWith(`${required}@`))).toHaveLength(1);
     }

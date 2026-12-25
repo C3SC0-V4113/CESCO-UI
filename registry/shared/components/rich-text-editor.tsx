@@ -1,14 +1,15 @@
 'use client';
 
-import { createDocument, type Editor, type Extensions } from '@tiptap/core';
+import { createDocument, Mark, mergeAttributes, type Editor, type Extensions } from '@tiptap/core';
 import { Blockquote } from '@tiptap/extension-blockquote';
 import { Bold } from '@tiptap/extension-bold';
 import { Code } from '@tiptap/extension-code';
 import { Document } from '@tiptap/extension-document';
 import { Heading } from '@tiptap/extension-heading';
 import { Italic } from '@tiptap/extension-italic';
-import { Link } from '@tiptap/extension-link';
-import { BulletList, ListItem, OrderedList } from '@tiptap/extension-list';
+import { BulletList } from '@tiptap/extension-list/bullet-list';
+import { ListItem } from '@tiptap/extension-list/item';
+import { OrderedList } from '@tiptap/extension-list/ordered-list';
 import { Paragraph } from '@tiptap/extension-paragraph';
 import { Strike } from '@tiptap/extension-strike';
 import { Text } from '@tiptap/extension-text';
@@ -114,7 +115,7 @@ type RichTextEditorContextValue = {
   focus: () => void;
   reset: () => void;
   /** Registers what Mod+K runs. Returns the cleanup. Only the link part uses it. */
-  registerLinkOpener: (open: () => void) => () => void;
+  registerLinkOpener: (open: () => boolean) => () => void;
 };
 
 const RichTextEditorContext = createContext<RichTextEditorContextValue | null>(null);
@@ -137,29 +138,40 @@ const FlatListItem = ListItem.extend({
   },
 });
 
-// No click navigation inside the text, no autolink and no link-on-paste: a link exists only when
-// the user applies one in the popover, and every address must pass the protocol allow-list, also
-// when it comes from loaded or pasted HTML.
-const SafeLink = Link.extend({
-  // Only the address is read from HTML. A pasted target, rel or class is ignored, so every link is
-  // written with the same rel and never opens a window.
+const LINK_REL = 'noopener noreferrer nofollow';
+
+// A small link mark of our own instead of `@tiptap/extension-link`: that package brings linkify
+// (autolink and paste rules, about 10 KB gzipped) and we use none of it. A link exists only when
+// the user applies one in the popover. Clicking never navigates, nothing is linked on typing or
+// paste, and every address must pass the protocol allow-list, also when it comes from loaded or
+// pasted HTML, where a disallowed link keeps its text and loses the mark. Only `href` is read from
+// HTML; `target`, `rel` and `class` are ignored and every link is written with the same `rel`.
+const SafeLink = Mark.create({
+  name: 'link',
+  priority: 1000,
+  inclusive: false,
   addAttributes() {
-    return {
-      href: { default: null },
-      rel: {
-        default: 'noopener noreferrer nofollow',
-        parseHTML: () => 'noopener noreferrer nofollow',
-      },
-    };
+    return { href: { default: null } };
   },
-}).configure({
-  openOnClick: false,
-  autolink: false,
-  linkOnPaste: false,
-  enableClickSelection: true,
-  isAllowedUri: (url) => isAllowedRichTextUri(url),
-  // The defaults add target="_blank"; the rel comes from the attribute above.
-  HTMLAttributes: { target: null, rel: null, class: null },
+  parseHTML() {
+    return [
+      {
+        tag: 'a[href]',
+        getAttrs: (node) => {
+          const href = (node as HTMLElement).getAttribute('href');
+          return isAllowedRichTextUri(href) ? { href } : false;
+        },
+      },
+    ];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const href = HTMLAttributes.href;
+    return [
+      'a',
+      mergeAttributes({ rel: LINK_REL }, { href: isAllowedRichTextUri(href) ? href : '' }),
+      0,
+    ];
+  },
 });
 
 const FEATURE_EXTENSIONS: Record<RichTextFeature, Extensions> = {
@@ -256,7 +268,7 @@ function RichTextEditorEngine({
   const extensions = useMemo(() => createExtensions(features), [features]);
   // The editor starts from the value of the first render. Later values are applied by the sync below.
   const [initialContent] = useState(() => valueProp ?? internalValue);
-  const linkOpener = useRef<(() => void) | null>(null);
+  const linkOpener = useRef<(() => boolean) | null>(null);
   const editorProps = useMemo(
     () => ({
       attributes: contentAttributes,
@@ -266,14 +278,15 @@ function RichTextEditorEngine({
         const mod = isMac ? event.metaKey : event.ctrlKey;
         if (!mod || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'k') return false;
         if (!linkOpener.current) return false;
+        // While the popover cannot open (read-only, disabled), the browser keeps the shortcut.
+        if (!linkOpener.current()) return false;
         event.preventDefault();
-        linkOpener.current();
         return true;
       },
     }),
     [contentAttributes]
   );
-  const registerLinkOpener = useCallback((open: () => void) => {
+  const registerLinkOpener = useCallback((open: () => boolean) => {
     linkOpener.current = open;
     return () => {
       if (linkOpener.current === open) linkOpener.current = null;
@@ -372,13 +385,20 @@ function RichTextEditorEngine({
     if (next !== previous) onValueChange?.(next);
   }, [editor, defaultValue, isControlled, onInternalValueChange, onValueChange]);
 
+  const hasFocus = useRef(false);
   const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (rootRef.current?.contains(event.relatedTarget)) return;
     // The link popover is portaled out of the root, but it is part of the widget.
     if (event.relatedTarget instanceof Element && event.relatedTarget.closest(POPOVER_SELECTOR)) {
       return;
     }
+    // A control that unmounts while focused (the closing popover) can report its blur twice.
+    if (!hasFocus.current) return;
+    hasFocus.current = false;
     onBlur?.(event);
+  };
+  const handleFocus = () => {
+    hasFocus.current = true;
   };
 
   const updateContentAttributes = useCallback((next: ContentAttributes) => {
@@ -430,6 +450,7 @@ function RichTextEditorEngine({
         data-invalid={invalid ? '' : undefined}
         data-disabled={disabled ? '' : undefined}
         data-readonly={readOnly ? '' : undefined}
+        onFocus={handleFocus}
         onBlur={handleBlur}
         className={cn(
           'flex w-full min-w-0 flex-col rounded-lg border border-input bg-transparent transition-colors has-[.ProseMirror:focus-visible]:border-ring has-[.ProseMirror:focus-visible]:ring-3 has-[.ProseMirror:focus-visible]:ring-ring/50 data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20 dark:bg-input/30 data-disabled:opacity-50',
@@ -749,7 +770,7 @@ export type RichTextLinkState = {
   /** Pass to the popover. Closing moves focus back to the text. */
   onOpenChange: (open: boolean) => void;
   /** Opens the popover for the current selection. */
-  openPopover: () => void;
+  openPopover: () => boolean;
   /** The text of the URL field. */
   value: string;
   onValueChange: (value: string) => void;
@@ -765,8 +786,6 @@ export type RichTextLinkState = {
   remove: () => void;
   /** Enter applies. Everything else stays inside the popover. */
   onInputKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
-  /** Gives the text focus again. Used as the focus return of the popover. */
-  focusText: () => void;
   /**
    * Moves focus to the text now, not on the next frame. A popover that saves the focused element
    * when it opens and restores it on close can be made to restore the text instead.
@@ -815,13 +834,14 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
   const available = ready && editable && supported;
 
   const openPopover = () => {
-    if (!available || !editor || editor.isDestroyed) return;
+    if (!available || !editor || editor.isDestroyed) return false;
     // Read from the editor, not from the last render, so a shortcut that follows a selection
     // change at once still sees the link under the caret.
     const href = editor.getAttributes('link').href;
     setValue(typeof href === 'string' ? href : '');
     setInvalid(false);
     setOpen(true);
+    return true;
   };
   // Mod+K reaches the latest render through a ref, so the registration never changes.
   const openRef = useRef(openPopover);
@@ -833,16 +853,14 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
     return registerLinkOpener(() => openRef.current());
   }, [supported, registerLinkOpener]);
 
-  const focusText = () => context.focus();
   const onOpenChange = (next: boolean) => {
     if (next) {
       openPopover();
       return;
     }
+    // Focus is not touched here: Escape, Apply and Remove hand it to the text themselves, and an
+    // outside press leaves it where the pointer put it.
     setOpen(false);
-    // Escape, an outside press and Apply all return to the text. A press on another control moves
-    // focus to that control right after.
-    focusText();
   };
 
   const apply = () => {
@@ -857,14 +875,14 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
     editor.view.focus();
     const chain = editor.chain();
     if (editor.isActive('link')) {
-      chain.extendMarkRange('link').setLink({ href }).run();
+      chain.extendMarkRange('link').setMark('link', { href }).run();
     } else if (editor.state.selection.empty) {
       // Nothing is selected, so the address is also the text of the new link.
       chain
         .insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] })
         .run();
     } else {
-      chain.setLink({ href }).run();
+      chain.setMark('link', { href }).run();
     }
     setOpen(false);
   };
@@ -872,7 +890,7 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
   const remove = () => {
     if (!editor || editor.isDestroyed || !available) return;
     editor.view.focus();
-    editor.chain().extendMarkRange('link').unsetLink().run();
+    editor.chain().extendMarkRange('link').unsetMark('link').run();
     setOpen(false);
   };
 
@@ -903,14 +921,18 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
       event.preventDefault();
       apply();
     },
-    focusText,
     focusTextNow: () => {
       if (editor && !editor.isDestroyed && editable) editor.view.focus();
     },
     // The popover is rendered inside the toolbar's React tree. Keys typed in its field must not
     // reach the toolbar, which would move focus between buttons or return it to the text.
     onContentKeyDown: (event) => {
-      if (event.key !== 'Escape') event.stopPropagation();
+      if (event.key !== 'Escape') {
+        event.stopPropagation();
+        return;
+      }
+      // Escape closes the popover and returns to the text, at once, before the popover closes.
+      if (editor && !editor.isDestroyed && editable) editor.view.focus();
     },
   };
 }

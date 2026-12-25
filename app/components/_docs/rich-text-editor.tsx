@@ -221,7 +221,9 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             <code>mailto</code> addresses are accepted. <code>javascript:</code>, <code>data:</code>{' '}
             and every other scheme are refused with an error in the field, and stripped from pasted
             or loaded HTML (the text stays). Links never open when clicked in the editor, and there
-            is no autolink or link on paste.
+            is no autolink and no link on paste, not even for a plain URL. An address with a port
+            and no protocol, such as <code>example.com:8080</code>, reads as a protocol and is
+            refused: type <code>https://example.com:8080</code>.
           </li>
           <li>
             Escape in the popover and Apply return focus to the text. The button has no{' '}
@@ -245,7 +247,13 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             <kbd>8</kbd> bulleted list, <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>7</kbd> numbered list,{' '}
             <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> quote, <kbd>Mod</kbd>+<kbd>Alt</kbd>+
             <kbd>1</kbd> to <kbd>3</kbd> headings and <kbd>Mod</kbd>+<kbd>K</kbd> link. Each needs
-            its feature. <kbd>Tab</kbd> leaves the editor.
+            its feature, and <kbd>Mod</kbd>+<kbd>K</kbd> is left to the browser while the editor is
+            read-only or disabled. The markdown input rules are on: <code># </code>,{' '}
+            <code>## </code> and <code>### </code> start a heading, <code>- </code> or{' '}
+            <code>* </code> a bulleted list, <code>1. </code> a numbered list and <code>&gt; </code>{' '}
+            a quote. Where AltGr counts as Ctrl+Alt (Polish, German keyboards), <kbd>Mod</kbd>+
+            <kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>3</kbd> can collide with typing characters, so use
+            the toolbar buttons there. <kbd>Tab</kbd> leaves the editor.
           </li>
           <li>
             In the toolbar: <kbd>Tab</kbd> enters and leaves it, the left and right arrows move

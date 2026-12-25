@@ -510,6 +510,47 @@ for (const base of bases) {
       await expect(textbox.locator('a')).toHaveAttribute('href', 'http://example.com');
     });
 
+    test('hands focus to the pressed control when an outside press closes the popover', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const blocks = section(page, 'Blocks');
+      const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+      const dialog = page.getByRole('dialog', { name: 'Link' });
+      await textbox.click();
+      await page.keyboard.type('abc');
+      await page.keyboard.press('ControlOrMeta+k');
+      await expect(dialog).toBeVisible();
+      await expect(blocks.getByTestId('blocks-blur-count')).toHaveText('0');
+      const outside = blocks.getByRole('button', { name: 'Before blocks' });
+      // Not through a modal underlay: use the control's own position.
+      const box = (await outside.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(dialog).toHaveCount(0);
+      // A modal popover (React Aria) swallows the press that closes it; the others pass it on.
+      const passesThrough = base.id !== 'aria';
+      await expect
+        .poll(() => outside.evaluate((element) => element === document.activeElement))
+        .toBe(passesThrough);
+      // Focus left the widget once. The modal popover may report it as well: its underlay takes the press.
+      await expect(blocks.getByTestId('blocks-blur-count')).toHaveText(
+        passesThrough ? '1' : /^[01]$/
+      );
+    });
+
+    test('does not link a URL that is pasted as plain text', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const blocks = section(page, 'Blocks');
+      const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+      await textbox.click();
+      await paste(textbox, {
+        'text/plain': 'see https://example.com and mailto:me@example.com now',
+      });
+      await expect(textbox).toContainText('see https://example.com and mailto:me@example.com now');
+      await expect(textbox.locator('a')).toHaveCount(0);
+      await expect(blocks.getByTestId('blocks-value')).not.toContainText('<a');
+    });
+
     test('strips pasted links that use a protocol that is not allowed', async ({ page }) => {
       await openScenarios(page, base.id);
       const blocks = section(page, 'Blocks');

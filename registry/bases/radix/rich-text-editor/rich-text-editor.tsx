@@ -251,7 +251,7 @@ function RichTextEditorLink({
         onKeyDown={link.onContentKeyDown}
         className="motion-reduce:animate-none! motion-reduce:transition-none!"
       >
-        <Field data-invalid={link.invalid ? '' : undefined}>
+        <Field data-invalid={link.invalid || undefined}>
           <FieldLabel htmlFor={link.inputId}>{link.labels.linkUrl}</FieldLabel>
           <Input
             id={link.inputId}

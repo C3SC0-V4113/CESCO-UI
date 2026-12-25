@@ -285,7 +285,7 @@ function RichTextEditorLink({
       >
         <Dialog aria-label={link.label} className="flex flex-col gap-2.5 outline-hidden">
           <div className="flex flex-col gap-2.5" onKeyDown={link.onContentKeyDown}>
-            <Field data-invalid={link.invalid ? '' : undefined}>
+            <Field data-invalid={link.invalid || undefined}>
               <FieldLabel htmlFor={link.inputId}>{link.labels.linkUrl}</FieldLabel>
               <Input
                 id={link.inputId}

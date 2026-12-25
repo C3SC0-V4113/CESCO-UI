@@ -379,6 +379,38 @@ describe.each(bases)('rich text editor blocks and link (%s)', (_name, parts) => 
       await waitFor(() => expect(mirror().value).toBe('<p>old tail</p>'));
     });
 
+    it('marks the field invalid in a way the vendored Field styles', async () => {
+      render(<Harness parts={parts} defaultValue="<p>abc</p>" />);
+      await textbox();
+      const field = await openLink();
+      expect(screen.getByTestId('field').hasAttribute('data-invalid')).toBe(false);
+      fireEvent.change(field, { target: { value: 'javascript:alert(1)' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      await screen.findByRole('alert');
+      // The vendored Field matches data-[invalid=true], not an empty attribute.
+      expect(screen.getByTestId('field').getAttribute('data-invalid')).toBe('true');
+    });
+
+    it('leaves focus alone when an outside press closes it', async () => {
+      render(
+        <>
+          <button type="button">Elsewhere</button>
+          <Harness parts={parts} defaultValue="<p>abc</p>" />
+        </>
+      );
+      const editable = await textbox();
+      await openLink();
+      const elsewhere = screen.getByRole('button', { name: 'Elsewhere', hidden: true });
+      act(() => elsewhere.focus());
+      fireEvent.pointerDown(elsewhere);
+      fireEvent.mouseDown(elsewhere);
+      fireEvent.click(elsewhere);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      // Neither the popover nor the editor takes focus back from the control that was pressed.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(editable).not.toHaveFocus();
+    });
+
     it('closes with Escape and gives the text focus', async () => {
       render(<Harness parts={parts} defaultValue="<p>abc</p>" />);
       const editable = await textbox();
@@ -386,6 +418,16 @@ describe.each(bases)('rich text editor blocks and link (%s)', (_name, parts) => 
       fireEvent.keyDown(field, { key: 'Escape' });
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       await waitFor(() => expect(editable).toHaveFocus());
+    });
+  });
+
+  describe('Mod+K', () => {
+    it('opens the popover and keeps the browser shortcut away', async () => {
+      render(<Harness parts={parts} defaultValue="<p>abc</p>" />);
+      const editable = await textbox();
+      const notPrevented = fireEvent.keyDown(editable, { key: 'k', ctrlKey: true, metaKey: true });
+      expect(notPrevented).toBe(false);
+      expect(await screen.findByRole('dialog', { name: 'Link' })).toBeTruthy();
     });
   });
 });
