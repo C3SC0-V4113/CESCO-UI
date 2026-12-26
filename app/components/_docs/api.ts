@@ -234,7 +234,7 @@ export const multiSelectApi: ApiProp[] = [
     type: 'Partial<MultiSelectLabels>',
     defaultValue: 'English labels',
     description:
-      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid, tagsAdded, selectAll, deselectAll, selectGroup, deselectGroup, groupProgress and bulkActions. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
+      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid, tagsAdded, selectAll, deselectAll, selectGroup, deselectGroup, groupProgress, bulkActions, loadingMore, loadedMore, loadMoreFailed, retry, selectAllLoaded and deselectAllLoaded. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
   },
   {
     name: 'presentation',
@@ -290,6 +290,27 @@ export const multiSelectApi: ApiProp[] = [
     defaultValue: 'tri-state box and labels.selectAll / selectGroup',
     description:
       'Render your own bulk rows, like createItem and MultiSelectCreate: pass selectAllItem or groupToggleItem to MultiSelectList and return MultiSelectSelectAll or MultiSelectGroupToggle with the item. Their children can be a function that receives { kind, group, state, selected, total, label }.',
+  },
+  {
+    name: 'MultiSelectVirtualList',
+    type: '{ children, itemSize?, maxHeight?, hasSelectAll?, createItem?, selectAllItem? }',
+    defaultValue: 'itemSize 32, maxHeight 252',
+    description:
+      'Replaces MultiSelectList for very large option sets. Only the rows in view are rendered (a fixed itemSize and maxHeight in px at the default 16px text size; both grow with a larger default text size), so the DOM stays small whatever the number of options. Base UI and Radix use their own fixed-height windowing, with no extra dependency; groups are not supported there (a group is ignored). React Aria uses its Virtualizer, which also lays out groups; while virtual, its Select all and Create rows are top-level options so no hidden section header takes a row. aria-activedescendant always points at a rendered option: the highlighted row is scrolled into view from the keyboard. Base UI and Radix set aria-posinset and aria-setsize on every rendered row (the MultiSelectLoadMore total, plus the action rows; -1 while the total is unknown and more pages exist). React Aria derives aria-setsize from the loaded rows. Home and End edit the search text, as in any combobox. Select all acts on every loaded option, rendered or not. Rows keep data-slot="multi-select-item"; the Base UI and Radix scroller is data-slot="multi-select-virtual-scroller".',
+  },
+  {
+    name: 'MultiSelectLoadMore',
+    type: '{ hasMore, loading?, error?, total?, onLoadMore }',
+    defaultValue: '—',
+    description:
+      'Infinite loading for MultiSelectList and MultiSelectVirtualList, placed in MultiSelectContent next to the list. hasMore says more pages exist. onLoadMore is called once per loaded page when the end of the list is near (a sentinel at the end of the list, or the rendered range of the virtual list), never again for the same page and search text, never while loading or after an error. Set hasMore to false when the data runs out: a page that adds no options does not ask again. loading shows a loading row; a page that takes more than a second is announced politely ("Loading more…") and the end of every page is announced ("100 options loaded"). error shows the message and adds a Retry option row to the list (an action row like Create, reachable with the arrow keys, never selected) that calls onLoadMore again. total is the number of options on the server when known; it feeds aria-setsize on Base UI and Radix. While more pages exist, Select all reads "Select all 50 loaded", because it acts on the loaded options only. Labels: loadingMore, loadedMore, loadMoreFailed, retry, selectAllLoaded, deselectAllLoaded. Status region: data-slot="multi-select-load-status"; Retry row: data-slot="multi-select-retry".',
+  },
+  {
+    name: 'valueOptions',
+    type: 'MultiSelectOption<T>[]',
+    defaultValue: '[]',
+    description:
+      'Labels for selected values that are not in options, for example values restored from a form or a server when only the first page is loaded. The chips use them instead of the raw value. A value that was loaded once keeps its label while it stays selected, even after a new search or page replaced options, so you only need valueOptions for values that never were in options.',
   },
   {
     name: 'useMultiSelect() selectAll / clearAll / toggleGroup / getGroupState',
@@ -1016,6 +1037,220 @@ export const datePickerPartsApi: ApiProp[] = [
     defaultValue: '—',
     description:
       'For custom parts: value, setValue, clear, open, setOpen, text, locale, weekStartsOn, today(), min, max, isDisabled(iso), format(iso), formatExample, invalidReason (null, "out-of-range" or "unavailable"), disabled and readOnly.',
+  },
+];
+
+export const dateRangePickerApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: '{ start: string | null; end: string | null }',
+    defaultValue: 'undefined',
+    description:
+      'Controlled range of ISO dates such as "2026-12-31". The same shape on every base. Empty is { start: null, end: null }, never a top-level null, and the picker never emits a bare null or an empty string. A date that is not real (2026-02-30) is read as null.',
+  },
+  {
+    name: 'defaultValue',
+    type: '{ start: string | null; end: string | null }',
+    defaultValue: '{ start: null, end: null }',
+    description: 'Initial range of an uncontrolled picker. A form reset restores it.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: { start: string | null; end: string | null }) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the whole range, never a partial update. A date typed in either input reaches it as soon as the text is a complete date (or empty), so a blur never moves the form under a pointer click. In the calendar the first click is a draft that is not emitted. The range is emitted when the second click, a preset, clear or a form reset commits it. A range with one end, or an end before the start, is a valid value your schema can report on.',
+  },
+  {
+    name: 'min',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Earliest ISO date. Earlier days are disabled, and so are presets with an end before it. A typed date before it is still committed, so your schema can report it; read useDateRangePicker().invalidReason.',
+  },
+  {
+    name: 'max',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'Latest ISO date. Same rules as min.',
+  },
+  {
+    name: 'isDateDisabled',
+    type: '(iso: string) => boolean',
+    defaultValue: 'undefined',
+    description:
+      'Marks a date as unavailable. It is disabled in the calendar, and a range that would cross it cannot be picked there (the days past it are disabled while the first click is open, and React Aria also refuses a range picked across months with an announcement). Presets with an unavailable end, or an unavailable day inside (up to 3660 days with both ends counted, longer ones are refused), are disabled. The identity of the function is the cache key: the days are checked again only when you pass a different function. Keep it pure for a given identity, and when the availability data changes, pass a new function (a useCallback whose dependencies include that data). A stable function that reads a mutable ref is not checked again. Memoizing is optional for speed, but replacing the function on a rule change is required. A typed unavailable end is committed and reported as "unavailable".',
+  },
+  {
+    name: 'locale',
+    type: 'string',
+    defaultValue: 'runtime locale (en-US on the server)',
+    description:
+      'BCP 47 locale. It sets the order of the typed text, the digits, every name in the calendar, the first day of the week and what "This week" means. The calendar is always Gregorian, even in locales such as th-TH and ar-SA.',
+  },
+  {
+    name: 'timeZone',
+    type: 'string',
+    defaultValue: 'runtime time zone',
+    description: 'IANA time zone used to compute today. It does not shift the value.',
+  },
+  {
+    name: 'today',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'ISO date to use as today, for tests and fixed previews.',
+  },
+  {
+    name: 'open, defaultOpen, onOpenChange',
+    type: 'boolean, boolean, (open: boolean) => void',
+    defaultValue: 'undefined, false',
+    description:
+      'Control the calendar dialog. Today, the presets and the focus target are read after hydration, so defaultOpen renders the dialog empty on the server.',
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Disables both inputs, the trigger, the clear button and the hidden inputs.',
+  },
+  {
+    name: 'readOnly',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'The texts are selectable but not editable, the trigger and the presets are inert, and the hidden inputs still submit.',
+  },
+  {
+    name: 'required',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Sets aria-required on both inputs. Native validation cannot read the hidden inputs, so validate with a schema and add noValidate to the form.',
+  },
+  {
+    name: 'startName',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Name of the hidden input that submits the start date ("" when empty). The visible inputs have no name, because their text is formatted for the locale.',
+  },
+  {
+    name: 'endName',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'Name of the hidden input that submits the end date ("" when empty).',
+  },
+  {
+    name: 'form',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'The form the hidden inputs belong to.',
+  },
+  {
+    name: 'dir',
+    type: "'ltr' | 'rtl'",
+    defaultValue: 'page direction',
+    description:
+      'Direction of the calendar. The inputs are always left to right, because dates are digits.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<DateRangePickerLabels>',
+    defaultValue: 'English strings',
+    description:
+      'Strings that no part renders: announcements (selectedRange, draftStart, rangeUnavailable, cleared, rejectUnparseable), the hidden hint, the close button, the default preset names (today, yesterday, last7Days, last30Days, thisWeek, thisMonth, lastMonth, yearToDate) and the calendar names (todayPrefix, selectedSuffix, previousMonth, nextMonth, navigation, monthDropdown, yearDropdown, weekNumber, weekNumberHeader). Names of parts you render are aria-label props instead. On React Aria the calendar names are ignored: its calendar localizes them from the locale, and it announces the chosen range and the first click itself, so draftStart is not used there. rangeUnavailable is spoken on React Aria only, when a range picked across months holds an unavailable day.',
+  },
+  {
+    name: 'onTextReject',
+    type: "(text: string, reason: 'unparseable', field: 'start' | 'end') => void",
+    defaultValue: 'undefined',
+    description:
+      'Called when text typed in an input is not a date. The previous value is restored and announced; use this to show a visible message.',
+  },
+];
+
+export const dateRangePickerPartsApi: ApiProp[] = [
+  {
+    name: 'DateRangePicker',
+    type: 'component',
+    defaultValue: '—',
+    description:
+      'Root. Owns the range, both texts, the open state, the hidden inputs and the live region. It renders no calendar itself.',
+  },
+  {
+    name: 'DateRangePickerGroup',
+    type: 'InputGroup',
+    defaultValue: '—',
+    description:
+      'Border, focus ring and invalid styling around the inputs, the separator, clear and trigger. The border turns destructive when either input has aria-invalid.',
+  },
+  {
+    name: 'DateRangePickerStartInput, DateRangePickerEndInput',
+    type: 'input props',
+    defaultValue: 'aria-label "Start date", "End date"',
+    description:
+      'The two text inputs. Each accepts the native input attributes: id, aria-* (pass aria-invalid and aria-describedby to both), placeholder (defaults to an example date such as 12/31/2026), autoComplete, className, events and ref. The default aria-label is dropped when you pass aria-labelledby. The picker owns type, value, inputMode, name, min, max and dir. Each commits on blur and Enter, accepts the locale order and ISO in every locale, and opens the calendar with Alt+Down. With React Hook Form give the start input the field ref so focus on error works.',
+  },
+  {
+    name: 'DateRangePickerSeparator',
+    type: 'span props',
+    defaultValue: 'children "–"',
+    description: 'A decorative separator between the inputs. It is aria-hidden.',
+  },
+  {
+    name: 'DateRangePickerClear',
+    type: 'button props',
+    defaultValue: 'aria-label "Clear dates"',
+    description:
+      'Optional. Empties both dates, announces it and moves focus to the start input. It is not rendered while the range is empty.',
+  },
+  {
+    name: 'DateRangePickerTrigger',
+    type: 'button props',
+    defaultValue: 'aria-label "Choose dates"',
+    description:
+      'The button that opens the calendar, 24px square inside the group. Give it a specific aria-label when a page has several pickers.',
+  },
+  {
+    name: 'DateRangePickerContent',
+    type: 'div props',
+    defaultValue: 'aria-label "Choose dates"',
+    description:
+      'The modal dialog under the trigger, with a Close button. aria-label names the dialog; every other attribute goes to the layout element inside it. Focus lands on the selected start (else today, else the first allowed day) and returns to the trigger.',
+  },
+  {
+    name: 'DateRangePickerPresets',
+    type: '{ presets?: DateRangePreset[] } & div props',
+    defaultValue: 'aria-label "Presets"',
+    description:
+      'A group of buttons, before the calendar in the tab order. They are actions, not a selection. They are a column beside the calendar from the md breakpoint and a wrapping row above it below that. Without presets it lists Today, Yesterday, Last 7 days, Last 30 days, This week, This month, Last month and Year to date. Pass children to compose DateRangePickerPreset buttons yourself.',
+  },
+  {
+    name: 'DateRangePickerPreset',
+    type: '{ preset: DateRangePreset } & button props',
+    defaultValue: '—',
+    description: 'One preset button. Its label comes from the preset.',
+  },
+  {
+    name: 'DateRangePickerCalendar',
+    type: "{ captionLayout?: 'label' | 'dropdown'; numberOfMonths?: number; showWeekNumber?: boolean; className?: string }",
+    defaultValue: 'numberOfMonths: 2 from md, 1 below',
+    description:
+      'The shadcn range calendar for your base, wired to the picker. The picker owns the selection, limits, locale, week start, names and today, so those are not accepted. A click with a complete range open starts a new range, and a click before the first swaps the two. Arrow keys, PageUp, PageDown, Home and End work as in the single picker. When only one end is set, React Aria shows nothing selected, while Base UI and Radix show that day.',
+  },
+  {
+    name: 'DateRangePreset',
+    type: '{ id: string; label: string; value: (context) => { start: string; end: string } }',
+    defaultValue: '—',
+    description:
+      'context is { today, locale, weekStartsOn } and value returns an ISO range. Use addDays, startOfWeek, startOfMonth and the other helpers of lib/date-iso, or getDefaultDateRangePresets(labels) for the built-in ones. "Last 7 days" is today and the six days before it. Presets are computed with ISO arithmetic, so there is no daylight saving drift.',
+  },
+  {
+    name: 'useDateRangePicker',
+    type: '() => DateRangePickerState',
+    defaultValue: '—',
+    description:
+      'For custom parts: value, setValue, clear, open, setOpen, startText, endText, locale, weekStartsOn, today(), min, max, isDisabled(iso), format(iso), formatExample, invalidReason (null, "out-of-range", "unavailable" or "order"), draft (the start of an unfinished click, on every base), disabled and readOnly.',
   },
 ];
 

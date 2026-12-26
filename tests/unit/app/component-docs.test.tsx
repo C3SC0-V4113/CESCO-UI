@@ -10,6 +10,7 @@ import {
   datePickerApi,
   fileDropzoneApi,
   fileDropzonePartsApi,
+  dateRangePickerApi,
   passwordInputApi,
   phoneInputApi,
   toggletipApi,
@@ -168,6 +169,7 @@ describe('per-base example imports', () => {
       'free-tags.tsx',
       'group-select.tsx',
       'grouped.tsx',
+      'infinite-virtual.tsx',
       'invalid-trigger.tsx',
       'invalid.tsx',
       'keep-search.tsx',
@@ -194,6 +196,15 @@ describe('per-base example imports', () => {
       'locale-es.tsx',
       'min-max.tsx',
       'presets.tsx',
+      'with-field.tsx',
+    ],
+    'date-range-picker': [
+      'default.tsx',
+      'form.tsx',
+      'locale-es.tsx',
+      'min-max.tsx',
+      'presets.tsx',
+      'two-months.tsx',
       'with-field.tsx',
     ],
     'file-dropzone': ['default.tsx', 'form.tsx', 'limits.tsx', 'spanish.tsx', 'upload.tsx'],
@@ -355,6 +366,18 @@ describe('date picker docs', () => {
   });
 });
 
+describe('date range picker docs', () => {
+  it('documents every root prop of the shared source', () => {
+    const rows = dateRangePickerApi.flatMap(({ name }) => name.split(', '));
+    const own = declaredProps(
+      'registry/shared/components/date-range-picker.tsx',
+      'DateRangePickerCoreProps'
+    );
+    expect(own.length).toBeGreaterThan(15);
+    expect(own.filter((name) => !rows.includes(name))).toEqual([]);
+  });
+});
+
 describe('file dropzone docs', () => {
   it('documents every root prop and part of the shared source', () => {
     const rows = fileDropzoneApi.flatMap(({ name }) => name.split(', '));
@@ -396,6 +419,7 @@ describe('form guide examples', () => {
         'money-field',
         'date-picker',
         'file-dropzone',
+        'date-range-picker',
       ] as const
     ).map((name) => [library, name] as const)
   );
