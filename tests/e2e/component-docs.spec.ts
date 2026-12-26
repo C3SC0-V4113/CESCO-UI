@@ -34,6 +34,15 @@ const pages = [
     examples: ['Minor units', 'Whole amounts', 'With Field'],
   },
   {
+    name: 'label-picker',
+    title: 'Label Picker',
+    input: '#preview [data-slot="multi-select-input"]',
+    example: '#example-creatable',
+    codeMarker: '@/components/label-picker',
+    apiRow: 'LabelSwatch color',
+    examples: ['Creatable'],
+  },
+  {
     name: 'copy-button',
     title: 'Copy Button',
     input: '#preview [data-slot="copy-button"]',

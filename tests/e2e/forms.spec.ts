@@ -6,6 +6,7 @@ type FormCase = {
     | 'phone-input'
     | 'password-input'
     | 'multi-select'
+    | 'label-picker'
     | 'number-field'
     | 'money-field'
     | 'date-picker'
@@ -48,6 +49,25 @@ const teams = {
   fill: async (control: Locator, page: Page) => {
     await control.click();
     await page.getByRole('option', { name: 'Design', exact: true }).click();
+    await page.keyboard.press('Escape');
+  },
+} as const;
+
+const labelPicker = {
+  component: 'label-picker',
+  label: 'Labels',
+  output: 'bug',
+  invalid: async (control: Locator, page: Page) => {
+    await control.click();
+    for (const name of ['Bug', 'Feature', 'Documentation', 'Chore']) {
+      await page.getByRole('option', { name, exact: true }).click();
+    }
+    await page.keyboard.press('Escape');
+  },
+  invalidMessage: 'Select at most three labels.',
+  fill: async (control: Locator, page: Page) => {
+    await control.click();
+    await page.getByRole('option', { name: 'Bug', exact: true }).click();
     await page.keyboard.press('Escape');
   },
 } as const;
@@ -100,6 +120,7 @@ const cases: FormCase[] = [
   { library: 'react-hook-form', ...phone },
   { library: 'react-hook-form', ...password },
   { library: 'react-hook-form', ...teams },
+  { library: 'react-hook-form', ...labelPicker },
   { library: 'react-hook-form', ...quantity },
   { library: 'react-hook-form', ...amount },
   { library: 'react-hook-form', ...due },
@@ -107,6 +128,7 @@ const cases: FormCase[] = [
   { library: 'tanstack-form', ...phone },
   { library: 'tanstack-form', ...password },
   { library: 'tanstack-form', ...teams },
+  { library: 'tanstack-form', ...labelPicker },
   { library: 'tanstack-form', ...quantity },
   { library: 'tanstack-form', ...amount },
   { library: 'tanstack-form', ...due },
@@ -114,6 +136,7 @@ const cases: FormCase[] = [
   { library: 'formisch', ...phone },
   { library: 'formisch', ...password },
   { library: 'formisch', ...teams },
+  { library: 'formisch', ...labelPicker },
   { library: 'formisch', ...quantity },
   { library: 'formisch', ...amount },
   { library: 'formisch', ...due },
@@ -121,8 +144,8 @@ const cases: FormCase[] = [
 ];
 
 function getControl(example: Locator, component: string, label: string) {
-  return component === 'multi-select'
-    ? example.getByRole('combobox', { name: 'Teams', exact: true })
+  return component === 'multi-select' || component === 'label-picker'
+    ? example.getByRole('combobox', { name: label, exact: true })
     : example.getByLabel(label, { exact: true });
 }
 
@@ -244,6 +267,7 @@ for (const component of [
   'phone-input',
   'password-input',
   'multi-select',
+  'label-picker',
   'number-field',
   'money-field',
   'date-picker',

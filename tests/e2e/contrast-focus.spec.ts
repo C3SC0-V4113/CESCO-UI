@@ -1,6 +1,9 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-async function contrast(locator: Locator, foreground: 'color' | 'outlineColor') {
+async function contrast(
+  locator: Locator,
+  foreground: 'color' | 'outlineColor' | 'backgroundColor'
+) {
   return locator.evaluate((element, property) => {
     const canvas = document.createElement('canvas');
     canvas.width = 1;
@@ -19,7 +22,7 @@ async function contrast(locator: Locator, foreground: 'color' | 'outlineColor') 
     }
     const ancestors: Element[] = [];
     for (
-      let current: Element | null = property === 'outlineColor' ? element.parentElement : element;
+      let current: Element | null = property === 'color' ? element : element.parentElement;
       current;
       current = current.parentElement
     ) {
@@ -460,6 +463,39 @@ for (const theme of ['light', 'dark'] as const) {
         description: middle.fillAgainstPopup.toFixed(2),
       });
       await expect(dialog.getByRole('gridcell', { selected: true })).toHaveCount(4);
+    });
+  }
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const base of ['base', 'radix', 'aria'] as const) {
+    test(`label picker chips keep contrast and a single focus indicator on ${base} in ${theme} theme`, async ({
+      page,
+    }) => {
+      await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/components/${base}/label-picker`);
+      await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
+      const preview = page.locator('#preview');
+      await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      const chip = preview.locator('[data-slot="label-picker-chip"]').first();
+      await expect(chip).toBeVisible();
+      // The chip text sits on the neutral chip background, never on the color.
+      expect(await contrast(chip.locator('span').last(), 'color')).toBeGreaterThanOrEqual(4.5);
+      const swatch = chip.locator('[data-slot="label-picker-swatch"]');
+      await expect(swatch).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      expect(await contrast(swatch, 'backgroundColor')).toBeGreaterThanOrEqual(3);
+
+      const chips = preview.locator('[data-slot="multi-select-chips"]');
+      const input = preview.locator('[data-slot="multi-select-input"]');
+      await input.focus();
+      await expect(input).toHaveCSS('outline-style', 'none');
+      await expect(chips).toHaveCSS('outline-style', 'solid');
+      await expect.poll(() => contrast(chips, 'outlineColor')).toBeGreaterThanOrEqual(3);
+      await expect(async () => expectSingleIndicator(input)).toPass();
     });
   }
 }

@@ -156,6 +156,7 @@ describe('per-base example imports', () => {
       'native-props.tsx',
       'with-text.tsx',
     ],
+    'label-picker': ['creatable.tsx', 'default.tsx'],
     'multi-select': [
       'async-search.tsx',
       'composed-async.tsx',
@@ -382,6 +383,7 @@ describe('form guide examples', () => {
         'phone-input',
         'password-input',
         'multi-select',
+        'label-picker',
         'number-field',
         'money-field',
         'date-picker',
