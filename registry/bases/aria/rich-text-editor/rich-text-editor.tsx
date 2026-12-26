@@ -289,6 +289,7 @@ function RichTextEditorLink({
               <FieldLabel htmlFor={link.inputId}>{link.labels.linkUrl}</FieldLabel>
               <Input
                 id={link.inputId}
+                autoFocus
                 value={link.value}
                 autoComplete="off"
                 autoCapitalize="off"

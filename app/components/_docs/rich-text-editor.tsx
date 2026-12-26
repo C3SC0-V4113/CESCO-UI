@@ -220,10 +220,10 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             <code>https://</code>; only <code>http</code>, <code>https</code> and{' '}
             <code>mailto</code> addresses are accepted. <code>javascript:</code>, <code>data:</code>{' '}
             and every other scheme are refused with an error in the field, and stripped from pasted
-            or loaded HTML (the text stays). Links never open when clicked in the editor, and there
-            is no autolink and no link on paste, not even for a plain URL. An address with a port
-            and no protocol, such as <code>example.com:8080</code>, reads as a protocol and is
-            refused: type <code>https://example.com:8080</code>.
+            or loaded HTML (the text stays). Links never open when clicked in the editor while it is
+            editable, and there is no autolink and no link on paste, not even for a plain URL. An
+            address with a port and no protocol, such as <code>example.com:8080</code>, reads as a
+            protocol and is refused: type <code>https://example.com:8080</code>.
           </li>
           <li>
             Escape in the popover and Apply return focus to the text. The button has no{' '}

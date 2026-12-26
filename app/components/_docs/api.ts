@@ -1157,7 +1157,7 @@ export const richTextEditorPartsApi: ApiProp[] = [
     type: 'aria-label, className, children',
     defaultValue: '—',
     description:
-      'A button that needs the link feature and opens a popover with an address field. Enter or Apply sets the link on the selection, or inserts the address as a new link when nothing is selected; Remove appears inside a link. A plain domain gets https://. Only http, https and mailto are accepted, in the field and in loaded and pasted HTML; anything else, including javascript: and data:, is refused or stripped. Escape and Apply return focus to the text. Links never open when clicked in the editor. Mod+K opens it from the text.',
+      'A button that needs the link feature and opens a popover with an address field. Enter or Apply sets the link on the selection, or inserts the address as a new link when nothing is selected; Remove appears inside a link. A plain domain gets https://. Only http, https and mailto are accepted, in the field and in loaded and pasted HTML; anything else, including javascript: and data:, is refused or stripped. Escape and Apply return focus to the text. Links never open when clicked in the editor while it is editable. Mod+K opens it from the text.',
   },
   {
     name: 'RichTextEditorContent',

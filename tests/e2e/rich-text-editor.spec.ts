@@ -505,6 +505,7 @@ for (const base of bases) {
       await expect(blocks.getByTestId('blocks-blur-count')).toHaveText('0');
       // An allowed address still works afterwards.
       await page.keyboard.press('ControlOrMeta+k');
+      await expect(field).toBeFocused();
       await page.keyboard.type('http://example.com');
       await page.keyboard.press('Enter');
       await expect(textbox.locator('a')).toHaveAttribute('href', 'http://example.com');
@@ -527,15 +528,47 @@ for (const base of bases) {
       const box = (await outside.boundingBox())!;
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       await expect(dialog).toHaveCount(0);
-      // A modal popover (React Aria) swallows the press that closes it; the others pass it on.
+      // The modal popover of React Aria takes the press on its underlay and returns focus to the
+      // text; focus never leaves the widget, so it reports no blur. The others hand focus to the
+      // pressed control and report one.
       const passesThrough = base.id !== 'aria';
-      await expect
-        .poll(() => outside.evaluate((element) => element === document.activeElement))
-        .toBe(passesThrough);
-      // Focus left the widget once. The modal popover may report it as well: its underlay takes the press.
-      await expect(blocks.getByTestId('blocks-blur-count')).toHaveText(
-        passesThrough ? '1' : /^[01]$/
+      await expect(passesThrough ? outside : textbox).toBeFocused();
+      await expect(blocks.getByTestId('blocks-blur-count')).toHaveText(passesThrough ? '1' : '0');
+    });
+
+    test('focuses the address field as soon as the popover is in the page', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const blocks = section(page, 'Blocks');
+      const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+      await textbox.click();
+      await page.keyboard.type('abc');
+      await page.keyboard.press('ControlOrMeta+a');
+      // Look at focus the moment the field is inserted, before the next frame: a key typed in
+      // that gap would still land in the text and replace the selection.
+      await page.evaluate(() => {
+        const w = window as unknown as { __fieldFocus?: boolean };
+        new MutationObserver((records, observer) => {
+          const added = records
+            .flatMap((record) => [...record.addedNodes])
+            .filter((node): node is Element => node instanceof Element);
+          const field = added
+            .flatMap((node) => [node, ...node.querySelectorAll('input')])
+            .find((node) => node instanceof HTMLInputElement);
+          if (!field) return;
+          w.__fieldFocus = document.activeElement === field;
+          observer.disconnect();
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      await page.keyboard.press('ControlOrMeta+k');
+      await expect(page.getByRole('dialog', { name: 'Link' })).toBeVisible();
+      expect(
+        await page.evaluate(() => (window as unknown as { __fieldFocus?: boolean }).__fieldFocus)
+      ).toBe(true);
+      await page.keyboard.type('https://example.com');
+      await expect(page.getByRole('textbox', { name: 'Link URL' })).toHaveValue(
+        'https://example.com'
       );
+      await expect(textbox).toHaveText('abc');
     });
 
     test('does not link a URL that is pasted as plain text', async ({ page }) => {

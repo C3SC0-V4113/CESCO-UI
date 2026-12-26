@@ -227,6 +227,9 @@ function replaceDocument(editor: Editor, html: string) {
 
 const EMPTY_ATTRIBUTES: ContentAttributes = {};
 
+/** Frames a blur without a target waits for a modal popover to hand focus back to the text. */
+const FOCUS_RETURN_FRAMES = 90;
+
 /** Marks the portaled link popover, so moving focus into it is not a blur of the widget. */
 const POPOVER_SELECTOR = '[data-rich-text-editor-popover]';
 export const RICH_TEXT_POPOVER_ATTRIBUTE = 'data-rich-text-editor-popover';
@@ -394,8 +397,43 @@ function RichTextEditorEngine({
     }
     // A control that unmounts while focused (the closing popover) can report its blur twice.
     if (!hasFocus.current) return;
-    hasFocus.current = false;
-    onBlur?.(event);
+    const report = () => {
+      if (!hasFocus.current) return;
+      hasFocus.current = false;
+      onBlur?.(event);
+    };
+    // A press on a modal popover's underlay blurs the focused control with no target, and focus is
+    // returned to the text right after. Report only if focus really left the widget.
+    const fromPopover =
+      event.target instanceof Element && event.target.closest(POPOVER_SELECTOR) !== null;
+    if (event.relatedTarget === null && (fromPopover || document.querySelector(POPOVER_SELECTOR))) {
+      // React Aria returns focus when the popover has left the page, after its exit animation, so
+      // wait for that (a bounded number of frames) and a couple more before looking.
+      let frames = 0;
+      let gone = 0;
+      const check = () => {
+        const open = document.querySelector(POPOVER_SELECTOR) !== null;
+        frames += 1;
+        gone = open ? 0 : gone + 1;
+        if (open && frames < FOCUS_RETURN_FRAMES) {
+          requestAnimationFrame(check);
+          return;
+        }
+        if (!open && gone < 3) {
+          requestAnimationFrame(check);
+          return;
+        }
+        const active = document.activeElement;
+        const inside =
+          active instanceof Element &&
+          active !== document.body &&
+          (rootRef.current?.contains(active) || active.closest(POPOVER_SELECTOR) !== null);
+        if (!inside) report();
+      };
+      requestAnimationFrame(check);
+      return;
+    }
+    report();
   };
   const handleFocus = () => {
     hasFocus.current = true;
