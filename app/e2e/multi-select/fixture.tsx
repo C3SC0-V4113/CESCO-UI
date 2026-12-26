@@ -3,8 +3,11 @@
 import { useEffect, useState } from 'react';
 
 import * as Aria from '@/registry/bases/aria/multi-select/multi-select';
+import { Button as AriaButton } from '@/registry/bases/aria/ui/button';
 import * as Base from '@/registry/bases/base/multi-select/multi-select';
+import { Button as BaseButton } from '@/registry/bases/base/ui/button';
 import * as Radix from '@/registry/bases/radix/multi-select/multi-select';
+import { Button as RadixButton } from '@/registry/bases/radix/ui/button';
 import { useHydrated } from '@/registry/shared/hooks/use-hydrated';
 
 const options = [
@@ -18,9 +21,9 @@ const options = [
 ];
 
 const bases = [
-  { id: 'base', label: 'Base UI', api: Base },
-  { id: 'radix', label: 'Radix', api: Radix },
-  { id: 'aria', label: 'React Aria', api: Aria },
+  { id: 'base', label: 'Base UI', api: Base, Button: BaseButton },
+  { id: 'radix', label: 'Radix', api: Radix, Button: RadixButton },
+  { id: 'aria', label: 'React Aria', api: Aria, Button: AriaButton },
 ] as const;
 
 const remoteTeams = [
@@ -33,10 +36,12 @@ function ModesCase({
   id,
   label,
   api,
+  Button,
 }: {
   id: string;
   label: string;
   api: (typeof bases)[number]['api'];
+  Button: (typeof bases)[number]['Button'];
 }) {
   const { MultiSelect } = api;
   const [items, setItems] = useState(remoteTeams);
@@ -81,7 +86,7 @@ function ModesCase({
             return created;
           }}
         />
-        <button type="submit">{`Submit ${label} tags`}</button>
+        <Button type="submit">{`Submit ${label} tags`}</Button>
       </form>
       <output aria-label={`${label} submitted tags`}>{submitted}</output>
       <MultiSelect
@@ -100,10 +105,12 @@ function MultiSelectCase({
   id,
   label,
   api,
+  Button,
 }: {
   id: string;
   label: string;
   api: (typeof bases)[number]['api'];
+  Button: (typeof bases)[number]['Button'];
 }) {
   const [submitted, setSubmitted] = useState('');
   const [resetSubmitted, setResetSubmitted] = useState('');
@@ -137,7 +144,7 @@ function MultiSelectCase({
             </MultiSelectList>
           </MultiSelectContent>
         </MultiSelectRoot>
-        <button type="submit">Submit teams</button>
+        <Button type="submit">Submit teams</Button>
       </form>
       <output aria-label={`${label} submitted teams`}>{submitted}</output>
 
@@ -165,8 +172,8 @@ function MultiSelectCase({
             </MultiSelectList>
           </MultiSelectContent>
         </MultiSelectRoot>
-        <button type="reset">Reset squads</button>
-        <button type="submit">Submit squads</button>
+        <Button type="reset">Reset squads</Button>
+        <Button type="submit">Submit squads</Button>
       </form>
       <output aria-label={`${label} submitted squads`}>{resetSubmitted}</output>
 

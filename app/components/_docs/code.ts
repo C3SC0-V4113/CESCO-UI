@@ -13,6 +13,14 @@ function registryItemImport(base: ComponentBase) {
   return new RegExp(`@/registry/bases/${base}/([\\w-]+)/\\1(?=')`, 'g');
 }
 
+/** Matches an import of a shared-only item, which installs as `@/components/<item>`. */
+const SHARED_COMPONENT_IMPORT =
+  /@\/registry\/shared\/components\/(truncated-text(?:-static)?)(?=')/g;
+
+/** Matches an import of a shared lib file, which installs as `@/lib/<file>`. */
+const SHARED_LIB_IMPORT =
+  /@\/registry\/shared\/lib\/(date-iso|date-intl|date-presets|date-range-presets)(?=')/g;
+
 export function readExampleSource(base: ComponentBase, name: string, file: string) {
   const exampleRoot = resolve(process.cwd(), 'app/components/_examples');
   const source = readFileSync(resolve(exampleRoot, base, name, file), 'utf8');
@@ -20,6 +28,8 @@ export function readExampleSource(base: ComponentBase, name: string, file: strin
   return source
     .replace(registryItemImport(base), '@/components/$1')
     .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/')
+    .replaceAll(SHARED_COMPONENT_IMPORT, '@/components/$1')
+    .replaceAll(SHARED_LIB_IMPORT, '@/lib/$1')
     .trim();
 }
 

@@ -142,14 +142,17 @@ export function NumberFieldDocsPage({ base }: { base: ComponentBase }) {
       <ComponentPreview example={examples[0]} />
       <InstallationSection name="number-field" />
       <UsageSection
-        usage={`import { NumberField, NumberFieldGroup, NumberFieldInput } from '@/components/number-field';
+        usage={`import { Field, FieldLabel } from '@/components/ui/field';
+import { NumberField, NumberFieldGroup, NumberFieldInput } from '@/components/number-field';
 
-<label htmlFor="quantity">Quantity</label>
-<NumberField defaultValue={1} min={0}>
-  <NumberFieldGroup>
-    <NumberFieldInput id="quantity" />
-  </NumberFieldGroup>
-</NumberField>`}
+<Field>
+  <FieldLabel htmlFor="quantity">Quantity</FieldLabel>
+  <NumberField defaultValue={1} min={0}>
+    <NumberFieldGroup>
+      <NumberFieldInput id="quantity" />
+    </NumberFieldGroup>
+  </NumberField>
+</Field>`}
       />
       <section id="composition" aria-labelledby="composition-heading" className="min-w-0 space-y-3">
         <h2 id="composition-heading" className="text-xl font-semibold tracking-tight">

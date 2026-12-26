@@ -53,7 +53,10 @@ const source = readFileSync(path.join(root, 'registry.json'), 'utf8');
 function getRegistryTargets(base) {
   return new Map(
     JSON.parse(source.replaceAll('{base}', base)).items.flatMap((item) =>
-      (item.files ?? []).map((file) => [file.path, file.target ?? file.path])
+      [...(item.files ?? []), ...(item.filesByBase?.[base] ?? [])].map((file) => [
+        file.path,
+        file.target ?? file.path,
+      ])
     )
   );
 }

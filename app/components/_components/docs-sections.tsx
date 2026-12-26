@@ -123,14 +123,27 @@ export function UsageSection({ usage }: { usage: string }) {
   );
 }
 
-export function ExamplesSection({ examples }: { examples: ComponentExample[] }) {
+export function ExamplesSection({
+  examples,
+  id = 'examples',
+  title = 'Examples',
+  description,
+}: {
+  examples: ComponentExample[];
+  id?: string;
+  title?: string;
+  description?: ReactNode;
+}) {
   if (examples.length === 0) return null;
 
   return (
-    <section id="examples" aria-labelledby="examples-heading" className="min-w-0 space-y-8">
-      <h2 id="examples-heading" className="text-xl font-semibold tracking-tight">
-        Examples
-      </h2>
+    <section id={id} aria-labelledby={`${id}-heading`} className="min-w-0 space-y-8">
+      <div className="space-y-2">
+        <h2 id={`${id}-heading`} className="text-xl font-semibold tracking-tight">
+          {title}
+        </h2>
+        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+      </div>
       {examples.map((example) => (
         <section
           key={example.id}

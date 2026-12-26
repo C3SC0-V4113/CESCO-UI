@@ -108,15 +108,18 @@ export function MoneyFieldDocsPage({ base }: { base: ComponentBase }) {
 }`}</code>
       </pre>
       <UsageSection
-        usage={`import { MoneyField } from '@/components/money-field';
+        usage={`import { Field, FieldLabel } from '@/components/ui/field';
+import { MoneyField } from '@/components/money-field';
 import { NumberFieldGroup, NumberFieldInput } from '@/components/number-field';
 
-<label htmlFor="amount">Amount</label>
-<MoneyField currency="USD" valueUnit="minor" defaultValue={1999}>
-  <NumberFieldGroup>
-    <NumberFieldInput id="amount" />
-  </NumberFieldGroup>
-</MoneyField>`}
+<Field>
+  <FieldLabel htmlFor="amount">Amount</FieldLabel>
+  <MoneyField currency="USD" valueUnit="minor" defaultValue={1999}>
+    <NumberFieldGroup>
+      <NumberFieldInput id="amount" />
+    </NumberFieldGroup>
+  </MoneyField>
+</Field>`}
       />
       <section id="composition" aria-labelledby="composition-heading" className="min-w-0 space-y-3">
         <h2 id="composition-heading" className="text-xl font-semibold tracking-tight">
