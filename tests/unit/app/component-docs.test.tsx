@@ -7,9 +7,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   copyButtonApi,
+  datePickerApi,
+  dateRangePickerApi,
   passwordInputApi,
   phoneInputApi,
   toggletipApi,
+  truncatedTextApi,
 } from '@/app/components/_docs/api';
 import { readExampleSource, readFormExampleSource } from '@/app/components/_docs/code';
 import {
@@ -186,6 +189,23 @@ describe('per-base example imports', () => {
       'spanish.tsx',
       'use-confirm.tsx',
     ],
+    'date-picker': [
+      'default.tsx',
+      'form.tsx',
+      'locale-es.tsx',
+      'min-max.tsx',
+      'presets.tsx',
+      'with-field.tsx',
+    ],
+    'date-range-picker': [
+      'default.tsx',
+      'form.tsx',
+      'locale-es.tsx',
+      'min-max.tsx',
+      'presets.tsx',
+      'two-months.tsx',
+      'with-field.tsx',
+    ],
     'money-field': ['default.tsx', 'minor-units.tsx', 'whole-amounts.tsx', 'with-field.tsx'],
     'number-field': [
       'currency-es.tsx',
@@ -212,6 +232,13 @@ describe('per-base example imports', () => {
       'rich-content.tsx',
       'with-field.tsx',
     ],
+    'truncated-text': [
+      'default.tsx',
+      'detect.tsx',
+      'link-tooltip.tsx',
+      'show-more.tsx',
+      'table-cell.tsx',
+    ],
     'phone-input': [
       'composition.tsx',
       'default-country.tsx',
@@ -225,6 +252,13 @@ describe('per-base example imports', () => {
       'without-country-picker.tsx',
     ],
   };
+
+  // Items whose files are all shared (no `{base}` file in registry.json).
+  const sharedOnly = new Set(
+    registry.items
+      .filter((item) => !item.files?.some((file) => file.path.includes('{base}')))
+      .map(({ name }) => name)
+  );
 
   it('keeps all examples in sync across bases and shows installable imports', () => {
     for (const { name } of registry.items.filter((item) => item.type !== 'registry:hook')) {
@@ -241,8 +275,15 @@ describe('per-base example imports', () => {
 
         for (const file of files) {
           const source = readFileSync(join(directory, file), 'utf8').trim();
-          const baseImport = `@/registry/bases/${base}/${name}/${name}`;
-          expect(source).toContain(`from '${baseImport}'`);
+          // Shared-only items have no per-base entry; their examples import the shared file.
+          const baseImport = sharedOnly.has(name)
+            ? `@/registry/shared/components/${name}`
+            : `@/registry/bases/${base}/${name}/${name}`;
+          // A shared-only item may also ship a server-safe `-static` entry, which examples can use.
+          expect(
+            source.includes(`from '${baseImport}'`) ||
+              source.includes(`from '${baseImport}-static'`)
+          ).toBe(true);
           expect(source).not.toMatch(/from ['"]@\/app\//);
 
           const normalized = source
@@ -250,10 +291,20 @@ describe('per-base example imports', () => {
               new RegExp(`@/registry/bases/${base}/([\\w-]+)/\\1(?=')`, 'g'),
               '@/components/$1'
             )
-            .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/');
+            .replaceAll(`@/registry/bases/${base}/ui/`, '@/components/ui/')
+            .replace(/@\/registry\/shared\/lib\/([\w-]+)'/g, "@/lib/$1'")
+            .replaceAll(`@/registry/shared/components/${name}'`, `@/components/${name}'`)
+            .replaceAll(
+              `@/registry/shared/components/${name}-static'`,
+              `@/components/${name}-static'`
+            );
           // Examples that compose another primitive (a Dialog) or use the base's own button
           // API (React Aria's onPress and isDisabled) legitimately differ per base.
-          const perBase = file === 'in-dialog.tsx' || file === 'native-props.tsx';
+          const perBase =
+            file === 'in-dialog.tsx' ||
+            file === 'native-props.tsx' ||
+            file === 'link-tooltip.tsx' ||
+            file === 'show-more.tsx';
           const key = perBase ? `${base}:${file}` : file;
           const expectedNormalized = normalizedSourceByFile.get(key) ?? normalized;
           expect(normalized).toBe(expectedNormalized);
@@ -267,6 +318,64 @@ describe('per-base example imports', () => {
   });
 });
 
+describe('truncated text docs', () => {
+  it('documents the exports and defaults of the shared source', () => {
+    const path = 'registry/shared/components/truncated-text-static.tsx';
+    const rows = new Set(truncatedTextApi.map(({ name }) => name));
+    for (const name of [
+      'TruncatedText',
+      'TruncatedTextContent',
+      'TruncatedTextStatic',
+      'truncatedTextVariants',
+      'useTruncatedText',
+      'lines',
+      'width',
+    ]) {
+      expect(rows.has(name)).toBe(true);
+    }
+    expect(declaredProps(path, 'TruncatedTextStaticProps')).toEqual(['lines', 'width']);
+    const defaults = sourceParameterDefaults(path, 'TruncatedTextStatic');
+    for (const name of ['lines', 'width']) {
+      const row = truncatedTextApi.find((item) => item.name === name);
+      expect(row?.defaultValue).toBe(defaults.get(name)?.replaceAll("'", '"'));
+    }
+  });
+
+  it.each(bases)(
+    'keeps the %s examples free of Trigger, expanded state and title props',
+    (base) => {
+      for (const file of readdirSync(join(exampleRoot, base, 'truncated-text'))) {
+        const source = readFileSync(join(exampleRoot, base, 'truncated-text', file), 'utf8');
+        expect(source).not.toMatch(/TruncatedTextTrigger|defaultExpanded|tabIndex/);
+      }
+    }
+  );
+});
+
+describe('date picker docs', () => {
+  it('documents every root prop of the shared source', () => {
+    const rows = datePickerApi.flatMap(({ name }) => name.split(', '));
+    const props = declaredProps(
+      'registry/shared/components/date-picker.tsx',
+      'DatePickerCoreProps'
+    );
+    expect(props.length).toBeGreaterThan(10);
+    expect(props.filter((name) => !rows.includes(name))).toEqual([]);
+  });
+});
+
+describe('date range picker docs', () => {
+  it('documents every root prop of the shared source', () => {
+    const rows = dateRangePickerApi.flatMap(({ name }) => name.split(', '));
+    const own = declaredProps(
+      'registry/shared/components/date-range-picker.tsx',
+      'DateRangePickerCoreProps'
+    );
+    expect(own.length).toBeGreaterThan(15);
+    expect(own.filter((name) => !rows.includes(name))).toEqual([]);
+  });
+});
+
 describe('form guide examples', () => {
   const forms = (['react-hook-form', 'tanstack-form', 'formisch'] as const).flatMap((library) =>
     (
@@ -277,6 +386,8 @@ describe('form guide examples', () => {
         'label-picker',
         'number-field',
         'money-field',
+        'date-picker',
+        'date-range-picker',
       ] as const
     ).map((name) => [library, name] as const)
   );

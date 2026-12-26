@@ -7,9 +7,13 @@ export const componentDocs = {
   'label-picker': () => import('./label-picker').then((module) => module.LabelPickerDocsPage),
   'multi-select': () => import('./multi-select').then((module) => module.MultiSelectDocsPage),
   'number-field': () => import('./number-field').then((module) => module.NumberFieldDocsPage),
+  'date-picker': () => import('./date-picker').then((module) => module.DatePickerDocsPage),
+  'date-range-picker': () =>
+    import('./date-range-picker').then((module) => module.DateRangePickerDocsPage),
   'password-input': () => import('./password-input').then((module) => module.PasswordInputDocsPage),
   'phone-input': () => import('./phone-input').then((module) => module.PhoneInputDocsPage),
   toggletip: () => import('./toggletip').then((module) => module.ToggletipDocsPage),
+  'truncated-text': () => import('./truncated-text').then((module) => module.TruncatedTextDocsPage),
   'use-media-query': () =>
     import('./use-media-query').then((module) => module.UseMediaQueryDocsPage),
   'use-hydrated': () => import('./use-hydrated').then((module) => module.UseHydratedDocsPage),

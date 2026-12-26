@@ -11,7 +11,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ChangeEvent,
   type ClipboardEvent,
   type FocusEvent,
@@ -20,6 +19,7 @@ import {
   type RefObject,
 } from 'react';
 
+import { useDefaultLocale } from '../hooks/use-default-locale';
 import { interpretPaste, resolveCommit, stepValue } from '../lib/number-field-utils';
 import {
   formatNumber,
@@ -30,8 +30,10 @@ import {
 } from '../lib/number-format';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-const DEFAULT_SSR_LOCALE = 'en-US';
 const LARGE_STEP_MULTIPLIER = 10;
+
+// Public export of this module since before the hook was extracted.
+export { useDefaultLocale };
 
 /** Props shared by every base's `NumberField` root. The value is `number | null`, never `NaN`. */
 export type NumberFieldCoreProps = {
@@ -129,18 +131,6 @@ export function useNumberFieldContext(): NumberFieldContextValue {
   const context = useContext(NumberFieldContext);
   if (!context) throw new Error('NumberField parts must be rendered inside <NumberField>.');
   return context;
-}
-
-function subscribeToLanguage(notify: () => void) {
-  window.addEventListener('languagechange', notify);
-  return () => window.removeEventListener('languagechange', notify);
-}
-const getClientLocale = () => navigator.language || DEFAULT_SSR_LOCALE;
-const getServerLocale = () => DEFAULT_SSR_LOCALE;
-
-/** Runtime locale after hydration, `en-US` during server rendering and hydration. */
-export function useDefaultLocale(): string {
-  return useSyncExternalStore(subscribeToLanguage, getClientLocale, getServerLocale);
 }
 
 type Announcement = { text: string; count: number };

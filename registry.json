@@ -188,6 +188,11 @@
       "registryDependencies": ["input-group", "button"],
       "files": [
         {
+          "path": "registry/shared/hooks/use-default-locale.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-default-locale.ts"
+        },
+        {
           "path": "registry/shared/lib/number-format.ts",
           "type": "registry:lib",
           "target": "lib/number-format.ts"
@@ -305,6 +310,170 @@
         "base": ["button"],
         "radix": ["button", "popover"],
         "aria": ["button", "popover"]
+      }
+    },
+    {
+      "name": "truncated-text",
+      "type": "registry:component",
+      "title": "Truncated Text",
+      "description": "Text that is cut off with an ellipsis after a number of lines. The clamp is plain CSS in the server HTML, so it works without JavaScript in any framework. Inside a root, a hook reports whether it is truncated right now.",
+      "dependencies": ["class-variance-authority", "cn"],
+      "files": [
+        {
+          "path": "registry/shared/lib/truncated-text-variants.ts",
+          "type": "registry:lib",
+          "target": "lib/truncated-text-variants.ts"
+        },
+        {
+          "path": "registry/shared/components/truncated-text-static.tsx",
+          "type": "registry:component",
+          "target": "components/truncated-text-static.tsx"
+        },
+        {
+          "path": "registry/shared/components/truncated-text.tsx",
+          "type": "registry:component",
+          "target": "components/truncated-text.tsx"
+        }
+      ]
+    },
+    {
+      "name": "date-picker",
+      "type": "registry:component",
+      "title": "Date Picker",
+      "description": "A compound date picker with locale-aware typed entry, a calendar dialog, presets and an ISO YYYY-MM-DD | null value.",
+      "dependencies": ["cn"],
+      "dependenciesByBase": {
+        "base": ["@base-ui/react", "react-day-picker", "date-fns"],
+        "radix": ["radix-ui", "react-day-picker", "date-fns"],
+        "aria": ["react-aria-components", "@internationalized/date"]
+      },
+      "registryDependencies": ["button", "calendar", "input-group", "popover"],
+      "files": [
+        {
+          "path": "registry/shared/hooks/use-default-locale.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-default-locale.ts"
+        },
+        {
+          "path": "registry/shared/hooks/use-hydrated.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-hydrated.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-iso.ts",
+          "type": "registry:lib",
+          "target": "lib/date-iso.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-intl.ts",
+          "type": "registry:lib",
+          "target": "lib/date-intl.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-presets.ts",
+          "type": "registry:lib",
+          "target": "lib/date-presets.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-picker-labels.ts",
+          "type": "registry:lib",
+          "target": "lib/date-picker-labels.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-picker-utils.ts",
+          "type": "registry:lib",
+          "target": "lib/date-picker-utils.ts"
+        },
+        {
+          "path": "registry/shared/components/date-picker.tsx",
+          "type": "registry:component",
+          "target": "components/date-picker/date-picker-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/date-picker/date-picker.tsx",
+          "type": "registry:component",
+          "target": "components/date-picker/index.tsx"
+        }
+      ],
+      "filesByBase": {
+        "base": [
+          {
+            "path": "registry/shared/components/date-picker-rdp.ts",
+            "type": "registry:component",
+            "target": "components/date-picker/date-picker-rdp.ts"
+          }
+        ],
+        "radix": [
+          {
+            "path": "registry/shared/components/date-picker-rdp.ts",
+            "type": "registry:component",
+            "target": "components/date-picker/date-picker-rdp.ts"
+          }
+        ],
+        "aria": []
+      }
+    },
+    {
+      "name": "date-range-picker",
+      "type": "registry:component",
+      "title": "Date Range Picker",
+      "description": "A compound date range picker with two locale-aware typed inputs, a range calendar dialog, presets and a { start, end } ISO value.",
+      "dependencies": ["cn"],
+      "dependenciesByBase": {
+        "base": ["@base-ui/react", "react-day-picker", "date-fns"],
+        "radix": ["radix-ui", "react-day-picker", "date-fns"],
+        "aria": ["react-aria-components", "@internationalized/date"]
+      },
+      "registryDependencies": [
+        "@cesco/date-picker",
+        "button",
+        "calendar",
+        "input-group",
+        "popover"
+      ],
+      "files": [
+        {
+          "path": "registry/shared/hooks/use-media-query.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-media-query.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-range-presets.ts",
+          "type": "registry:lib",
+          "target": "lib/date-range-presets.ts"
+        },
+        {
+          "path": "registry/shared/lib/date-range-picker-labels.ts",
+          "type": "registry:lib",
+          "target": "lib/date-range-picker-labels.ts"
+        },
+        {
+          "path": "registry/shared/components/date-range-picker.tsx",
+          "type": "registry:component",
+          "target": "components/date-range-picker/date-range-picker-core.tsx"
+        },
+        {
+          "path": "registry/bases/{base}/date-range-picker/date-range-picker.tsx",
+          "type": "registry:component",
+          "target": "components/date-range-picker/index.tsx"
+        }
+      ],
+      "filesByBase": {
+        "base": [
+          {
+            "path": "registry/shared/components/date-range-picker-rdp.ts",
+            "type": "registry:component",
+            "target": "components/date-range-picker/date-range-picker-rdp.ts"
+          }
+        ],
+        "radix": [
+          {
+            "path": "registry/shared/components/date-range-picker-rdp.ts",
+            "type": "registry:component",
+            "target": "components/date-range-picker/date-range-picker-rdp.ts"
+          }
+        ],
+        "aria": []
       }
     }
   ]
