@@ -39,7 +39,7 @@ const SANITIZE_SNIPPET = `import sanitizeHtml from 'sanitize-html';
 export function cleanNotes(html: string) {
   return sanitizeHtml(html, {
     allowedTags: ['p', 'strong', 'em', 'u', 's', 'code', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'blockquote', 'a'],
-    allowedAttributes: { a: ['href', 'rel'] },
+    allowedAttributes: { a: ['href', 'rel'], ol: ['start', 'type'] },
     allowedSchemes: ['http', 'https', 'mailto'],
     allowProtocolRelative: false,
   });
@@ -50,7 +50,7 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
     default: {
       title: 'Default',
       description:
-        'A labelled field with a toolbar of three or more controls. Name the text with aria-labelledby, and enable only the features you show.',
+        'A labelled field with a toolbar of three or more controls. Name the text with aria-labelledby. Every feature works without a list; the toolbar shows the buttons you render.',
       source: readExampleSource(base, 'rich-text-editor', 'default.tsx'),
       preview: <RichTextEditorPreview base={base} example="default" />,
     },
@@ -108,9 +108,9 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
               HTML output
             </a>
             ). It is <code>&quot;&quot;</code> when the document has no visible content, so{' '}
-            <code>required</code> and a schema&apos;s <code>min(1)</code> work. The document is
-            read, not the markup, so several empty paragraphs are empty and meaningful spaces are
-            never trimmed.
+            <code>min(1)</code> in a schema works. The <code>required</code> prop is only the
+            accessibility attribute, so enforce it in the schema. The document is read, not the
+            markup, so several empty paragraphs are empty and meaningful spaces are never trimmed.
           </li>
           <li>
             Every feature is on by default, like a starter kit: a part only decides which button the
@@ -190,12 +190,12 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
           </li>
           <li>
             If you render the HTML, sanitize it on the server, at the point where you store or serve
-            it, with an allowlist that matches your features and no attributes. For{' '}
-            <code>bold</code>, <code>italic</code>, <code>underline</code>, <code>strike</code> and{' '}
-            <code>code</code> the editor writes <code>p</code>, <code>strong</code>, <code>em</code>
-            , <code>u</code>, <code>s</code> and <code>code</code>; blocks add <code>h1</code> to{' '}
-            <code>h3</code>, <code>ul</code>, <code>ol</code>, <code>li</code> and{' '}
-            <code>blockquote</code>, and links add <code>a</code> with <code>href</code> and{' '}
+            it, with an allowlist that matches your features and only the attributes listed here.
+            For <code>bold</code>, <code>italic</code>, <code>underline</code>, <code>strike</code>{' '}
+            and <code>code</code> the editor writes <code>p</code>, <code>strong</code>,{' '}
+            <code>em</code>, <code>u</code>, <code>s</code> and <code>code</code>; blocks add{' '}
+            <code>h1</code> to <code>h3</code>, <code>ul</code>, <code>ol</code>, <code>li</code>{' '}
+            and <code>blockquote</code>, and links add <code>a</code> with <code>href</code> and{' '}
             <code>rel</code>. Allow only http, https and mailto schemes. Check that your server
             runtime supports the parser you pick.
           </li>
@@ -221,15 +221,16 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             editor and never indents. <kbd>Enter</kbd> on an empty item leaves the list.
           </li>
           <li>
-            The link feature needs <code>RichTextEditorLink</code>. Its popover has a labelled
-            address field, Apply and, inside a link, Remove. A plain domain gets{' '}
-            <code>https://</code>; only <code>http</code>, <code>https</code> and{' '}
-            <code>mailto</code> addresses are accepted. <code>javascript:</code>, <code>data:</code>{' '}
-            and every other scheme are refused with an error in the field, and stripped from pasted
-            or loaded HTML (the text stays). Links never open when clicked in the editor while it is
-            editable, and there is no autolink and no link on paste, not even for a plain URL. An
-            address with a port and no protocol, such as <code>example.com:8080</code>, reads as a
-            protocol and is refused: type <code>https://example.com:8080</code>.
+            The link UI needs <code>RichTextEditorLink</code>; the schema and pasted or loaded HTML
+            links work without it. Its popover has a labelled address field, Apply and, inside a
+            link, Remove. A plain domain gets <code>https://</code>; only <code>http</code>,{' '}
+            <code>https</code> and <code>mailto</code> addresses are accepted.{' '}
+            <code>javascript:</code>, <code>data:</code> and every other scheme are refused with an
+            error in the field, and stripped from pasted or loaded HTML (the text stays). Links
+            never open when clicked in the editor while it is editable. Plain-text URLs are not
+            autolinked, typed or pasted, and a pasted link keeps only its address. An address with a
+            port and no protocol, such as <code>example.com:8080</code>, reads as a protocol and is
+            refused: type <code>https://example.com:8080</code>.
           </li>
           <li>
             Escape in the popover and Apply return focus to the text. The button has no{' '}
@@ -253,8 +254,9 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             <kbd>8</kbd> bulleted list, <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>7</kbd> numbered list,{' '}
             <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> quote, <kbd>Mod</kbd>+<kbd>Alt</kbd>+
             <kbd>1</kbd> to <kbd>3</kbd> headings and <kbd>Mod</kbd>+<kbd>K</kbd> link. Each needs
-            its feature, and <kbd>Mod</kbd>+<kbd>K</kbd> is left to the browser while the editor is
-            read-only or disabled. The markdown input rules are on: <code># </code>,{' '}
+            its feature (on by default), <kbd>Mod</kbd>+<kbd>K</kbd> also needs{' '}
+            <code>RichTextEditorLink</code> in the toolbar, and it is left to the browser while the
+            editor is read-only or disabled. The markdown input rules are on: <code># </code>,{' '}
             <code>## </code> and <code>### </code> start a heading, <code>- </code> or{' '}
             <code>* </code> a bulleted list, <code>1. </code> a numbered list and <code>&gt; </code>{' '}
             a quote. Where AltGr counts as Ctrl+Alt (Polish, German keyboards), <kbd>Mod</kbd>+

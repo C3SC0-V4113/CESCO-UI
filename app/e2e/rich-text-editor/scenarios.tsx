@@ -11,6 +11,8 @@ export type Parts = typeof BaseParts;
 
 const ALL = ['bold', 'italic', 'underline', 'strike', 'code', 'history'] as const;
 
+const STATE_FEATURES = [...ALL, 'link'] as const;
+
 const BLOCK_FEATURES = [
   'bold',
   'history',
@@ -201,7 +203,12 @@ function States({ parts }: { parts: Parts }) {
   const sections: [string, ReactNode][] = [
     [
       'Disabled',
-      <RichTextEditorRoot key="d" features={ALL} disabled defaultValue="<p>disabled text</p>">
+      <RichTextEditorRoot
+        key="d"
+        features={STATE_FEATURES}
+        disabled
+        defaultValue='<p>disabled text <a href="https://example.com/disabled">disabled link</a></p>'
+      >
         <FullToolbar parts={parts} />
         <RichTextEditorContent aria-label="Disabled editor" />
         <RichTextEditorInput name="disabled-notes" />
@@ -209,7 +216,12 @@ function States({ parts }: { parts: Parts }) {
     ],
     [
       'Read-only',
-      <RichTextEditorRoot key="r" features={ALL} readOnly defaultValue="<p>read only text</p>">
+      <RichTextEditorRoot
+        key="r"
+        features={STATE_FEATURES}
+        readOnly
+        defaultValue="<p>read only text</p>"
+      >
         <FullToolbar parts={parts} />
         <RichTextEditorContent aria-label="Read-only editor" />
         <RichTextEditorInput name="readonly-notes" />

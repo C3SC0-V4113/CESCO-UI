@@ -254,7 +254,7 @@ function RichTextEditorLink({
       <PopoverContent
         align="start"
         aria-label={link.label}
-        data-rich-text-editor-popover=""
+        data-rich-text-editor-popover={link.owner}
         finalFocus={false}
         onKeyDown={link.onContentKeyDown}
         className="motion-reduce:animate-none! motion-reduce:transition-none!"

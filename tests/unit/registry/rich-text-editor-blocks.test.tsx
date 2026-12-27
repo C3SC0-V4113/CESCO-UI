@@ -303,6 +303,50 @@ describe.each(bases)('rich text editor blocks and link (%s)', (_name, parts) => 
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('feature'));
   });
 
+  it('reports a blur when focus moves into another editor popover', async () => {
+    const onBlur = vi.fn();
+    render(
+      <>
+        <Harness parts={parts} defaultValue="<p>first</p>" onBlur={onBlur} />
+        <Harness parts={parts} defaultValue="<p>second</p>" />
+      </>
+    );
+    await waitFor(() => expect(screen.getAllByRole('textbox', { name: 'Notes' })).toHaveLength(2));
+    const [first, second] = screen.getAllByRole('textbox', { name: 'Notes' });
+    act(() => first.focus());
+    // The second editor opens its popover and moves focus into its portaled field.
+    fireEvent.keyDown(second, { key: 'k', ctrlKey: true, metaKey: true });
+    const field = await screen.findByRole('textbox', { name: 'Link URL' });
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps its own popover part of the widget', async () => {
+    const onBlur = vi.fn();
+    render(<Harness parts={parts} defaultValue="<p>abc</p>" onBlur={onBlur} />);
+    const editable = await textbox();
+    act(() => editable.focus());
+    fireEvent.keyDown(editable, { key: 'k', ctrlKey: true, metaKey: true });
+    const field = await screen.findByRole('textbox', { name: 'Link URL' });
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(onBlur).not.toHaveBeenCalled();
+  });
+
+  it('inerts a disabled editor and keeps its link in the value', async () => {
+    render(
+      <Harness
+        parts={parts}
+        name="notes"
+        disabled
+        defaultValue='<p><a href="https://example.com">kept</a></p>'
+      />
+    );
+    const editable = await textbox();
+    await waitFor(() => expect(mirror().value).toContain('href="https://example.com"'));
+    expect(editable).toBeTruthy();
+    expect(screen.getByTestId('rich-text-editor-surface').hasAttribute('inert')).toBe(true);
+  });
+
   it('drops blocks and links from loaded HTML when their features are off', async () => {
     render(
       <Harness

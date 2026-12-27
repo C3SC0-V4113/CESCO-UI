@@ -280,7 +280,8 @@ function RichTextEditorLink({
         isOpen={link.open}
         onOpenChange={link.onOpenChange}
         placement="bottom start"
-        data-rich-text-editor-popover=""
+        data-rich-text-editor-popover={link.owner}
+        data-rich-text-editor-modal=""
         className="motion-reduce:animate-none! motion-reduce:transition-none!"
       >
         <Dialog aria-label={link.label} className="flex flex-col gap-2.5 outline-hidden">

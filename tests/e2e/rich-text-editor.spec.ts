@@ -260,6 +260,31 @@ for (const base of bases) {
       await expect(textbox).toHaveText('external default');
     });
 
+    test('keeps a link in a disabled editor out of the tab order and in the value', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const states = page.getByRole('form', { name: 'States' });
+      const link = states.getByText('disabled link');
+      await expect(link).toHaveAttribute('href', 'https://example.com/disabled');
+      await link.focus();
+      await expect(link).not.toBeFocused();
+      // Walk the whole page with Tab: focus never lands inside the disabled editor.
+      await page.getByRole('button', { name: 'Submit states' }).focus();
+      for (let step = 0; step < 40; step += 1) {
+        await page.keyboard.press('Shift+Tab');
+        expect(
+          await page.evaluate(
+            () => document.activeElement?.closest('[aria-disabled="true"], [inert]') != null
+          )
+        ).toBe(false);
+      }
+      // The stored HTML keeps the link.
+      await expect(states.locator('input[name="disabled-notes"]')).toHaveValue(
+        /<a [^>]*href="https:\/\/example\.com\/disabled"/
+      );
+    });
+
     test('omits a disabled editor from a submit and keeps a read-only one', async ({ page }) => {
       await openScenarios(page, base.id);
       const states = page.getByRole('form', { name: 'States' });
@@ -412,7 +437,7 @@ for (const base of bases) {
       await expect(dialog).toHaveCount(0);
       await expect(textbox).toBeFocused();
       await expect(value).toHaveText(
-        '<p><a rel="noopener noreferrer nofollow" href="https://example.com">Visit docs</a></p>'
+        '<p><a rel="noopener noreferrer nofollow" href="https://example.com/">Visit docs</a></p>'
       );
 
       // The caret is inside the link: open it from the toolbar by keyboard and edit.
@@ -424,7 +449,7 @@ for (const base of bases) {
       await trigger.focus();
       await page.keyboard.press('Enter');
       await expect(field).toBeFocused();
-      await expect(field).toHaveValue('https://example.com');
+      await expect(field).toHaveValue('https://example.com/');
       await page.keyboard.type('mailto:team@example.com');
       await page.keyboard.press('Enter');
       await expect(textbox).toBeFocused();
@@ -508,7 +533,7 @@ for (const base of bases) {
       await expect(field).toBeFocused();
       await page.keyboard.type('http://example.com');
       await page.keyboard.press('Enter');
-      await expect(textbox.locator('a')).toHaveAttribute('href', 'http://example.com');
+      await expect(textbox.locator('a')).toHaveAttribute('href', 'http://example.com/');
     });
 
     test('hands focus to the pressed control when an outside press closes the popover', async ({
@@ -534,6 +559,25 @@ for (const base of bases) {
       const passesThrough = base.id !== 'aria';
       await expect(passesThrough ? outside : textbox).toBeFocused();
       await expect(blocks.getByTestId('blocks-blur-count')).toHaveText(passesThrough ? '1' : '0');
+    });
+
+    test('reports a real blur to the page at once, and none for a modal popover', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const blocks = section(page, 'Blocks');
+      const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
+      await textbox.click();
+      await page.keyboard.press('ControlOrMeta+k');
+      const field = page.getByRole('textbox', { name: 'Link URL' });
+      await expect(field).toBeFocused();
+      await field.evaluate((element) => (element as HTMLElement).blur());
+      // Base UI and Radix leave focus on the page and report it without delay. React Aria keeps
+      // focus inside its modal popover, so nothing is reported.
+      const reported = base.id !== 'aria';
+      await expect(blocks.getByTestId('blocks-blur-count')).toHaveText(reported ? '1' : '0', {
+        timeout: 500,
+      });
     });
 
     test('focuses the address field as soon as the popover is in the page', async ({ page }) => {

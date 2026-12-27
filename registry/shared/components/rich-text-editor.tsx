@@ -119,6 +119,8 @@ type RichTextEditorContextValue = {
   reset: () => void;
   /** Registers what Mod+K runs. Returns the cleanup. Only the link part uses it. */
   registerLinkOpener: (open: () => boolean) => () => void;
+  /** Marks this editor's own link popover, which is portaled out of the root. */
+  popoverOwner: string;
 };
 
 const RichTextEditorContext = createContext<RichTextEditorContextValue | null>(null);
@@ -230,12 +232,10 @@ function replaceDocument(editor: Editor, html: string) {
 
 const EMPTY_ATTRIBUTES: ContentAttributes = {};
 
-/** Frames a blur without a target waits for a modal popover to hand focus back to the text. */
-const FOCUS_RETURN_FRAMES = 90;
-
-/** Marks the portaled link popover, so moving focus into it is not a blur of the widget. */
+/** Marks a portaled link popover. Its value names the editor that owns it. */
 const POPOVER_SELECTOR = '[data-rich-text-editor-popover]';
-export const RICH_TEXT_POPOVER_ATTRIBUTE = 'data-rich-text-editor-popover';
+/** Also marks a popover that traps focus, so a press outside it never leaves the widget. */
+const MODAL_ATTRIBUTE = 'data-rich-text-editor-modal';
 
 function sameAttributes(a: ContentAttributes, b: ContentAttributes) {
   const keys = Object.keys(a);
@@ -274,6 +274,7 @@ function RichTextEditorEngine({
   const extensions = useMemo(() => createExtensions(features), [features]);
   // The editor starts from the value of the first render. Later values are applied by the sync below.
   const [initialContent] = useState(() => valueProp ?? internalValue);
+  const popoverOwner = useId();
   const linkOpener = useRef<(() => boolean) | null>(null);
   const editorProps = useMemo(
     () => ({
@@ -393,50 +394,26 @@ function RichTextEditorEngine({
 
   const hasFocus = useRef(false);
   const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
-    if (rootRef.current?.contains(event.relatedTarget)) return;
-    // The link popover is portaled out of the root, but it is part of the widget.
-    if (event.relatedTarget instanceof Element && event.relatedTarget.closest(POPOVER_SELECTOR)) {
-      return;
-    }
+    // This editor's own popover is portaled out of the root, but it is part of the widget. Another
+    // editor's popover is not.
+    const owned = (node: EventTarget | null) =>
+      node instanceof Element &&
+      node.closest(`[data-rich-text-editor-popover="${popoverOwner}"]`) !== null;
+    if (rootRef.current?.contains(event.relatedTarget) || owned(event.relatedTarget)) return;
     // A control that unmounts while focused (the closing popover) can report its blur twice.
     if (!hasFocus.current) return;
-    const report = () => {
-      if (!hasFocus.current) return;
-      hasFocus.current = false;
-      onBlur?.(event);
-    };
-    // A press on a modal popover's underlay blurs the focused control with no target, and focus is
-    // returned to the text right after. Report only if focus really left the widget.
-    const fromPopover =
-      event.target instanceof Element && event.target.closest(POPOVER_SELECTOR) !== null;
-    if (event.relatedTarget === null && (fromPopover || document.querySelector(POPOVER_SELECTOR))) {
-      // React Aria returns focus when the popover has left the page, after its exit animation, so
-      // wait for that (a bounded number of frames) and a couple more before looking.
-      let frames = 0;
-      let gone = 0;
-      const check = () => {
-        const open = document.querySelector(POPOVER_SELECTOR) !== null;
-        frames += 1;
-        gone = open ? 0 : gone + 1;
-        if (open && frames < FOCUS_RETURN_FRAMES) {
-          requestAnimationFrame(check);
-          return;
-        }
-        if (!open && gone < 3) {
-          requestAnimationFrame(check);
-          return;
-        }
-        const active = document.activeElement;
-        const inside =
-          active instanceof Element &&
-          active !== document.body &&
-          (rootRef.current?.contains(active) || active.closest(POPOVER_SELECTOR) !== null);
-        if (!inside) report();
-      };
-      requestAnimationFrame(check);
+    // A press outside a modal popover blurs its field with no target. The popover keeps focus
+    // inside and hands it back to the text, so focus never left the widget.
+    if (
+      event.relatedTarget === null &&
+      event.target instanceof Element &&
+      owned(event.target) &&
+      event.target.closest(`[${MODAL_ATTRIBUTE}]`) !== null
+    ) {
       return;
     }
-    report();
+    hasFocus.current = false;
+    onBlur?.(event);
   };
   const handleFocus = () => {
     hasFocus.current = true;
@@ -462,6 +439,7 @@ function RichTextEditorEngine({
       focus,
       reset,
       registerLinkOpener,
+      popoverOwner,
     }),
     [
       editor,
@@ -480,6 +458,7 @@ function RichTextEditorEngine({
       focus,
       reset,
       registerLinkOpener,
+      popoverOwner,
     ]
   );
 
@@ -812,6 +791,8 @@ export type RichTextLinkState = {
   onOpenChange: (open: boolean) => void;
   /** Opens the popover for the current selection. */
   openPopover: () => boolean;
+  /** Names this editor on its popover, as `data-rich-text-editor-popover`. */
+  owner: string;
   /** The text of the URL field. */
   value: string;
   onValueChange: (value: string) => void;
@@ -945,6 +926,7 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
     open,
     onOpenChange,
     openPopover,
+    owner: context.popoverOwner,
     value,
     onValueChange: (next) => {
       setValue(next);
@@ -1264,7 +1246,11 @@ export function RichTextEditorContent({
       className={cn('relative min-w-0 cursor-text', disabled && 'cursor-not-allowed', className)}
     >
       {editor ? (
-        <EditorContent editor={editor} />
+        // A disabled editor leaves the tab order and ignores the pointer, links included. The
+        // stored HTML keeps them.
+        <div data-slot="rich-text-editor-surface" inert={disabled || undefined}>
+          <EditorContent editor={editor} />
+        </div>
       ) : (
         <div
           aria-busy="true"
