@@ -103,15 +103,19 @@ export function MarqueeDocsPage({ base }: { base: ComponentBase }) {
           </li>
           <li>
             Only the two keyframes are global CSS. Every other rule is a Tailwind class on the part,
-            and the tile count is set through the CSSOM from JavaScript. The component renders no{' '}
-            <code>style</code> attribute on the server, and a strict <code>style-src</code> policy
-            without <code>&apos;unsafe-inline&apos;</code> still allows the motion. After hydration
-            the browser shows the CSSOM write as a <code>style</code> attribute on the content.
+            and the tile count is set through the CSSOM from JavaScript. The component adds no{' '}
+            <code>style</code> attribute of its own on the server (a <code>style</code> prop you
+            pass is still rendered), and a strict <code>style-src</code> policy without{' '}
+            <code>&apos;unsafe-inline&apos;</code> still allows the motion. After hydration the
+            browser shows the CSSOM write as a <code>style</code> attribute on the content.
           </li>
           <li>
             The classes sit in the <code>utilities</code> layer, as in every shadcn component. Pass{' '}
-            <code>className</code> to a part to override them: it is merged last, so it wins, while
-            an unlayered rule of your own wins over them regardless of specificity.
+            <code>className</code> to a part to override them: it is merged last, but it replaces a
+            built-in class only when it sets the same utility in the same variant chain. A plain{' '}
+            <code>block</code> leaves the enhanced <code>flex</code> in place, so repeat the
+            variants (for example <code>data-[enhanced]:block</code> inside the same media variant).
+            An unlayered rule of your own wins over them regardless of specificity.
           </li>
           <li>
             The real list is the only one in the accessibility tree. Every copy has{' '}

@@ -351,7 +351,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
   const extentRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLSpanElement>(null);
-  const observerRef = useRef<MutationObserver | null>(null);
+  const observerRef = useRef<{ observer: MutationObserver; measureAgain: () => void } | null>(null);
   const itemCount = items.length;
   // The measuring copy exists only where the motion can start, so the server, browsers that
   // cannot measure and lists over the budget render the text once.
@@ -372,7 +372,6 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     // A flip of the direction moves the mark without resizing anything. It can come from `dir`,
     // `class` or `style` on the row or any ancestor, or, under `dir="auto"`, from the text.
     const attributes = new MutationObserver(() => setLayout(measure()));
-    observerRef.current = attributes;
     const measure = (): MarqueeLayout => {
       const horizontal = orientation === 'horizontal';
       const tile = probe.getBoundingClientRect();
@@ -409,6 +408,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
       const copies = Math.max(1, Math.ceil(portSize / tileSize - 1e-6));
       return { tiles: copies > MAX_CLONES ? null : copies + 1, isRtl };
     };
+    observerRef.current = { observer: attributes, measureAgain: () => setLayout(measure()) };
     setLayout(measure());
     const resizes = new ResizeObserver(() => setLayout(measure()));
     resizes.observe(probe);
@@ -427,7 +427,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
 
   // The tile count reaches the keyframes as a custom property set through the CSSOM, which a strict
   // `style-src` allows. It is written in the same commit that adds or removes the copies, so the
-  // divisor and the track never disagree. The observer's own record of the write is dropped.
+  // divisor and the track never disagree. The observer's record of that write is dropped, and nothing else.
   const tileCount = enhanced ? layout.tiles : null;
   useLayoutEffect(() => {
     const content = contentRef.current;
@@ -436,7 +436,21 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     if (content.style.getPropertyValue(tilesProperty) === next) return;
     if (next === '') content.style.removeProperty(tilesProperty);
     else content.style.setProperty(tilesProperty, next);
-    observerRef.current?.takeRecords();
+    // Only the observer's record of this write is dropped. Anything else queued in the same commit
+    // (a `dir` or `class` change on an ancestor, new copies) is a real change: measure again.
+    const watcher = observerRef.current;
+    if (!watcher) return;
+    const others = watcher.observer
+      .takeRecords()
+      .filter(
+        (record) =>
+          !(
+            record.type === 'attributes' &&
+            record.attributeName === 'style' &&
+            record.target === content
+          )
+      );
+    if (others.length > 0) watcher.measureAgain();
   }, [tileCount]);
 
   // Equal items are told apart by how many came before them, so the keys stay stable.
