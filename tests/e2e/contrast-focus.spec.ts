@@ -1,4 +1,15 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+async function resolveHighlight(page: Page) {
+  return page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.color = 'Highlight';
+    document.body.append(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+  });
+}
 
 async function contrast(
   locator: Locator,
@@ -201,7 +212,10 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   await search.focus();
   await expect(search).toHaveCSS('outline-style', 'solid');
   await expect(search).toHaveCSS('outline-width', '2px');
-  await expect.poll(() => contrast(search, 'outlineColor')).toBeGreaterThanOrEqual(3);
+  // Forced colors repaint the outline with the user's theme, so its contrast is theirs,
+  // not ours. What we own is that the outline is solid, thick enough and a system color.
+  const highlight = await resolveHighlight(page);
+  await expect(search).toHaveCSS('outline-color', highlight);
 
   await page.goto('/components/base/password-input');
   const sidebarLink = page
@@ -218,15 +232,59 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   const group = password.locator('xpath=..');
   await expect(group).toHaveCSS('outline-style', 'solid');
   await expect(group).toHaveCSS('outline-width', '2px');
-  const highlight = await page.evaluate(() => {
-    const probe = document.createElement('div');
-    probe.style.color = 'Highlight';
-    document.body.append(probe);
-    const value = getComputedStyle(probe).color;
-    probe.remove();
-    return value;
-  });
   await expect(group).toHaveCSS('outline-color', highlight);
+});
+
+test('the focus ring is complete on its first frame', async ({ page }) => {
+  await page.goto('/');
+  const search = page.getByRole('button', { name: 'Search documentation' });
+  await expect(search).toBeEnabled();
+  const links = page.getByRole('navigation', { name: 'Registry components' }).getByRole('link');
+  const link = links.first();
+  await expect(link).toBeVisible();
+
+  for (const control of [search, link]) {
+    // Keyboard modality first, so the programmatic focus below is :focus-visible.
+    await page.keyboard.press('Tab');
+    await control.evaluate((element) => (element as HTMLElement).blur());
+    const result = await control.evaluate(
+      (element) =>
+        new Promise<{
+          now: { color: string; width: string; style: string };
+          next: { color: string; width: string };
+          running: string[];
+        }>((resolve) => {
+          const read = () => {
+            const style = getComputedStyle(element);
+            return {
+              color: style.outlineColor,
+              width: style.outlineWidth,
+              style: style.outlineStyle,
+            };
+          };
+          (element as HTMLElement).focus();
+          const now = read();
+          requestAnimationFrame(() => {
+            const next = read();
+            const running = element
+              .getAnimations()
+              .filter(
+                (animation) =>
+                  'transitionProperty' in animation &&
+                  String(animation.transitionProperty).startsWith('outline')
+              )
+              .map((animation) => String((animation as CSSTransition).transitionProperty));
+            resolve({ now, next, running });
+          });
+        })
+    );
+    expect(result.now.style).toBe('solid');
+    expect(result.now.width).toBe('2px');
+    expect(result.now.color).not.toMatch(/rgba?\(\d+, \d+, \d+, 0\)|transparent/);
+    expect(result.next.width).toBe('2px');
+    expect(result.next.color).toBe(result.now.color);
+    expect(result.running).toEqual([]);
+  }
 });
 
 for (const base of ['base', 'radix', 'aria'] as const) {
