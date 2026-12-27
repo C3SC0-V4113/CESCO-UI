@@ -1,4 +1,5 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import { useEffect } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -43,15 +44,18 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // which pass through the same filters as typed and pasted text.
 type Editor = ReturnType<typeof useRichTextEditorContext>['editor'];
 const editors = new Map<string, NonNullable<Editor>>();
+const resets = new Map<string, () => void>();
 
 function Probe({ name }: { name: string }) {
-  const { editor } = useRichTextEditorContext();
+  const { editor, reset } = useRichTextEditorContext();
   useEffect(() => {
     if (editor) editors.set(name, editor);
+    resets.set(name, reset);
     return () => {
       editors.delete(name);
+      resets.delete(name);
     };
-  }, [editor, name]);
+  }, [editor, name, reset]);
   return null;
 }
 
@@ -202,6 +206,82 @@ describe.each(bases)('%s character count', (_name, parts) => {
     expect(editable.textContent).toContain('one two three');
   });
 
+  it('refuses a whole paste that would cross the word limit, whatever its last word', async () => {
+    render(<CountHarness parts={parts} limit={5} mode="words" />);
+    const editable = await textbox();
+    await type(editable, 'one two three four');
+    await paste(editable, ' five x');
+    expect(editable.textContent).toBe('one two three four');
+    await paste(editable, ' five xx');
+    expect(editable.textContent).toBe('one two three four');
+    expect(countText().textContent).toBe('4 / 5 words');
+    // A paste that fits is kept whole.
+    await paste(editable, ' five');
+    expect(editable.textContent).toBe('one two three four five');
+  });
+
+  it('cuts a pasted text only between whole characters', async () => {
+    render(<CountHarness parts={parts} limit={5} />);
+    const editable = await textbox();
+    await type(editable, 'abcd');
+    // One unit is left and an emoji takes two.
+    await paste(editable, '\u{1F600}');
+    expect(editable.textContent).toBe('abcd');
+    await paste(editable, 'x\u{1F600}');
+    expect(editable.textContent).toBe('abcdx');
+  });
+
+  it('never splits a joined emoji when it cuts a paste', async () => {
+    render(<CountHarness parts={parts} limit={9} />);
+    const editable = await textbox();
+    await type(editable, 'ab');
+    // A family of three is 8 units: 2 + 8 is over 9 by one, and the whole cluster goes.
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+    await paste(editable, family);
+    expect(editable.textContent).toBe('ab');
+    await paste(editable, `c${family}`);
+    expect(editable.textContent).toBe('abc');
+  });
+
+  it('cuts a pasted block selection by its text, not by positions', async () => {
+    render(<CountHarness parts={parts} limit={1} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await act(async () => {
+      const { schema } = editor;
+      const bold = schema.marks.bold!.create();
+      const first = schema.nodes.paragraph!.create(null, schema.text('X', [bold]));
+      const second = schema.nodes.paragraph!.create(null, schema.text('Y'));
+      editor.view.dispatch(
+        editor.state.tr
+          .replaceSelection(new Slice(Fragment.from([first, second]), 0, 0))
+          .setMeta('paste', true)
+      );
+    });
+    expect(editable.textContent).toBe('X');
+    // The paragraph the cut emptied is gone, not left behind.
+    expect(editor.state.doc.childCount).toBe(1);
+  });
+
+  it('keeps the paragraph a paste started in when the cut empties the pasted ones', async () => {
+    render(<CountHarness parts={parts} limit={4} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await type(editable, 'xy');
+    await act(async () => {
+      const { schema } = editor;
+      const first = schema.nodes.paragraph!.create(null, schema.text('ab'));
+      const second = schema.nodes.paragraph!.create(null, schema.text('cd'));
+      editor.view.dispatch(
+        editor.state.tr
+          .replaceSelection(new Slice(Fragment.from([first, second]), 1, 1))
+          .setMeta('paste', true)
+      );
+    });
+    expect(editor.getText()).toBe('xyab');
+    expect(editor.state.doc.childCount).toBe(1);
+  });
+
   it('counts without a limit and refuses nothing', async () => {
     render(<CountHarness parts={parts} mode="words" />);
     const editable = await textbox();
@@ -318,6 +398,73 @@ describe.each(bases)('%s character count', (_name, parts) => {
     expect(editable.textContent).toContain('abcdef');
   });
 
+  it('does not offer undo or redo that a lowered limit would refuse', async () => {
+    const view = render(<CountHarness parts={parts} limit={5} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await type(editable, 'abcde');
+    await act(async () => wait(600));
+    view.rerender(<CountHarness parts={parts} limit={4} />);
+    await waitFor(() => expect(countText().textContent).toBe('5 / 4 characters'));
+    await backspace(editable, 1);
+    expect(editable.textContent).toBe('abcd');
+    // Undo would bring the fifth character back over the limit.
+    expect(editor.can().undo()).toBe(false);
+    let done = true;
+    await act(async () => {
+      done = editor.commands.undo();
+    });
+    expect(done).toBe(false);
+    expect(editable.textContent).toBe('abcd');
+    // The shortcut is handled, so the browser does not run its own undo on top.
+    expect(fireEvent.keyDown(editable, { key: 'z', ctrlKey: true })).toBe(false);
+    expect(editable.textContent).toBe('abcd');
+    // Within the limit, history still works.
+    await type(editable, 'x');
+    await act(async () => wait(600));
+    await type(editable, 'y');
+    expect(editable.textContent).toBe('abcd');
+  });
+
+  it('does not offer a redo that a lowered limit would refuse', async () => {
+    const view = render(<CountHarness parts={parts} limit={5} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await type(editable, 'abcd');
+    await act(async () => wait(600));
+    await type(editable, 'e');
+    expect(editor.can().undo()).toBe(true);
+    await act(async () => {
+      editor.commands.undo();
+    });
+    expect(editable.textContent).toBe('abcd');
+    expect(editor.can().redo()).toBe(true);
+    view.rerender(<CountHarness parts={parts} limit={4} />);
+    await waitFor(() => expect(countText().textContent).toBe('4 / 4 characters'));
+    expect(editor.can().redo()).toBe(false);
+    await act(async () => {
+      editor.commands.redo();
+    });
+    expect(editable.textContent).toBe('abcd');
+  });
+
+  it('keeps undo and redo while they stay within the limit', async () => {
+    render(<CountHarness parts={parts} limit={5} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await type(editable, 'abc');
+    await act(async () => wait(600));
+    await type(editable, 'de');
+    await act(async () => {
+      editor.commands.undo();
+    });
+    expect(editable.textContent).toBe('abc');
+    await act(async () => {
+      editor.commands.redo();
+    });
+    expect(editable.textContent).toBe('abcde');
+  });
+
   it('renders nothing and warns when the feature is not in a restricted list', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     render(<CountHarness parts={parts} limit={3} features={['bold']} />);
@@ -346,6 +493,7 @@ function BubbleHarness({
   return (
     <RichTextEditorRoot defaultValue="<p>alpha beta gamma</p>" {...props}>
       <RichTextEditorContent aria-label="Notes" />
+      <Probe name="Notes" />
       <RichTextEditorBubbleMenu aria-label={menuLabel}>
         <RichTextEditorBold />
         <RichTextEditorItalic />
@@ -439,6 +587,129 @@ describe.each(bases)('%s bubble menu', (_name, parts) => {
     await screen.findByRole('toolbar', { name: 'Selection formatting' });
     view.rerender(<BubbleHarness parts={parts} readOnly />);
     await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull());
+  });
+
+  it('keeps the frame out of the tab order after a new value or a reset', async () => {
+    const frame = () => screen.getByTestId('rich-text-editor-bubble-menu-frame');
+    function Controlled({ value }: { value: string }) {
+      return <BubbleHarness parts={parts} value={value} onValueChange={() => {}} />;
+    }
+    const view = render(<Controlled value="<p>alpha beta gamma</p>" />);
+    let editable = await textbox();
+    await select(editable, 0, 5);
+    await screen.findByRole('toolbar', { name: 'Selection formatting' });
+    const element = frame();
+    expect(element.tabIndex).toBe(-1);
+    view.rerender(<Controlled value="<p>delta epsilon zeta</p>" />);
+    await waitFor(() => expect(editable.textContent).toBe('delta epsilon zeta'));
+    expect(element.tabIndex).toBe(-1);
+    await select(editable, 0, 5);
+    await screen.findByRole('toolbar', { name: 'Selection formatting' });
+    expect(frame().tabIndex).toBe(-1);
+    view.unmount();
+
+    // A reset replaces the document too.
+    function Resettable() {
+      return (
+        <parts.RichTextEditorRoot defaultValue="<p>alpha beta gamma</p>">
+          <parts.RichTextEditorContent aria-label="Form" />
+          <Probe name="Form" />
+          <parts.RichTextEditorBubbleMenu>
+            <parts.RichTextEditorBold />
+          </parts.RichTextEditorBubbleMenu>
+        </parts.RichTextEditorRoot>
+      );
+    }
+    render(<Resettable />);
+    editable = await textbox('Form');
+    await select(editable, 0, 5);
+    await screen.findByRole('toolbar', { name: 'Selection formatting' });
+    const kept = frame();
+    await act(async () => resets.get('Form')!());
+    expect(kept.tabIndex).toBe(-1);
+  });
+
+  it('describes the shortcut from the textbox while a menu is configured', async () => {
+    const view = render(<BubbleHarness parts={parts} />);
+    const editable = await textbox();
+    await waitFor(() => expect(editable.getAttribute('aria-keyshortcuts')).toBe('Alt+F10'));
+    const hint = screen.getByTestId('rich-text-editor-bubble-hint');
+    expect(editable.getAttribute('aria-describedby')).toBe(hint.id);
+    expect(hint.textContent).toBe(
+      'With text selected, Alt+F10 moves focus to the formatting menu.'
+    );
+    view.unmount();
+    const utils = render(
+      <parts.RichTextEditorRoot labels={{ bubbleMenuHint: 'Alt+F10 abre el menu.' }}>
+        <parts.RichTextEditorContent aria-label="Notes" aria-describedby="help" />
+        <p id="help">Help</p>
+        <parts.RichTextEditorBubbleMenu>
+          <parts.RichTextEditorBold />
+        </parts.RichTextEditorBubbleMenu>
+      </parts.RichTextEditorRoot>
+    );
+    const field = await textbox();
+    await waitFor(() => expect(field.getAttribute('aria-keyshortcuts')).toBe('Alt+F10'));
+    const customHint = screen.getByTestId('rich-text-editor-bubble-hint');
+    expect(customHint.textContent).toBe('Alt+F10 abre el menu.');
+    expect(field.getAttribute('aria-describedby')).toBe(`help ${customHint.id}`);
+    utils.unmount();
+    // Without a menu there is no shortcut to announce.
+    render(
+      <parts.RichTextEditorRoot>
+        <parts.RichTextEditorContent aria-label="Notes" />
+      </parts.RichTextEditorRoot>
+    );
+    const bare = await textbox();
+    expect(bare.hasAttribute('aria-keyshortcuts')).toBe(false);
+    expect(bare.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('does not claim Alt+F10 when no button in the menu can take focus', async () => {
+    render(
+      <parts.RichTextEditorRoot defaultValue="<p>alpha beta gamma</p>">
+        <parts.RichTextEditorContent aria-label="Notes" />
+        <parts.RichTextEditorBubbleMenu>
+          <parts.RichTextEditorUndo />
+        </parts.RichTextEditorBubbleMenu>
+      </parts.RichTextEditorRoot>
+    );
+    const editable = await textbox();
+    await select(editable, 0, 5);
+    await screen.findByRole('toolbar', { name: 'Selection formatting' });
+    expect(fireEvent.keyDown(editable, { key: 'F10', altKey: true })).toBe(true);
+    expect(editable).toHaveFocus();
+  });
+
+  it('gives up quietly when a menu pressed right after selecting has no button to focus', async () => {
+    render(
+      <parts.RichTextEditorRoot defaultValue="<p>alpha beta gamma</p>">
+        <parts.RichTextEditorContent aria-label="Notes" />
+        <parts.RichTextEditorBubbleMenu>
+          <parts.RichTextEditorUndo />
+        </parts.RichTextEditorBubbleMenu>
+      </parts.RichTextEditorRoot>
+    );
+    const editable = await textbox();
+    await select(editable, 0, 5, 0);
+    fireEvent.keyDown(editable, { key: 'F10', altKey: true });
+    await act(async () => wait(300));
+    expect(editable).toHaveFocus();
+  });
+
+  it('drops a pending Alt+F10 when the selection goes away', async () => {
+    render(<BubbleHarness parts={parts} />);
+    const editable = await textbox();
+    await select(editable, 0, 5, 0);
+    fireEvent.keyDown(editable, { key: 'F10', altKey: true });
+    // Collapsing the selection before the parts have mounted cancels the request: focus stays
+    // in the text however long the menu takes.
+    await act(async () => {
+      editorOf(editable).commands.setTextSelection(2);
+    });
+    await act(async () => wait(300));
+    await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull());
+    expect(editable).toHaveFocus();
   });
 
   it('shows one menu per editor', async () => {

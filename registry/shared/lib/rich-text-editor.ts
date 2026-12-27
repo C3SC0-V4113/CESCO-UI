@@ -97,6 +97,11 @@ export type RichTextEditorLabels = {
   linkInvalid: string;
   /** Name of the floating toolbar that appears over a selection. */
   bubbleMenu: string;
+  /**
+   * Describes the editable area while a bubble menu is configured, so the shortcut that reaches
+   * the menu can be found from the text. It is added to the app's own `aria-describedby`.
+   */
+  bubbleMenuHint: string;
   /** The visible count, for example `12 / 100 characters`. Plain text, never announced. */
   count: (info: RichTextCountInfo) => string;
   /** Announced once when the count reaches 90% of the limit. */
@@ -133,6 +138,7 @@ export const DEFAULT_RICH_TEXT_EDITOR_LABELS: RichTextEditorLabels = {
   linkRemove: 'Remove link',
   linkInvalid: 'Enter an address that starts with http://, https:// or mailto:, or a plain domain.',
   bubbleMenu: 'Selection formatting',
+  bubbleMenuHint: 'With text selected, Alt+F10 moves focus to the formatting menu.',
   count: ({ count, limit, mode }) =>
     limit === null
       ? `${count} ${countUnit(mode, count)}`
@@ -153,6 +159,38 @@ export function richTextCountLevel(count: number, limit: number | null): RichTex
   if (limit === null || limit <= 0) return 'none';
   if (count >= limit) return 'full';
   return count / limit >= RICH_TEXT_COUNT_NEAR ? 'near' : 'none';
+}
+
+const GRAPHEME_SEGMENTER =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null;
+
+/** The largest index at or before `index` that does not split a surrogate pair. */
+export function richTextCodePointBoundary(text: string, index: number) {
+  if (index <= 0) return 0;
+  if (index >= text.length) return text.length;
+  const code = text.charCodeAt(index);
+  const before = text.charCodeAt(index - 1);
+  const splitsPair = code >= 0xdc00 && code <= 0xdfff && before >= 0xd800 && before <= 0xdbff;
+  return splitsPair ? index - 1 : index;
+}
+
+/**
+ * The largest index at or before `index` that does not fall inside a grapheme cluster, so a text
+ * cut there never leaves half an emoji, a joined sequence or a base letter without its marks.
+ * Without `Intl.Segmenter` it falls back to whole code points.
+ */
+export function richTextGraphemeBoundary(text: string, index: number) {
+  if (index <= 0) return 0;
+  if (index >= text.length) return text.length;
+  if (!GRAPHEME_SEGMENTER) return richTextCodePointBoundary(text, index);
+  let boundary = 0;
+  for (const { index: start } of GRAPHEME_SEGMENTER.segment(text)) {
+    if (start > index) break;
+    boundary = start;
+  }
+  return boundary;
 }
 
 /** Words are runs of non-space characters, so tabs and no-break spaces separate them too. */

@@ -1,6 +1,13 @@
 'use client';
 
-import { createDocument, Mark, mergeAttributes, type Editor, type Extensions } from '@tiptap/core';
+import {
+  createDocument,
+  Extension,
+  Mark,
+  mergeAttributes,
+  type Editor,
+  type Extensions,
+} from '@tiptap/core';
 import { Blockquote } from '@tiptap/extension-blockquote';
 import { Bold } from '@tiptap/extension-bold';
 import { BubbleMenuPlugin, type BubbleMenuView } from '@tiptap/extension-bubble-menu';
@@ -17,7 +24,8 @@ import { Strike } from '@tiptap/extension-strike';
 import { Text } from '@tiptap/extension-text';
 import { Underline } from '@tiptap/extension-underline';
 import { UndoRedo } from '@tiptap/extensions';
-import { EditorState, Plugin, PluginKey, Selection } from '@tiptap/pm/state';
+import { redo, undo } from '@tiptap/pm/history';
+import { EditorState, Plugin, PluginKey, Selection, type Transaction } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { cn } from 'cn';
 import {
@@ -47,6 +55,7 @@ import {
   isRichTextDocEmpty,
   normalizeRichTextFeatures,
   richTextCountLevel,
+  richTextGraphemeBoundary,
   isAllowedRichTextUri,
   normalizeRichTextLinkInput,
   richTextActionSlot,
@@ -138,6 +147,8 @@ type RichTextEditorContextValue = {
   registerLinkOpener: (open: () => boolean, bubble?: boolean) => () => void;
   /** Registers what Alt+F10 runs: move focus into the bubble menu. Returns the cleanup. */
   registerBubbleFocus: (focus: () => boolean) => () => void;
+  /** True while a bubble menu is mounted, so the textbox can announce the shortcut. */
+  hasBubbleMenu: boolean;
   /** The part that counts tells the editor what to enforce. Pass null when it goes away. */
   setCountConfig: (config: CountConfig | null) => void;
   /** Marks this editor's own link popover, which is portaled out of the root. */
@@ -219,13 +230,157 @@ const SafeLink = Mark.create({
   },
 });
 
+type CountStorage = {
+  characters: (options?: { node?: ProseMirrorNode }) => number;
+  words: (options?: { node?: ProseMirrorNode }) => number;
+};
+
+// What `characters` measures before the mode changes it, kept per storage object.
+const characterMeasure = new WeakMap<object, CountStorage['characters']>();
+
+// The extension reads its limit once, when the editor is created, and the limit belongs to the
+// count part, which mounts later and may change. The limit the extension sees never changes: it is
+// this baseline. What changes is the measure it compares with the baseline, which is shifted by
+// `baseline - limit`. Every comparison the extension makes (under the limit, how far over it, the
+// text a paste must lose) depends only on the difference between a size and the limit, so the
+// shifted measure gives exactly the behavior of the real limit.
+const COUNT_BASELINE = 1_000_000_000;
+
+// The unit the count part chose, kept per storage object like the measure.
+const countModes = new WeakMap<object, RichTextCountMode>();
+
+function countStorage(editor: Editor) {
+  return editor.storage.characterCount as CountStorage | undefined;
+}
+
+/**
+ * Whether the extension's own rule would refuse a change that is not a paste: the new document is
+ * over the limit and it is not a plain shortening of one that was already over.
+ */
+function exceedsLimit(editor: Editor, before: ProseMirrorNode, after: ProseMirrorNode) {
+  const storage = countStorage(editor);
+  if (!storage) return false;
+  const next = storage.characters({ node: after });
+  if (next <= COUNT_BASELINE) return false;
+  const previous = storage.characters({ node: before });
+  return !(previous > COUNT_BASELINE && next <= previous);
+}
+
+/**
+ * Cuts the end of a pasted range by `over` units of text, never inside a grapheme cluster. The
+ * extension cuts by document position instead, which splits a surrogate pair and, across blocks,
+ * counts the block boundaries as text.
+ */
+function cutPastedText(tr: Transaction, over: number) {
+  const end = tr.selection.$head.pos;
+  const texts: { pos: number; text: string }[] = [];
+  tr.doc.nodesBetween(0, end, (node, pos) => {
+    if (node.isText) texts.push({ pos, text: (node.text ?? '').slice(0, Math.max(0, end - pos)) });
+  });
+  let remaining = over;
+  let from = end;
+  for (let index = texts.length - 1; index >= 0 && remaining > 0; index -= 1) {
+    const { pos, text } = texts[index]!;
+    if (remaining >= text.length) {
+      from = pos;
+      remaining -= text.length;
+    } else {
+      from = pos + richTextGraphemeBoundary(text, text.length - remaining);
+      remaining = 0;
+    }
+  }
+  if (from >= end) return;
+  // Blocks the paste created are removed whole: a range that ends inside one leaves it empty. A
+  // block that was already there (the paragraph the paste started in) keeps its place.
+  const origin = (tr.steps[0] as { from?: number } | undefined)?.from ?? 0;
+  const $from = tr.doc.resolve(from);
+  const $end = tr.doc.resolve(end);
+  const start = $from.parentOffset === 0 && $from.depth > 0 && $from.before() >= origin;
+  const stop =
+    $end.parentOffset === $end.parent.content.size && $end.depth > 0 && $end.before() >= origin;
+  tr.deleteRange(start ? $from.before() : from, stop ? $end.after() : end);
+}
+
+/**
+ * Decides what a paste that crosses the limit becomes, before the count extension sees it. In
+ * words it is refused whole: a cut by position keeps a word fragment that depends on its length.
+ * In characters it is cut at the limit between whole characters. A document that was already over
+ * the limit is left to the extension.
+ */
+const PasteWithinLimit = Extension.create({
+  name: 'pasteWithinLimit',
+  // Its filter must run before the count extension's, which would cut the paste by position. Tiptap
+  // orders the plugins of the higher priority first.
+  priority: 1000,
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [
+      new Plugin({
+        key: new PluginKey('richTextPasteWithinLimit'),
+        filterTransaction: (tr, state) => {
+          if (!tr.docChanged || !tr.getMeta('paste')) return true;
+          const storage = countStorage(editor);
+          if (!storage) return true;
+          const size = storage.characters({ node: tr.doc });
+          if (size <= COUNT_BASELINE) return true;
+          if (storage.characters({ node: state.doc }) > COUNT_BASELINE) return true;
+          if (countModes.get(storage) === 'words') return false;
+          cutPastedText(tr, size - COUNT_BASELINE);
+          return storage.characters({ node: tr.doc }) <= COUNT_BASELINE;
+        },
+      }),
+    ];
+  },
+});
+
+const refusedByLimit = new WeakSet<Editor>();
+
+/**
+ * Undo and redo that answer for what they will do. A change of the limit after the history was
+ * written can make an entry refuse to apply, and the command would report success while the
+ * extension rejected it. Here that entry is not offered, and its shortcut is still handled so
+ * the browser does not run its own undo on top.
+ */
+const UndoRedoWithinLimit = UndoRedo.extend({
+  addCommands() {
+    const editor = this.editor;
+    const guarded =
+      (step: typeof undo) =>
+      ({ state, dispatch }: { state: EditorState; dispatch?: (tr: Transaction) => void }) => {
+        // A dry run on the editor's own state: the state a command receives shares one
+        // transaction with the rest of its chain, which a trial must not touch.
+        let proposed = null as Transaction | null;
+        if (!step(editor.state, (tr) => (proposed = tr))) return false;
+        if (proposed && exceedsLimit(editor, editor.state.doc, proposed.doc)) {
+          refusedByLimit.add(editor);
+          return false;
+        }
+        return step(state, dispatch);
+      };
+    return { undo: () => guarded(undo), redo: () => guarded(redo) };
+  },
+  addKeyboardShortcuts() {
+    const editor = this.editor;
+    const shortcuts = this.parent?.() ?? {};
+    return Object.fromEntries(
+      Object.entries(shortcuts).map(([key, run]) => [
+        key,
+        () => {
+          refusedByLimit.delete(editor);
+          return run({ editor }) || refusedByLimit.has(editor);
+        },
+      ])
+    );
+  },
+});
+
 const FEATURE_EXTENSIONS: Record<RichTextFeature, Extensions> = {
   bold: [Bold],
   italic: [Italic],
   underline: [Underline],
   strike: [Strike],
   code: [Code],
-  history: [UndoRedo],
+  history: [UndoRedoWithinLimit],
   bulletList: [BulletList, FlatListItem],
   orderedList: [OrderedList, FlatListItem],
   blockquote: [Blockquote],
@@ -246,6 +401,7 @@ function createExtensions(features: readonly RichTextFeature[]): Extensions {
   // over the limit is never trimmed: it can only be shortened.
   if (features.includes('characterCount')) {
     extensions.push(
+      PasteWithinLimit,
       CharacterCount.configure({
         limit: COUNT_BASELINE,
         autoTrim: false,
@@ -255,22 +411,6 @@ function createExtensions(features: readonly RichTextFeature[]): Extensions {
   }
   return extensions;
 }
-
-type CountStorage = {
-  characters: (options?: { node?: ProseMirrorNode }) => number;
-  words: (options?: { node?: ProseMirrorNode }) => number;
-};
-
-// What `characters` measures before the mode changes it, kept per storage object.
-const characterMeasure = new WeakMap<object, CountStorage['characters']>();
-
-// The extension reads its limit once, when the editor is created, and the limit belongs to the
-// count part, which mounts later and may change. The limit the extension sees never changes: it is
-// this baseline. What changes is the measure it compares with the baseline, which is shifted by
-// `baseline - limit`. Every comparison the extension makes (under the limit, how far over it, the
-// text a paste must lose) depends only on the difference between a size and the limit, so the
-// shifted measure gives exactly the behavior of the real limit.
-const COUNT_BASELINE = 1_000_000_000;
 
 /**
  * Tells the extension what to enforce. In words mode the measure is the word count, and no limit
@@ -282,6 +422,7 @@ function applyCountConfig(editor: Editor, config: CountConfig) {
   if (!storage) return;
   const original = characterMeasure.get(storage) ?? storage.characters;
   characterMeasure.set(storage, original);
+  countModes.set(storage, config.mode);
   const limit = config.limit !== null && config.limit > 0 ? config.limit : null;
   const shift = limit === null ? 0 : COUNT_BASELINE - limit;
   storage.characters = (options) =>
@@ -415,10 +556,14 @@ function RichTextEditorEngine({
       linkOpeners.current = linkOpeners.current.filter((candidate) => candidate !== entry);
     };
   }, []);
+  const [hasBubbleMenu, setHasBubbleMenu] = useState(false);
   const registerBubbleFocus = useCallback((focusBubble: () => boolean) => {
     bubbleFocus.current = focusBubble;
+    setHasBubbleMenu(true);
     return () => {
-      if (bubbleFocus.current === focusBubble) bubbleFocus.current = null;
+      if (bubbleFocus.current !== focusBubble) return;
+      bubbleFocus.current = null;
+      setHasBubbleMenu(false);
     };
   }, []);
   const updateCountConfig = useCallback((config: CountConfig | null) => {
@@ -474,7 +619,10 @@ function RichTextEditorEngine({
 
   // The limit and the unit the count part asked for. They reach the extension of this editor.
   useEffect(() => {
-    if (editor) applyCountConfig(editor, countConfig);
+    if (!editor || editor.isDestroyed) return;
+    applyCountConfig(editor, countConfig);
+    // What undo and redo can do depends on the limit, so every subscriber reads the editor again.
+    editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false));
   }, [editor, countConfig]);
 
   // A disabled editor shows its links as plain text, so none is focusable or followable.
@@ -589,6 +737,7 @@ function RichTextEditorEngine({
       reset,
       registerLinkOpener,
       registerBubbleFocus,
+      hasBubbleMenu,
       setCountConfig: updateCountConfig,
       popoverOwner,
     }),
@@ -610,6 +759,7 @@ function RichTextEditorEngine({
       reset,
       registerLinkOpener,
       registerBubbleFocus,
+      hasBubbleMenu,
       updateCountConfig,
       popoverOwner,
     ]
@@ -1388,10 +1538,15 @@ export function useRichTextBubbleMenu(ariaLabel?: string): RichTextBubbleState {
   const [visible, setVisible] = useState(false);
   const visibleRef = useRef(false);
   const handle = useRef<{ key: PluginKey; view: BubbleMenuView | null } | null>(null);
+  // The request to move focus into the menu, while it waits for the menu's parts to mount. It is
+  // dropped when the menu goes away, the text loses focus or the menu unmounts, so a later menu
+  // never answers a request made for another one.
+  const cancelFocusRequest = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed || !element) return undefined;
     const key = new PluginKey('richTextBubbleMenu');
+    let positions = Number(element.dataset.positionRevision ?? 0);
     const state: { key: PluginKey; view: BubbleMenuView | null } = { key, view: null };
     handle.current = state;
     const owned = (node: EventTarget | null) =>
@@ -1419,6 +1574,14 @@ export function useRichTextBubbleMenu(ariaLabel?: string): RichTextBubbleState {
         onHide: () => {
           visibleRef.current = false;
           setVisible(false);
+          cancelFocusRequest.current?.();
+        },
+        // Runs after each positioning, even when the coordinates did not change. The count is a
+        // settled signal on the frame: a test (or a script) can wait for the next one instead of
+        // a fixed delay.
+        onUpdate: () => {
+          positions += 1;
+          element.dataset.positionRevision = String(positions);
         },
       },
     });
@@ -1426,8 +1589,12 @@ export function useRichTextBubbleMenu(ariaLabel?: string): RichTextBubbleState {
     const plugin = new Plugin({
       key,
       view: (view) => {
-        const created = base.spec.view!(view);
-        state.view = created as BubbleMenuView;
+        const created = base.spec.view!(view) as BubbleMenuView;
+        state.view = created;
+        // The plugin makes its element a tab stop each time its view is created, which also
+        // happens when the state is replaced (a new controlled value, a reset). Focus enters the
+        // menu with Alt+F10, not with Tab.
+        created.element.tabIndex = -1;
         return created;
       },
     });
@@ -1438,8 +1605,6 @@ export function useRichTextBubbleMenu(ariaLabel?: string): RichTextBubbleState {
     };
     editor.on('blur', handleBlur);
     editor.registerPlugin(plugin);
-    // The plugin makes its element a tab stop. Focus enters the menu with Alt+F10, not with Tab.
-    if (state.view) state.view.element.tabIndex = -1;
     // A press that did not blur the editor (the default is prevented) must not leave `preventHide`
     // armed for a later, real blur.
     const handleMouseUp = () => {
@@ -1516,36 +1681,63 @@ export function useRichTextBubbleMenu(ariaLabel?: string): RichTextBubbleState {
 
   useEffect(() => {
     if (!editor || !element) return undefined;
-    // The parts mount when the menu is shown, a render after it is requested.
-    const focusWhenReady = (attempts = 40) => {
-      const target = element.querySelector<HTMLElement>('button:not(:disabled)');
-      if (target) {
-        // Safari can report no related target when focus moves into the menu. The plugin would
-        // read that as leaving the editor and hide the menu under the focus.
-        const view = handle.current?.view;
-        if (view) view.preventHide = true;
-        target.focus();
-        requestAnimationFrame(() => {
-          if (view) view.preventHide = false;
-        });
-      } else if (attempts > 0) requestAnimationFrame(() => focusWhenReady(attempts - 1));
+    const target = () => element.querySelector<HTMLElement>('button:not(:disabled)');
+    let frame = 0;
+    const cancel = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
     };
-    return registerBubbleFocus(() => {
-      const state = handle.current;
-      if (!state || editor.isDestroyed || !editor.isEditable) return false;
+    cancelFocusRequest.current = cancel;
+    // Whether the request still stands: the same editor, editable, with the text focused and a
+    // selection that has text.
+    const valid = () => {
+      if (editor.isDestroyed || !editor.isEditable || !editor.view.hasFocus()) return false;
       const { selection, doc } = editor.state;
-      if (selection.empty || doc.textBetween(selection.from, selection.to).length === 0) {
-        return false;
+      return !selection.empty && doc.textBetween(selection.from, selection.to).length > 0;
+    };
+    const focusTarget = () => {
+      const button = target();
+      if (!button) return false;
+      // Safari can report no related target when focus moves into the menu. The plugin would
+      // read that as leaving the editor and hide the menu under the focus.
+      const view = handle.current?.view;
+      if (view) view.preventHide = true;
+      button.focus();
+      requestAnimationFrame(() => {
+        if (view) view.preventHide = false;
+      });
+      return true;
+    };
+    // The parts mount a render after the menu is shown.
+    const retry = (attempts: number) => {
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!valid() || focusTarget() || attempts === 0) return;
+        retry(attempts - 1);
+      });
+    };
+    editor.on('blur', cancel);
+    const unregister = registerBubbleFocus(() => {
+      const state = handle.current;
+      if (!state || !valid()) return false;
+      cancel();
+      if (visibleRef.current) {
+        // A menu with nothing that can take focus leaves the key to the browser.
+        return focusTarget();
       }
       // The menu follows the selection after a short delay. A key pressed right after selecting
       // does not wait for it: the menu is shown now and focus lands once its parts have mounted.
-      if (!visibleRef.current) {
-        editor.view.dispatch(editor.state.tr.setMeta(state.key, 'show'));
-        editor.view.dispatch(editor.state.tr.setMeta(state.key, 'updatePosition'));
-      }
-      focusWhenReady();
+      editor.view.dispatch(editor.state.tr.setMeta(state.key, 'show'));
+      editor.view.dispatch(editor.state.tr.setMeta(state.key, 'updatePosition'));
+      retry(40);
       return true;
     });
+    return () => {
+      cancel();
+      editor.off('blur', cancel);
+      if (cancelFocusRequest.current === cancel) cancelFocusRequest.current = null;
+      unregister();
+    };
   }, [editor, element, registerBubbleFocus]);
 
   const value = useMemo(() => ({ visible }), [visible]);
@@ -1738,8 +1930,11 @@ export function RichTextEditorContent({
     readOnly,
     invalid,
     required,
+    hasBubbleMenu,
     setContentAttributes,
   } = useRichTextEditorContext();
+  const hintId = useId();
+  const announceBubble = hasBubbleMenu && editable;
   const isEmpty = useEditorState<boolean>({
     editor,
     selector: ({ editor: current }) => (current ? isRichTextDocEmpty(current.state.doc) : true),
@@ -1757,7 +1952,10 @@ export function RichTextEditorContent({
     if (ariaLabelledBy) next['aria-labelledby'] = ariaLabelledBy;
     if (ariaLabel) next['aria-label'] = ariaLabel;
     if (!hasName) next['aria-label'] = labels.editor;
-    if (ariaDescribedBy) next['aria-describedby'] = ariaDescribedBy;
+    // The shortcut is announced from the text, where it works, and keeps the app's own description.
+    const describedBy = [ariaDescribedBy, announceBubble ? hintId : undefined].filter(Boolean);
+    if (describedBy.length > 0) next['aria-describedby'] = describedBy.join(' ');
+    if (announceBubble) next['aria-keyshortcuts'] = BUBBLE_FOCUS_SHORTCUT;
     if (placeholder) next['aria-placeholder'] = placeholder;
     if (invalid) next['aria-invalid'] = 'true';
     if (required) next['aria-required'] = 'true';
@@ -1774,6 +1972,8 @@ export function RichTextEditorContent({
     ariaLabel,
     ariaLabelledBy,
     ariaDescribedBy,
+    announceBubble,
+    hintId,
     hasName,
     labels.editor,
     placeholder,
@@ -1818,6 +2018,11 @@ export function RichTextEditorContent({
           {labels.loading}
         </div>
       )}
+      {announceBubble ? (
+        <span id={hintId} data-slot="rich-text-editor-bubble-hint" className="sr-only">
+          {labels.bubbleMenuHint}
+        </span>
+      ) : null}
       {ready && placeholder && isEmpty ? (
         <span
           aria-hidden="true"
