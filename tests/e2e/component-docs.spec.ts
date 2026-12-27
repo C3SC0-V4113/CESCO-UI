@@ -89,6 +89,15 @@ const pages = [
     examples: ['Detect truncation', 'Show more', 'Table cell', 'Link with a tooltip'],
   },
   {
+    name: 'marquee',
+    title: 'Marquee',
+    input: '#preview [data-slot="marquee-content"]',
+    example: '#example-vertical',
+    codeMarker: '@/components/marquee',
+    apiRow: 'MarqueeContent attributes',
+    examples: ['Vertical'],
+  },
+  {
     name: 'date-picker',
     title: 'Date Picker',
     input: '#due-date',

@@ -337,6 +337,39 @@
       ]
     },
     {
+      "name": "marquee",
+      "type": "registry:component",
+      "title": "Marquee",
+      "description": "A looping marquee of short text items, driven by CSS, with a pause button, a hook for the pause state, and a static list for reduced motion, print and no JavaScript.",
+      "dependencies": ["cn"],
+      "registryDependencies": ["button", "@cesco/use-media-query"],
+      "files": [
+        {
+          "path": "registry/shared/components/marquee.tsx",
+          "type": "registry:component",
+          "target": "components/marquee.tsx"
+        }
+      ],
+      "css": {
+        "@keyframes cesco-marquee-x": {
+          "from": {
+            "transform": "translateX(0)"
+          },
+          "to": {
+            "transform": "translateX(calc(100% / var(--cesco-marquee-tiles) * var(--cesco-marquee-sign, -1)))"
+          }
+        },
+        "@keyframes cesco-marquee-y": {
+          "from": {
+            "transform": "translateY(0)"
+          },
+          "to": {
+            "transform": "translateY(calc(-100% / var(--cesco-marquee-tiles)))"
+          }
+        }
+      }
+    },
+    {
       "name": "date-picker",
       "type": "registry:component",
       "title": "Date Picker",
