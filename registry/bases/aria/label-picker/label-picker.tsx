@@ -458,8 +458,8 @@ function CreateHeader() {
 function CreateNameField({ form }: { form: CreateFormState }) {
   const strings = useLabelPickerStrings();
   const nameError = form.error?.field === 'name' ? form.error.message : null;
-  // Not autoFocus: it runs while the dialog's focus scope is not registered yet, and an outer
-  // dialog's focus containment then takes focus back. An effect runs after the scope is in place.
+  // autoFocus runs during commit, before the dialog's focus scope is registered, so an outer
+  // dialog's focus containment can take focus back. Focus again once the scope is in place.
   useEffect(() => {
     document.getElementById(form.nameId)?.focus();
   }, [form.nameId]);
@@ -468,6 +468,7 @@ function CreateNameField({ form }: { form: CreateFormState }) {
       <Input
         id={form.nameId}
         data-slot="label-picker-create-name"
+        autoFocus
         autoComplete="off"
         value={form.name}
         onChange={(event) => form.setName(event.target.value)}
