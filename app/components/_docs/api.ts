@@ -1351,14 +1351,14 @@ export const labelPickerApi: ApiProp[] = [
     type: '{ name: string; color: LabelColor }',
     defaultValue: 'required',
     description:
-      'A read-only swatch and name, from components/label-picker/label-badge. A server component: no root, context or JavaScript. Takes an optional palette. Under a strict CSP it is colored only for entries with a static fill class; a hex or a classless custom token also writes an inline style, which that policy blocks.',
+      'A read-only swatch and name, from components/label-picker/label-badge. A server component: no root, context or JavaScript. Takes an optional palette. Under a strict CSP it is colored only for entries with a static fill class; a valid hex or a classless custom token also writes an inline style, which that policy blocks. An unknown token or invalid hex gets a neutral class and no inline style.',
   },
   {
     name: 'LabelSwatch color',
     type: 'LabelColor',
     defaultValue: 'required',
     description:
-      'A decorative dot (aria-hidden) for { token } or { hex }. The client swatch (from the picker module) uses a static class for a palette entry with a className, and sets --label-color from JavaScript otherwise, removing it again when the color changes. It forwards ref. The server swatch (from label-badge) writes an inline style for a hex or classless entry.',
+      'A decorative dot (aria-hidden) for { token } or { hex }. The client swatch (from the picker module) uses a static class for a palette entry with a className, and sets --label-color from JavaScript otherwise, removing it again when the color changes. It forwards ref. The server swatch (from label-badge) writes an inline style for a valid hex or classless entry; an unknown token or invalid hex gets a neutral class.',
   },
   {
     name: 'LabelPickerCreateDialog onOpenChange',

@@ -65,33 +65,28 @@ export function paletteFill(className: string | undefined): string | undefined {
   return className?.trim() || undefined;
 }
 
-type ColorRefTarget = ((element: never) => unknown) | { current: unknown } | null | undefined;
+const colorRefs = new Map<string, (element: HTMLElement | null) => (() => void) | undefined>();
 
 /**
- * A ref callback that keeps `--label-color` on an element in step with `color`, through the CSSOM.
- * Unlike a `style` attribute in the HTML, that is allowed by a strict Content Security Policy
- * (`style-src 'self'`). With `color` undefined it sets nothing. When the ref detaches or `color`
- * changes, it removes the property again (and an empty `style` attribute), so a swatch that
- * moves to a static class keeps no stale color. A consumer `ref` is forwarded the same element.
+ * A ref callback that sets `--label-color` on an element through the CSSOM. Unlike a `style`
+ * attribute in the HTML, that is allowed by a strict Content Security Policy (`style-src 'self'`).
+ * It removes the property (and an empty `style` attribute) when the ref detaches or the color
+ * changes. The callback is the same function for the same color, so a re-render does not run it
+ * again. With `color` undefined it returns undefined and sets nothing.
  */
-export function cssColorRef<T extends HTMLElement>(
-  color: string | undefined,
-  forwarded?: ColorRefTarget
-) {
-  return (element: T | null) => {
-    if (!element) return undefined;
-    if (color !== undefined) element.style.setProperty('--label-color', color);
-    let release: unknown;
-    if (typeof forwarded === 'function') release = forwarded(element as never);
-    else if (forwarded) forwarded.current = element;
-    return () => {
-      if (color !== undefined) {
+export function cssColorRef(color: string | undefined) {
+  if (color === undefined) return undefined;
+  let ref = colorRefs.get(color);
+  if (!ref) {
+    ref = (element) => {
+      if (!element) return undefined;
+      element.style.setProperty('--label-color', color);
+      return () => {
         element.style.removeProperty('--label-color');
         if (!element.getAttribute('style')) element.removeAttribute('style');
-      }
-      if (typeof release === 'function') release();
-      else if (typeof forwarded === 'function') forwarded(null as never);
-      else if (forwarded) forwarded.current = null;
+      };
     };
-  };
+    colorRefs.set(color, ref);
+  }
+  return ref;
 }

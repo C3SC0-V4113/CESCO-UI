@@ -1,5 +1,5 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createRef, type ComponentProps, type ReactNode } from 'react';
+import { createRef, useCallback, useState, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup as toMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -609,5 +609,57 @@ describe.each([
     expect(hexRef.current?.style.getPropertyValue('--label-color')).toBe('#00aa00');
     unmount();
     expect(ref.current).toBeNull();
+  });
+
+  it('attaches a memoized callback ref once, without a render loop', () => {
+    const attached = vi.fn();
+    function Probe() {
+      const [count, setCount] = useState(0);
+      const ref = useCallback((node: HTMLSpanElement | null) => {
+        if (node) {
+          attached();
+          setCount((value) => value + 1);
+        }
+      }, []);
+      return (
+        <>
+          <api.LabelSwatch ref={ref} color={{ token: 'chart-1' }} />
+          <output>{count}</output>
+        </>
+      );
+    }
+    const { rerender } = render(<Probe />);
+    rerender(<Probe />);
+    expect(attached).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status').textContent).toBe('1');
+  });
+
+  it('keeps the consumer ref attached while the color changes', () => {
+    const attached = vi.fn();
+    const ref = (node: HTMLSpanElement | null) => {
+      if (node) attached();
+    };
+    const stable = ref;
+    const { rerender } = render(<api.LabelSwatch ref={stable} color={{ hex: '#111111' }} />);
+    rerender(<api.LabelSwatch ref={stable} color={{ hex: '#222222' }} />);
+    rerender(<api.LabelSwatch ref={stable} color={{ token: 'chart-2' }} />);
+    expect(attached).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves no color property when a client-rendered badge gains a class', () => {
+    const palette = [{ token: 'mine', name: 'Mine', color: 'green' }];
+    const { rerender } = render(
+      <api.LabelBadge label={{ name: 'M', color: { token: 'mine' } }} palette={palette} />
+    );
+    expect(swatches()[0]!.style.getPropertyValue('--label-color')).toBe('green');
+    rerender(
+      <api.LabelBadge
+        label={{ name: 'M', color: { token: 'mine' } }}
+        palette={[{ ...palette[0]!, className: 'bg-red-500' }]}
+      />
+    );
+    // React may keep an empty style attribute here; the property itself must be gone.
+    expect(swatches()[0]!.style.getPropertyValue('--label-color')).toBe('');
+    expect(swatches()[0]!.className).toContain('bg-red-500');
   });
 });

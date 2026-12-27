@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,7 +28,7 @@ import {
   type MultiSelectLabels,
   type MultiSelectOption,
 } from '@/registry/shared/components/multi-select';
-import { cssColorRef, normalizeHex } from '@/registry/shared/lib/label-color';
+import { normalizeHex } from '@/registry/shared/lib/label-color';
 import {
   defaultLabelPalette,
   nextLabelColor,
@@ -404,10 +405,39 @@ export function LabelSwatch({
 }: Omit<ComponentProps<typeof BaseSwatch>, 'palette'>) {
   const palette = useContext(LabelPickerContext)?.palette;
   const { color: value, className: fill } = resolveLabelColor(color, palette);
+  const cssValue = fill ? undefined : value;
+  const element = useRef<HTMLSpanElement | null>(null);
+  // Stable while the consumer ref is: the consumer is attached once per mount, whatever the color.
+  const release = useRef<unknown>(undefined);
+  const composedRef = useCallback(
+    (node: HTMLSpanElement | null) => {
+      element.current = node;
+      if (node) {
+        if (typeof ref === 'function') release.current = ref(node);
+        else if (ref) ref.current = node;
+        return;
+      }
+      if (typeof release.current === 'function') release.current();
+      else if (typeof ref === 'function') ref(null);
+      else if (ref) ref.current = null;
+      release.current = undefined;
+    },
+    [ref]
+  );
+  // The color is kept in step by an effect, so a new color never re-attaches the consumer ref.
+  useLayoutEffect(() => {
+    const node = element.current;
+    if (!node || cssValue === undefined) return undefined;
+    node.style.setProperty('--label-color', cssValue);
+    return () => {
+      node.style.removeProperty('--label-color');
+      if (!node.getAttribute('style')) node.removeAttribute('style');
+    };
+  }, [cssValue]);
   return (
     <span
       {...props}
-      ref={cssColorRef(fill ? undefined : value, ref)}
+      ref={composedRef}
       role="presentation"
       aria-hidden="true"
       data-slot="label-picker-swatch"
