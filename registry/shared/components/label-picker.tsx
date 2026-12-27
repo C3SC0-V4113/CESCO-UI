@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from 'cn';
 import {
   createContext,
   useCallback,
@@ -16,14 +17,17 @@ import {
   type RefObject,
 } from 'react';
 
-import { LabelSwatch as BaseSwatch } from '@/registry/shared/components/label-badge';
+import {
+  type LabelSwatch as BaseSwatch,
+  swatchClass,
+} from '@/registry/shared/components/label-badge';
 import {
   useMultiSelect,
   type MultiSelectBaseProps,
   type MultiSelectLabels,
   type MultiSelectOption,
 } from '@/registry/shared/components/multi-select';
-import { normalizeHex } from '@/registry/shared/lib/label-color';
+import { cssColorRef, normalizeHex } from '@/registry/shared/lib/label-color';
 import {
   defaultLabelPalette,
   nextLabelColor,
@@ -387,10 +391,28 @@ export function useLabelPickerInternals() {
   return useLabelPickerContext();
 }
 
-/** A swatch that follows the palette of the root it is in. Outside a root it uses the default. */
-export function LabelSwatch(props: Omit<ComponentProps<typeof BaseSwatch>, 'palette'>) {
+/**
+ * A swatch that follows the palette of the root it is in. Outside a root it uses the default. A
+ * palette color is a static class; a hex color is applied from JavaScript after hydration, so
+ * nothing here needs an inline style.
+ */
+export function LabelSwatch({
+  color,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof BaseSwatch>, 'palette'>) {
   const palette = useContext(LabelPickerContext)?.palette;
-  return <BaseSwatch {...props} palette={palette} />;
+  const { color: value, className: fill } = resolveLabelColor(color, palette);
+  return (
+    <span
+      {...props}
+      ref={fill ? undefined : cssColorRef(value)}
+      role="presentation"
+      aria-hidden="true"
+      data-slot="label-picker-swatch"
+      className={cn(swatchClass, fill ?? 'bg-(--label-color)', className)}
+    />
+  );
 }
 
 /** The content of a chip or a selected summary: a swatch and the current name of the label. */

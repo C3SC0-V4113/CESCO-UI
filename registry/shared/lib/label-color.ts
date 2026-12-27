@@ -59,3 +59,14 @@ export function getReadableForeground(hex: string): '#000000' | '#ffffff' {
     ? '#ffffff'
     : '#000000';
 }
+
+/**
+ * A ref callback that sets `--label-color` on an element through the CSSOM. Unlike a `style`
+ * attribute in the HTML, that is allowed by a strict Content Security Policy (`style-src 'self'`).
+ */
+export function cssColorRef(color: string | undefined) {
+  if (color === undefined) return undefined;
+  return (element: HTMLElement | null) => {
+    element?.style.setProperty('--label-color', color);
+  };
+}

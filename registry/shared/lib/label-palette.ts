@@ -32,6 +32,13 @@ export interface PaletteEntry {
   name: string;
   color: string;
   /**
+   * A static Tailwind class that fills a swatch with this color, for example `bg-chart-1`. Write it
+   * as a literal so Tailwind sees it. With it the swatch needs no inline style, which a strict
+   * Content Security Policy (`style-src 'self'`) would block. Without it the color is applied to the
+   * swatch from JavaScript (server rendered markup has an inline style instead).
+   */
+  className?: string;
+  /**
    * A theme token that reads on `color` in light and dark. Only set for a real shadcn pair
    * (`primary` and `primary-foreground`), because the other tokens have no guaranteed partner.
    */
@@ -43,6 +50,8 @@ export interface ResolvedLabelColor {
   color: string;
   /** A CSS color that reads on `color`, when there is a guaranteed one. */
   foreground?: string;
+  /** The static fill class of a palette entry that has one. Hex colors never have it. */
+  className?: string;
 }
 
 /**
@@ -53,18 +62,24 @@ export interface ResolvedLabelColor {
  * to the label text. Pass `palette` to the root to bring your own entries.
  */
 export const defaultLabelPalette: readonly PaletteEntry[] = [
-  { token: 'chart-1', name: 'Color 1', color: 'var(--chart-1)' },
-  { token: 'chart-2', name: 'Color 2', color: 'var(--chart-2)' },
-  { token: 'chart-3', name: 'Color 3', color: 'var(--chart-3)' },
-  { token: 'chart-4', name: 'Color 4', color: 'var(--chart-4)' },
-  { token: 'chart-5', name: 'Color 5', color: 'var(--chart-5)' },
+  { token: 'chart-1', name: 'Color 1', color: 'var(--chart-1)', className: 'bg-chart-1' },
+  { token: 'chart-2', name: 'Color 2', color: 'var(--chart-2)', className: 'bg-chart-2' },
+  { token: 'chart-3', name: 'Color 3', color: 'var(--chart-3)', className: 'bg-chart-3' },
+  { token: 'chart-4', name: 'Color 4', color: 'var(--chart-4)', className: 'bg-chart-4' },
+  { token: 'chart-5', name: 'Color 5', color: 'var(--chart-5)', className: 'bg-chart-5' },
   {
     token: 'primary',
     name: 'Color 6',
     color: 'var(--primary)',
+    className: 'bg-primary',
     foreground: 'var(--primary-foreground)',
   },
-  { token: 'destructive', name: 'Color 7', color: 'var(--destructive)' },
+  {
+    token: 'destructive',
+    name: 'Color 7',
+    color: 'var(--destructive)',
+    className: 'bg-destructive',
+  },
 ];
 
 /** The tokens of the default palette. */
@@ -73,6 +88,7 @@ export const labelPaletteTokens = defaultLabelPalette.map((entry) => entry.token
 const FALLBACK_COLOR: ResolvedLabelColor = {
   color: 'var(--muted-foreground)',
   foreground: 'var(--background)',
+  className: 'bg-muted-foreground',
 };
 
 /** Resolves a label color to CSS values. Unknown tokens and invalid hex fall back to a neutral color. */
@@ -82,7 +98,9 @@ export function resolveLabelColor(
 ): ResolvedLabelColor {
   if ('token' in color) {
     const entry = palette.find((item) => item.token === color.token);
-    return entry ? { color: entry.color, foreground: entry.foreground } : FALLBACK_COLOR;
+    return entry
+      ? { color: entry.color, foreground: entry.foreground, className: entry.className }
+      : FALLBACK_COLOR;
   }
   const hex = normalizeHex(color.hex);
   return hex ? { color: hex, foreground: getReadableForeground(hex) } : FALLBACK_COLOR;

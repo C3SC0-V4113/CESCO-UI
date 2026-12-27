@@ -1,7 +1,8 @@
 'use client';
 
+import { cn } from 'cn';
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
-import { useId, useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { useId, useRef, type ComponentProps, type ReactNode } from 'react';
 
 import {
   MultiSelectChipList,
@@ -53,6 +54,7 @@ import {
   type LabelPickerRootProps,
 } from '@/registry/shared/components/label-picker';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
+import { cssColorRef } from '@/registry/shared/lib/label-color';
 import {
   type Label,
   type LabelColor,
@@ -217,7 +219,7 @@ export function LabelPickerItem({
 // A swatch is a radio. The selected one has a solid border and a check, so it does not rely on color.
 // The border of the others is `foreground/40`, which reads on grayscale chart tokens too.
 const optionClass =
-  'group/color relative grid size-7 shrink-0 place-items-center rounded-full border border-foreground/40 bg-(--label-color) outline-none transition-transform duration-150 ease-out hover:border-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=checked]:border-2 data-[state=checked]:border-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-safe:active:scale-[0.97] motion-reduce:transition-none';
+  'group/color relative grid size-7 shrink-0 place-items-center rounded-full border border-foreground/40 outline-none transition-transform duration-150 ease-out hover:border-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=checked]:border-2 data-[state=checked]:border-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-safe:active:scale-[0.97] motion-reduce:transition-none';
 const checkClass =
   'grid size-4 place-items-center rounded-full bg-background text-foreground opacity-0 group-data-[state=checked]/color:opacity-100 motion-safe:group-data-[state=checked]/color:animate-in motion-safe:group-data-[state=checked]/color:fade-in-0 motion-safe:group-data-[state=checked]/color:zoom-in-75 motion-safe:group-data-[state=checked]/color:duration-150';
 
@@ -286,8 +288,8 @@ export function LabelColorPicker({
               onFocus={() => {
                 if (arrowKey.current) state.pickToken(entry.token);
               }}
-              style={{ '--label-color': entry.color } as CSSProperties}
-              className={optionClass}
+              ref={entry.className ? undefined : cssColorRef(entry.color)}
+              className={cn(optionClass, entry.className ?? 'bg-(--label-color)')}
             >
               <span aria-hidden="true" data-slot="label-picker-color-check" className={checkClass}>
                 <IconPlaceholder

@@ -81,6 +81,7 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
     { id: 'usage', title: 'Usage' },
     { id: 'composition', title: 'Composition' },
     { id: 'server-rendering', title: 'Server rendering' },
+    { id: 'csp', title: 'Content Security Policy' },
     { id: 'colors', title: 'Colors' },
     { id: 'examples', title: 'Examples' },
     ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
@@ -157,6 +158,23 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
           that only shows labels does not ship the picker. Pass <code>palette</code> if your labels
           use a custom palette. The helpers <code>resolveLabelColor</code> and{' '}
           <code>nextLabelColor</code> (in <code>@/lib/label-palette</code>) are plain functions.
+        </p>
+      </section>
+      <section id="csp" aria-labelledby="csp-heading" className="min-w-0 space-y-3">
+        <h2 id="csp-heading" className="text-xl font-semibold tracking-tight">
+          Content Security Policy
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Label colors work with <code>style-src &apos;self&apos;</code> (no{' '}
+          <code>&apos;unsafe-inline&apos;</code>). A palette color is a static class, such as{' '}
+          <code>bg-chart-1</code>, so the swatch needs no inline style. Give your own palette
+          entries a <code>className</code> too, written as a literal so Tailwind sees it. A hex
+          color, and a palette entry without a <code>className</code>, is applied to the swatch from
+          JavaScript with the CSSOM (<code>style.setProperty</code>), which a strict policy allows,
+          so it shows after hydration. The server <code>LabelBadge</code> cannot do that: for a hex
+          color it still writes an inline style, which a strict policy blocks, so the dot stays
+          transparent until your policy allows it. Use palette tokens for labels you render on the
+          server under a strict policy.
         </p>
       </section>
       <section id="colors" aria-labelledby="colors-heading" className="min-w-0 space-y-3">

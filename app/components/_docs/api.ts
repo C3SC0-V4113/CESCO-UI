@@ -1287,7 +1287,7 @@ export const labelPickerApi: ApiProp[] = [
     type: 'readonly PaletteEntry[]',
     defaultValue: 'chart-1 to chart-5, primary, destructive (named Color 1 to Color 7)',
     description:
-      'The colors a token resolves to, and the colors new labels cycle through: the first one no label uses, then round-robin.',
+      'The colors a token resolves to, and the colors new labels cycle through: the first one no label uses, then round-robin. Give an entry a className (a literal Tailwind fill class such as bg-chart-1) so its swatch needs no inline style under a strict CSP; without one the color is set from JavaScript.',
   },
   {
     name: 'labels',
@@ -1351,7 +1351,7 @@ export const labelPickerApi: ApiProp[] = [
     type: 'LabelColor',
     defaultValue: 'required',
     description:
-      'A decorative dot (aria-hidden) for { token } or { hex }. The color reaches it through the --label-color custom property.',
+      'A decorative dot (aria-hidden) for { token } or { hex }. A palette color is a static class; a hex reaches it through the --label-color custom property (set from JavaScript in the picker, an inline style in the server LabelBadge, which a strict CSP blocks).',
   },
   {
     name: 'LabelPickerCreateDialog onOpenChange',
