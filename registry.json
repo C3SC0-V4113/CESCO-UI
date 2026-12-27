@@ -67,6 +67,41 @@
       }
     },
     {
+      "name": "label-picker",
+      "type": "registry:component",
+      "title": "Label Picker",
+      "description": "A composable picker for consumer-owned labels with a color swatch, built on multi-select. The value is an array of label ids; the parts you mount decide what it can do.",
+      "dependencies": ["cn"],
+      "registryDependencies": ["@cesco/multi-select"],
+      "files": [
+        {
+          "path": "registry/shared/components/label-picker.tsx",
+          "type": "registry:component",
+          "target": "components/label-picker/label-picker-core.tsx"
+        },
+        {
+          "path": "registry/shared/components/label-badge.tsx",
+          "type": "registry:component",
+          "target": "components/label-picker/label-badge.tsx"
+        },
+        {
+          "path": "registry/shared/lib/label-color.ts",
+          "type": "registry:lib",
+          "target": "lib/label-color.ts"
+        },
+        {
+          "path": "registry/shared/lib/label-palette.ts",
+          "type": "registry:lib",
+          "target": "lib/label-palette.ts"
+        },
+        {
+          "path": "registry/bases/{base}/label-picker/label-picker.tsx",
+          "type": "registry:component",
+          "target": "components/label-picker/index.tsx"
+        }
+      ]
+    },
+    {
       "name": "phone-input",
       "type": "registry:component",
       "title": "Phone Input",
