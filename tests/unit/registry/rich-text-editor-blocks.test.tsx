@@ -350,15 +350,33 @@ describe.each(bases)('rich text editor blocks and link (%s)', (_name, parts) => 
   });
 
   it.each([['disabled'], ['readOnly']])(
-    'closes an open link dialog when the editor becomes %s',
+    'closes an open link dialog when the editor becomes %s and keeps focus in the widget',
     async (state) => {
-      const { rerender } = render(<Harness parts={parts} defaultValue="<p>abc</p>" />);
-      await textbox();
-      await openLink();
-      rerender(<Harness parts={parts} defaultValue="<p>abc</p>" {...{ [state]: true }} />);
+      const onBlur = vi.fn();
+      const { rerender } = render(
+        <Harness parts={parts} defaultValue="<p>abc</p>" onBlur={onBlur} />
+      );
+      const editable = await textbox();
+      act(() => editable.focus());
+      const field = await openLink();
+      await waitFor(() => expect(field).toHaveFocus());
+      rerender(
+        <Harness parts={parts} defaultValue="<p>abc</p>" onBlur={onBlur} {...{ [state]: true }} />
+      );
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      // A read-only text takes focus back; a disabled one hands it to the widget frame.
+      const target = state === 'readOnly' ? editable : screen.getByTestId('rich-text-editor');
+      await waitFor(() => expect(target).toHaveFocus());
+      expect(onBlur).not.toHaveBeenCalled();
     }
   );
+
+  it('gives a disabled and read-only editor no tab stop', async () => {
+    render(<Harness parts={parts} disabled readOnly defaultValue="<p>abc</p>" />);
+    const editable = await textbox();
+    expect(editable.hasAttribute('tabindex')).toBe(false);
+    expect(editable.getAttribute('aria-disabled')).toBe('true');
+  });
 
   it('does not change the value when an unchanged address is applied', async () => {
     const onValueChange = vi.fn();

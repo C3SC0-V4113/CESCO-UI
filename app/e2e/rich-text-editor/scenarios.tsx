@@ -341,6 +341,56 @@ function Defaults({ parts }: { parts: Parts }) {
   );
 }
 
+function Locks({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent, RichTextEditorToolbar, RichTextEditorLink } =
+    parts;
+  const [lock, setLock] = useState<'none' | 'disabled' | 'readOnly'>('none');
+  const [blurs, setBlurs] = useState(0);
+  return (
+    <section aria-label="Locks" className="space-y-1">
+      <Button type="button" data-testid="lock-before">
+        Before locks
+      </Button>
+      <Field>
+        <FieldLabel id="locks-label">Locks</FieldLabel>
+        <RichTextEditorRoot
+          features={BLOCK_FEATURES}
+          disabled={lock === 'disabled'}
+          readOnly={lock === 'readOnly'}
+          onBlur={() => setBlurs((count) => count + 1)}
+        >
+          <RichTextEditorToolbar>
+            <RichTextEditorLink />
+          </RichTextEditorToolbar>
+          <RichTextEditorContent aria-labelledby="locks-label" />
+        </RichTextEditorRoot>
+      </Field>
+      <Button type="button" data-testid="lock-disable" onClick={() => setLock('disabled')}>
+        Disable
+      </Button>
+      <Button type="button" data-testid="lock-readonly" onClick={() => setLock('readOnly')}>
+        Make read-only
+      </Button>
+      <output data-testid="locks-blur-count">{blurs}</output>
+    </section>
+  );
+}
+
+function Both({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent } = parts;
+  return (
+    <section aria-label="Both locks" className="space-y-1">
+      <Button type="button">Before both</Button>
+      <Field>
+        <FieldLabel id="both-label">Both</FieldLabel>
+        <RichTextEditorRoot features={BLOCK_FEATURES} disabled readOnly defaultValue="<p>both</p>">
+          <RichTextEditorContent aria-labelledby="both-label" />
+        </RichTextEditorRoot>
+      </Field>
+    </section>
+  );
+}
+
 function Blur({ parts }: { parts: Parts }) {
   const { RichTextEditorRoot, RichTextEditorContent } = parts;
   const [blurs, setBlurs] = useState(0);
@@ -370,6 +420,8 @@ export function Scenarios({ parts }: { parts: Parts }) {
       <Blocks parts={parts} />
       <Paste parts={parts} />
       <Defaults parts={parts} />
+      <Locks parts={parts} />
+      <Both parts={parts} />
       <Blur parts={parts} />
     </main>
   );

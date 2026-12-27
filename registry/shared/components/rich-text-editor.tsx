@@ -121,6 +121,8 @@ type RichTextEditorContextValue = {
   registerLinkOpener: (open: () => boolean) => () => void;
   /** Marks this editor's own link popover, which is portaled out of the root. */
   popoverOwner: string;
+  /** Puts focus on the widget when its text cannot take it, without adding a tab stop. */
+  focusWidget: () => void;
 };
 
 const RichTextEditorContext = createContext<RichTextEditorContextValue | null>(null);
@@ -430,8 +432,16 @@ function RichTextEditorEngine({
       node instanceof Element &&
       node.closest(`[data-rich-text-editor-popover="${popoverOwner}"]`) !== null;
     if (rootRef.current?.contains(event.relatedTarget) || owned(event.relatedTarget)) return;
-    // A control that unmounts while focused (the closing popover) can report its blur twice.
+    // A control that unmounts while focused (the closing popover) can report its blur twice, and
+    // a blur of a control that is already out of the page is not the user leaving.
     if (!hasFocus.current) return;
+    if (event.relatedTarget === null && event.target instanceof Element) {
+      if (!event.target.isConnected) return;
+      // The dialog is closing because the editor was locked: the link part hands focus back.
+      const root = rootRef.current;
+      const locked = root?.hasAttribute('data-readonly') || root?.hasAttribute('data-disabled');
+      if (locked && owned(event.target)) return;
+    }
     // A press outside a modal popover blurs its field with no target. The popover keeps focus
     // inside and hands it back to the text, so focus never left the widget.
     if (
@@ -445,6 +455,14 @@ function RichTextEditorEngine({
     hasFocus.current = false;
     onBlur?.(event);
   };
+  const focusWidget = useCallback(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    // Reachable by script only: the attribute goes away when focus leaves.
+    root.setAttribute('tabindex', '-1');
+    root.addEventListener('blur', () => root.removeAttribute('tabindex'), { once: true });
+    root.focus({ preventScroll: true });
+  }, []);
   const handleFocus = () => {
     hasFocus.current = true;
   };
@@ -470,6 +488,7 @@ function RichTextEditorEngine({
       reset,
       registerLinkOpener,
       popoverOwner,
+      focusWidget,
     }),
     [
       editor,
@@ -489,6 +508,7 @@ function RichTextEditorEngine({
       reset,
       registerLinkOpener,
       popoverOwner,
+      focusWidget,
     ]
   );
 
@@ -917,6 +937,31 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
 
   // Disabling or locking the editor, also from the parent, closes the dialog.
   if (open && !available) setOpen(false);
+  // When that happens with focus in the dialog, focus goes to the text, or to the widget when the
+  // text is disabled, so it is never left on the page and the next Tab starts from the editor.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (available || !wasOpen.current || !editor || editor.isDestroyed) return undefined;
+    const active = document.activeElement;
+    const lost =
+      active === null ||
+      active === document.body ||
+      (active instanceof Element &&
+        active.closest(`[data-rich-text-editor-popover="${context.popoverOwner}"]`) !== null);
+    if (!lost) return undefined;
+    if (context.disabled) {
+      context.focusWidget();
+      return undefined;
+    }
+    // The text becomes a tab stop in the same commit, so give the attribute a frame to land.
+    requestAnimationFrame(() => {
+      if (!editor.isDestroyed) editor.view.dom.focus();
+    });
+    return undefined;
+  }, [available, editor, context]);
+  useEffect(() => {
+    wasOpen.current = open;
+  }, [open]);
 
   const apply = () => {
     if (!editor || editor.isDestroyed || !available) return;
@@ -1228,7 +1273,7 @@ export function RichTextEditorContent({
       'data-slot': 'rich-text-editor-textbox',
       'aria-multiline': 'true',
       class:
-        'relative min-h-24 px-2.5 py-2 text-base break-words whitespace-break-spaces outline-none md:text-sm [font-variant-ligatures:none] [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_p]:m-0 [&_h1]:my-1 [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:my-1 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:my-1 [&_h3]:text-lg [&_h3]:font-semibold [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:my-1 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2',
+        'relative min-h-24 px-2.5 py-2 text-base break-words whitespace-break-spaces outline-none md:text-sm [font-variant-ligatures:none] [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_p]:m-0 [&_h1]:my-1 [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:my-1 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:my-1 [&_h3]:text-lg [&_h3]:font-semibold [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:my-1 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_a[href]]:text-primary [&_a[href]]:underline [&_a[href]]:underline-offset-2',
     };
     if (id) next.id = id;
     if (ariaLabelledBy) next['aria-labelledby'] = ariaLabelledBy;
@@ -1241,7 +1286,8 @@ export function RichTextEditorContent({
     if (readOnly) {
       next['aria-readonly'] = 'true';
       // A read-only area is not editable, but it stays a stop for the keyboard and for selection.
-      next.tabindex = '0';
+      // A disabled one is not: it has no tab stop, and keeps its label, state and text.
+      if (!disabled) next.tabindex = '0';
     }
     if (disabled) next['aria-disabled'] = 'true';
     return next;

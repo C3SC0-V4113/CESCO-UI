@@ -292,6 +292,44 @@ for (const base of bases) {
       );
     });
 
+    for (const lock of ['disabled', 'readOnly'] as const) {
+      test(`keeps focus in the widget when the editor becomes ${lock} with the dialog open`, async ({
+        page,
+      }) => {
+        await openScenarios(page, base.id);
+        const locks = section(page, 'Locks');
+        const textbox = locks.getByRole('textbox', { name: 'Locks' });
+        await textbox.click();
+        await page.keyboard.press('ControlOrMeta+k');
+        await expect(page.getByRole('textbox', { name: 'Link URL' })).toBeFocused();
+        // Script the parent change so no pointer press moves focus first.
+        await locks
+          .getByTestId(lock === 'disabled' ? 'lock-disable' : 'lock-readonly')
+          .evaluate((element) => (element as HTMLElement).click());
+        await expect(page.getByRole('dialog', { name: 'Link' })).toHaveCount(0);
+        // The text keeps focus when it can; a disabled one hands it to the widget frame.
+        await expect(
+          lock === 'readOnly' ? textbox : page.locator('[data-slot="rich-text-editor"]:focus')
+        ).toBeFocused();
+        await expect(locks.getByTestId('locks-blur-count')).toHaveText('0');
+        // Focus leaving for real is reported once.
+        await page.keyboard.press('Shift+Tab');
+        await expect(locks.getByTestId('locks-blur-count')).toHaveText('1');
+      });
+    }
+
+    test('gives a disabled and read-only editor no tab stop', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const both = section(page, 'Both locks');
+      const textbox = both.getByRole('textbox', { name: 'Both' });
+      await expect(textbox).toHaveAttribute('aria-disabled', 'true');
+      await expect(textbox).not.toHaveAttribute('tabindex');
+      await expect(textbox).toContainText('both');
+      await both.getByRole('button', { name: 'Before both' }).focus();
+      await page.keyboard.press('Tab');
+      await expect(textbox).not.toBeFocused();
+    });
+
     test('exposes a disabled editor in the native accessibility tree', async ({
       page,
       browserName,
