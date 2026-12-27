@@ -138,6 +138,8 @@
   /* One indicator per control: drop the shadcn ring layer, keep other shadows. */
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
+  /* The ring must be complete on the first frame; leaving the state can still animate. */
+  transition: none;
 }
 
 /* Composite inputs: the indicator lives on the group, not on the inner input. */
@@ -155,6 +157,7 @@
   outline-offset: 2px;
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
+  transition: none;
 }
 
 :is([data-slot='combobox-chips'], [data-slot='multi-select-chips']):has(
@@ -164,6 +167,7 @@
   outline-offset: 2px;
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
+  transition: none;
 }
 
 /* A focused remove button or tag keeps only its own outline, with no container halo. */
