@@ -69,7 +69,9 @@ for ICON in $ICONS; do
 done
 
 # A standalone marquee with a hooks alias that is not the default: the hook it depends on must be
-# installed in that folder, and the component must import it through the alias.
+# installed in that folder, and the component must import it through the alias. Items installed
+# earlier that ship their own copy of the hook (date-range-picker) are removed, or they would keep
+# importing the default hooks folder this step empties.
 echo "::group::$BASE + hooks alias"
 node -e '
   const fs = require("fs");
@@ -77,6 +79,7 @@ node -e '
   config.aliases.hooks = "@/shared/hooks";
   fs.writeFileSync("components.json", JSON.stringify(config, null, 2));
 '
+rm -rf components/date-range-picker
 rm -f components/marquee.tsx hooks/use-media-query.ts
 "$SHADCN" add "$ROOT/public/r/$BASE-nova/marquee.json" --yes --overwrite
 HOOK="$(find . -path ./node_modules -prune -o -path '*/shared/hooks/use-media-query.ts' -print | head -n 1)"
