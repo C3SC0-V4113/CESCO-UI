@@ -351,3 +351,43 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     await expect(heading).toHaveCSS('animation-name', 'none');
   });
 }
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`${base} rich text editor bubble menu does not move with reduced motion`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const only = page.getByRole('region', { name: 'Bubble only', exact: true });
+    await only.getByRole('textbox', { name: 'Bubble only' }).click();
+    await page.keyboard.press('ControlOrMeta+a');
+    const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
+    await expect(menu).toBeVisible();
+    await expectNoMovement(menu);
+  });
+
+  test(`${base} rich text editor bubble menu keeps a short entrance when motion is allowed`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const only = page.getByRole('region', { name: 'Bubble only', exact: true });
+    await only.getByRole('textbox', { name: 'Bubble only' }).click();
+    await page.keyboard.press('ControlOrMeta+a');
+    const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
+    await expect(menu).toBeVisible();
+    const longest = await menu.evaluate((element) =>
+      Math.max(
+        ...getComputedStyle(element)
+          .animationDuration.split(',')
+          .map((value) => Number.parseFloat(value) * (value.trim().endsWith('ms') ? 1 : 1000))
+      )
+    );
+    expect(longest).toBeGreaterThan(0);
+    expect(longest).toBeLessThanOrEqual(200);
+    // Typing never animates the menu: it is not re-created while the selection changes.
+    await expect(menu.getByRole('button', { name: 'Bold' })).toHaveCSS('animation-name', 'none');
+  });
+}

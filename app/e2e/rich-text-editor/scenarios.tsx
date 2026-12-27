@@ -447,6 +447,157 @@ function Blur({ parts }: { parts: Parts }) {
   );
 }
 
+function BubbleEditor({
+  parts,
+  id,
+  title,
+  onBlur,
+}: {
+  parts: Parts;
+  id: string;
+  title: string;
+  onBlur?: () => void;
+}) {
+  const {
+    RichTextEditorRoot,
+    RichTextEditorContent,
+    RichTextEditorToolbar,
+    RichTextEditorBubbleMenu,
+    RichTextEditorBold,
+    RichTextEditorItalic,
+    RichTextEditorLink,
+  } = parts;
+  return (
+    <Field>
+      <FieldLabel id={`${id}-label`}>{title}</FieldLabel>
+      <RichTextEditorRoot onBlur={onBlur} defaultValue="<p>alpha beta gamma</p><p>second line</p>">
+        <RichTextEditorToolbar aria-label={`${title} toolbar`}>
+          <RichTextEditorBold />
+          <RichTextEditorItalic />
+          <RichTextEditorLink />
+        </RichTextEditorToolbar>
+        <RichTextEditorContent aria-labelledby={`${id}-label`} />
+        <RichTextEditorBubbleMenu aria-label={`${title} bubble`}>
+          <RichTextEditorBold />
+          <RichTextEditorItalic />
+          <RichTextEditorLink />
+        </RichTextEditorBubbleMenu>
+        <Value parts={parts} id={id} />
+      </RichTextEditorRoot>
+    </Field>
+  );
+}
+
+function Bubble({ parts }: { parts: Parts }) {
+  const [blurs, setBlurs] = useState(0);
+  return (
+    <section aria-label="Bubble" className="space-y-1">
+      <Button type="button">Before bubble</Button>
+      <BubbleEditor
+        parts={parts}
+        id="bubble"
+        title="Bubble"
+        onBlur={() => setBlurs((count) => count + 1)}
+      />
+      <output data-testid="bubble-blur-count">{blurs}</output>
+      <Button type="button">After bubble</Button>
+    </section>
+  );
+}
+
+function BubbleTwo({ parts }: { parts: Parts }) {
+  return (
+    <section aria-label="Bubble pair" className="space-y-1">
+      <BubbleEditor parts={parts} id="pair-a" title="Pair A" />
+      <BubbleEditor parts={parts} id="pair-b" title="Pair B" />
+    </section>
+  );
+}
+
+function BubbleOnly({ parts }: { parts: Parts }) {
+  const {
+    RichTextEditorRoot,
+    RichTextEditorContent,
+    RichTextEditorBubbleMenu,
+    RichTextEditorBold,
+    RichTextEditorItalic,
+    RichTextEditorLink,
+  } = parts;
+  return (
+    <section aria-label="Bubble only" className="space-y-1">
+      <Field>
+        <FieldLabel id="bubble-only-label">Bubble only</FieldLabel>
+        <RichTextEditorRoot defaultValue="<p>select some words here</p>">
+          <RichTextEditorContent aria-labelledby="bubble-only-label" />
+          <RichTextEditorBubbleMenu>
+            <RichTextEditorBold />
+            <RichTextEditorItalic />
+            <RichTextEditorLink />
+          </RichTextEditorBubbleMenu>
+          <Value parts={parts} id="bubble-only" />
+        </RichTextEditorRoot>
+      </Field>
+    </section>
+  );
+}
+
+function Count({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent, RichTextEditorCharacterCount } = parts;
+  const [status, setStatus] = useState(0);
+  return (
+    <section aria-label="Count" className="space-y-2">
+      <Field>
+        <FieldLabel id="count-chars-label">Characters</FieldLabel>
+        <RichTextEditorRoot>
+          <RichTextEditorContent aria-labelledby="count-chars-label" />
+          <RichTextEditorCharacterCount limit={20} />
+          <Value parts={parts} id="count-chars" />
+        </RichTextEditorRoot>
+      </Field>
+      <Field>
+        <FieldLabel id="count-words-label">Words</FieldLabel>
+        <RichTextEditorRoot>
+          <RichTextEditorContent aria-labelledby="count-words-label" />
+          <RichTextEditorCharacterCount limit={5} mode="words" />
+        </RichTextEditorRoot>
+      </Field>
+      <Field>
+        <FieldLabel id="count-free-label">No limit</FieldLabel>
+        <RichTextEditorRoot defaultValue="<p>one two three</p>">
+          <RichTextEditorContent aria-labelledby="count-free-label" />
+          <RichTextEditorCharacterCount mode="words" />
+        </RichTextEditorRoot>
+      </Field>
+      <Field>
+        <FieldLabel id="count-custom-label">Custom</FieldLabel>
+        <RichTextEditorRoot features={['bold', 'characterCount']}>
+          <RichTextEditorContent aria-labelledby="count-custom-label" />
+          <RichTextEditorCharacterCount limit={10}>
+            {({ count, remaining }) => `${count} typed, ${remaining} left`}
+          </RichTextEditorCharacterCount>
+        </RichTextEditorRoot>
+      </Field>
+      <Field>
+        <FieldLabel id="count-over-label">Over the limit</FieldLabel>
+        <RichTextEditorRoot defaultValue="<p>this starts over the limit</p>">
+          <RichTextEditorContent aria-labelledby="count-over-label" />
+          <RichTextEditorCharacterCount limit={10} />
+        </RichTextEditorRoot>
+      </Field>
+      <Field>
+        <FieldLabel id="count-limit-label">Changing limit</FieldLabel>
+        <RichTextEditorRoot>
+          <RichTextEditorContent aria-labelledby="count-limit-label" />
+          <RichTextEditorCharacterCount limit={status === 0 ? 5 : 8} />
+        </RichTextEditorRoot>
+      </Field>
+      <Button type="button" onClick={() => setStatus(1)}>
+        Raise the limit
+      </Button>
+    </section>
+  );
+}
+
 export function Scenarios({ parts }: { parts: Parts }) {
   return (
     <main className="max-w-xl space-y-6 p-4">
@@ -461,6 +612,10 @@ export function Scenarios({ parts }: { parts: Parts }) {
       <Locks parts={parts} />
       <Both parts={parts} />
       <Blur parts={parts} />
+      <Bubble parts={parts} />
+      <BubbleTwo parts={parts} />
+      <BubbleOnly parts={parts} />
+      <Count parts={parts} />
     </main>
   );
 }
