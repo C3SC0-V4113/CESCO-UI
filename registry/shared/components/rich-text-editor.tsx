@@ -169,6 +169,21 @@ const SafeLink = Mark.create({
       },
     ];
   },
+  addStorage() {
+    return { inert: false };
+  },
+  // The editor view shows a link as plain text while the field is disabled: no address, so nothing
+  // to focus or follow. The document and the stored HTML keep the address.
+  addMarkView() {
+    const storage = this.storage;
+    return ({ HTMLAttributes }) => {
+      const dom = document.createElement('a');
+      const href = HTMLAttributes.href;
+      if (!storage.inert && isAllowedRichTextUri(href)) dom.setAttribute('href', href);
+      dom.setAttribute('rel', LINK_REL);
+      return { dom, contentDOM: dom };
+    };
+  },
   renderHTML({ HTMLAttributes }) {
     const href = HTMLAttributes.href;
     return [
@@ -231,6 +246,16 @@ function replaceDocument(editor: Editor, html: string) {
 }
 
 const EMPTY_ATTRIBUTES: ContentAttributes = {};
+
+/** Rebuilds the link views, without an address while `inert`. The views change only on a change. */
+function showLinksInert(editor: Editor, inert: boolean) {
+  if (editor.isDestroyed) return;
+  const storage = (editor.storage as unknown as Record<string, { inert: boolean } | undefined>)
+    .link;
+  if (!storage || storage.inert === inert) return;
+  storage.inert = inert;
+  editor.createNodeViews();
+}
 
 /** Marks a portaled link popover. Its value names the editor that owns it. */
 const POPOVER_SELECTOR = '[data-rich-text-editor-popover]';
@@ -343,6 +368,11 @@ function RichTextEditorEngine({
     if (!editor) return;
     editor.setEditable(editable, false);
   }, [editor, editable]);
+
+  // A disabled editor shows its links as plain text, so none is focusable or followable.
+  useEffect(() => {
+    if (editor) showLinksInert(editor, !!disabled);
+  }, [editor, disabled]);
 
   // A controlled value is authoritative: when it differs from the document, the document follows.
   const syncValue = useCallback(() => {
@@ -885,6 +915,9 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
     setOpen(false);
   };
 
+  // Disabling or locking the editor, also from the parent, closes the dialog.
+  if (open && !available) setOpen(false);
+
   const apply = () => {
     if (!editor || editor.isDestroyed || !available) return;
     const result = normalizeRichTextLinkInput(value);
@@ -895,6 +928,11 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
     const { href } = result;
     // Focus moves to the text first and at once, so the popover never sees its focused button unmount.
     editor.view.focus();
+    // The address is unchanged: close without touching the document, so the value stays as it was.
+    if (editor.isActive('link') && editor.getAttributes('link').href === href) {
+      setOpen(false);
+      return;
+    }
     const chain = editor.chain();
     if (editor.isActive('link')) {
       chain.extendMarkRange('link').setMark('link', { href }).run();
@@ -1246,11 +1284,7 @@ export function RichTextEditorContent({
       className={cn('relative min-w-0 cursor-text', disabled && 'cursor-not-allowed', className)}
     >
       {editor ? (
-        // A disabled editor leaves the tab order and ignores the pointer, links included. The
-        // stored HTML keeps them.
-        <div data-slot="rich-text-editor-surface" inert={disabled || undefined}>
-          <EditorContent editor={editor} />
-        </div>
+        <EditorContent editor={editor} />
       ) : (
         <div
           aria-busy="true"

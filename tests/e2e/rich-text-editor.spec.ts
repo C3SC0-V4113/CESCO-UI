@@ -260,22 +260,29 @@ for (const base of bases) {
       await expect(textbox).toHaveText('external default');
     });
 
-    test('keeps a link in a disabled editor out of the tab order and in the value', async ({
-      page,
-    }) => {
+    test('shows a disabled link as readable text and keeps it in the value', async ({ page }) => {
       await openScenarios(page, base.id);
       const states = page.getByRole('form', { name: 'States' });
+      const disabled = states.getByRole('textbox', { name: 'Disabled editor' });
       const link = states.getByText('disabled link');
-      await expect(link).toHaveAttribute('href', 'https://example.com/disabled');
+      await expect(link).toBeVisible();
+      await expect(link).not.toHaveAttribute('href');
+      await expect(states.getByRole('link', { name: 'disabled link' })).toHaveCount(0);
       await link.focus();
       await expect(link).not.toBeFocused();
-      // Walk the whole page with Tab: focus never lands inside the disabled editor.
+      // The text, its label and its disabled state stay in the accessibility tree.
+      await expect(disabled).toHaveAttribute('aria-disabled', 'true');
+      await expect(disabled).toContainText('disabled text disabled link');
+      // A click does not navigate.
+      await link.dispatchEvent('click');
+      await expect(page).toHaveURL(/\/e2e\/rich-text-editor\//);
+      // Walk the whole page with Tab: focus never lands on the link.
       await page.getByRole('button', { name: 'Submit states' }).focus();
       for (let step = 0; step < 40; step += 1) {
         await page.keyboard.press('Shift+Tab');
         expect(
           await page.evaluate(
-            () => document.activeElement?.closest('[aria-disabled="true"], [inert]') != null
+            () => document.activeElement?.closest('[aria-label="Disabled editor"]') != null
           )
         ).toBe(false);
       }
@@ -283,6 +290,28 @@ for (const base of bases) {
       await expect(states.locator('input[name="disabled-notes"]')).toHaveValue(
         /<a [^>]*href="https:\/\/example\.com\/disabled"/
       );
+    });
+
+    test('exposes a disabled editor in the native accessibility tree', async ({
+      page,
+      browserName,
+    }) => {
+      test.fixme(
+        browserName !== 'chromium',
+        'The native tree is read through the Chromium protocol'
+      );
+      await openScenarios(page, base.id);
+      const session = await page.context().newCDPSession(page);
+      const { nodes } = await session.send('Accessibility.getFullAXTree');
+      const node = nodes.find(
+        (entry) => entry.role?.value === 'textbox' && entry.name?.value === 'Disabled editor'
+      );
+      expect(node).toBeDefined();
+      expect(node?.ignored).toBe(false);
+      expect(node?.properties?.some((p) => p.name === 'disabled' && p.value.value === true)).toBe(
+        true
+      );
+      expect(String(node?.value?.value ?? '')).toContain('disabled text');
     });
 
     test('omits a disabled editor from a submit and keeps a read-only one', async ({ page }) => {
@@ -437,7 +466,7 @@ for (const base of bases) {
       await expect(dialog).toHaveCount(0);
       await expect(textbox).toBeFocused();
       await expect(value).toHaveText(
-        '<p><a rel="noopener noreferrer nofollow" href="https://example.com/">Visit docs</a></p>'
+        '<p><a rel="noopener noreferrer nofollow" href="https://example.com">Visit docs</a></p>'
       );
 
       // The caret is inside the link: open it from the toolbar by keyboard and edit.
@@ -449,7 +478,7 @@ for (const base of bases) {
       await trigger.focus();
       await page.keyboard.press('Enter');
       await expect(field).toBeFocused();
-      await expect(field).toHaveValue('https://example.com/');
+      await expect(field).toHaveValue('https://example.com');
       await page.keyboard.type('mailto:team@example.com');
       await page.keyboard.press('Enter');
       await expect(textbox).toBeFocused();
@@ -533,7 +562,7 @@ for (const base of bases) {
       await expect(field).toBeFocused();
       await page.keyboard.type('http://example.com');
       await page.keyboard.press('Enter');
-      await expect(textbox.locator('a')).toHaveAttribute('href', 'http://example.com/');
+      await expect(textbox.locator('a')).toHaveAttribute('href', 'http://example.com');
     });
 
     test('hands focus to the pressed control when an outside press closes the popover', async ({

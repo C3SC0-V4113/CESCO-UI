@@ -332,19 +332,50 @@ describe.each(bases)('rich text editor blocks and link (%s)', (_name, parts) => 
     expect(onBlur).not.toHaveBeenCalled();
   });
 
-  it('inerts a disabled editor and keeps its link in the value', async () => {
-    render(
-      <Harness
-        parts={parts}
-        name="notes"
-        disabled
-        defaultValue='<p><a href="https://example.com">kept</a></p>'
-      />
+  it('shows a disabled link as readable text and keeps its address in the value', async () => {
+    const html = '<p><a href="https://example.com">kept</a></p>';
+    const { rerender } = render(
+      <Harness parts={parts} name="notes" disabled defaultValue={html} />
     );
     const editable = await textbox();
     await waitFor(() => expect(mirror().value).toContain('href="https://example.com"'));
-    expect(editable).toBeTruthy();
-    expect(screen.getByTestId('rich-text-editor-surface').hasAttribute('inert')).toBe(true);
+    // Still in the accessibility tree with its label, disabled state and text, but nothing to
+    // focus or follow.
+    expect(editable.getAttribute('aria-disabled')).toBe('true');
+    expect(editable.textContent).toContain('kept');
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'kept' })).toBeNull());
+    rerender(<Harness parts={parts} name="notes" defaultValue={html} />);
+    expect(await screen.findByRole('link', { name: 'kept' })).toBeTruthy();
+    expect(mirror().value).toContain('href="https://example.com"');
+  });
+
+  it.each([['disabled'], ['readOnly']])(
+    'closes an open link dialog when the editor becomes %s',
+    async (state) => {
+      const { rerender } = render(<Harness parts={parts} defaultValue="<p>abc</p>" />);
+      await textbox();
+      await openLink();
+      rerender(<Harness parts={parts} defaultValue="<p>abc</p>" {...{ [state]: true }} />);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+  );
+
+  it('does not change the value when an unchanged address is applied', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <Harness
+        parts={parts}
+        onValueChange={onValueChange}
+        defaultValue='<p><a href="https://example.test">old</a> tail</p>'
+      />
+    );
+    const editable = await textbox();
+    await caretInLink(editable);
+    const field = await openLink();
+    expect((field as HTMLInputElement).value).toBe('https://example.test');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(onValueChange).not.toHaveBeenCalled();
   });
 
   it('drops blocks and links from loaded HTML when their features are off', async () => {
