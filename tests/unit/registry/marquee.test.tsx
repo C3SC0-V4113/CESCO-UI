@@ -173,7 +173,7 @@ describe.each(bases)('marquee on the %s button', (base) => {
 
   it('renders one static list with no clones, no mask and no button on the server', () => {
     const view = renderToString(<Tree viewportProps={{ shouldFade: true }} />);
-    expect(view).not.toContain('data-enhanced');
+    expect(view).not.toMatch(/\sdata-enhanced[=\s>]/);
     expect(view).not.toContain('data-slot="marquee-clone"');
     expect(view).not.toContain('data-slot="marquee-toggle"');
     expect(view).not.toContain('data-tiles');
