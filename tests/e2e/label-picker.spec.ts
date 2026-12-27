@@ -254,10 +254,15 @@ for (const base of bases) {
       expect(await auditAccessibility(page, { include: ['[role="dialog"]'] })).toEqual([]);
     });
 
-    test('animates the check of a swatch and drops the animation under reduced motion', async ({
-      page,
-    }) => {
-      const check = (reduce: 'reduce' | 'no-preference') => async () => {
+    // One test per mode: a second goto in the same Firefox context never settled (the page stayed
+    // in a pending navigation), so every mode gets a fresh context.
+    for (const { reduce, animates } of [
+      { reduce: 'no-preference', animates: true },
+      { reduce: 'reduce', animates: false },
+    ] as const) {
+      test(`the check of a swatch ${animates ? 'animates' : 'does not animate'} with ${reduce} motion`, async ({
+        page,
+      }) => {
         await page.emulateMedia({ reducedMotion: reduce });
         await page.goto(`/components/${base.id}/label-picker`);
         const example = page.locator('#example-colorPicker');
@@ -267,17 +272,12 @@ for (const base of bases) {
         );
         const option = example.locator('[data-slot="label-picker-color-option"]').nth(3);
         await option.click();
-        return option.locator('[data-slot="label-picker-color-check"]').evaluate((element) => {
-          const style = getComputedStyle(element);
-          return { animation: style.animationName, opacity: style.opacity };
-        });
-      };
-      const normal = await check('no-preference')();
-      expect(normal.animation).not.toBe('none');
-      const reduced = await check('reduce')();
-      expect(reduced.animation).toBe('none');
-      expect(reduced.opacity).toBe('1');
-    });
+        const check = option.locator('[data-slot="label-picker-color-check"]');
+        await expect(check).toHaveCSS('opacity', '1');
+        const name = await check.evaluate((element) => getComputedStyle(element).animationName);
+        expect(name === 'none').toBe(!animates);
+      });
+    }
 
     test('shows the color picker swatches with names and a visible checked state', async ({
       page,
