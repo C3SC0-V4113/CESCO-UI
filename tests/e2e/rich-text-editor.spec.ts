@@ -370,25 +370,42 @@ for (const base of bases) {
       await expect(locks.getByRole('searchbox', { name: 'Other field' })).toBeFocused();
     });
 
-    test('reports a blur once when a lock and a move into an iframe happen together', async ({
-      page,
-      browserName,
-    }) => {
-      test.fixme(
-        browserName === 'firefox',
-        "Playwright's Firefox does not move focus into a frame on click or focus()."
-      );
-      await openScenarios(page, base.id);
-      const locks = section(page, 'Locks');
-      await locks.frameLocator('[data-testid="locks-iframe"]').getByRole('button').waitFor();
-      await locks.getByRole('textbox', { name: 'Locks' }).click();
-      await page.keyboard.press('ControlOrMeta+k');
-      await expect(page.getByRole('textbox', { name: 'Link URL' })).toBeFocused();
-      await locks
-        .getByTestId('lock-readonly-then-frame')
-        .evaluate((element) => (element as HTMLElement).click());
-      await expect(locks.getByTestId('locks-blur-count')).toHaveText('1');
-    });
+    for (const [lock, button] of [
+      ['read-only', 'lock-readonly-then-frame'],
+      ['disabled', 'lock-disable-then-frame'],
+    ] as const) {
+      test(`reports a blur once when a ${lock} lock and a move into an iframe happen together`, async ({
+        page,
+        browserName,
+      }) => {
+        test.fixme(
+          browserName === 'firefox',
+          "Playwright's Firefox does not move focus into a frame on click or focus()."
+        );
+        await openScenarios(page, base.id);
+        const locks = section(page, 'Locks');
+        const frameButton = locks.frameLocator('[data-testid="locks-iframe"]').getByRole('button');
+        await frameButton.waitFor();
+        await locks.getByRole('textbox', { name: 'Locks' }).click();
+        await page.keyboard.press('ControlOrMeta+k');
+        await expect(page.getByRole('textbox', { name: 'Link URL' })).toBeFocused();
+        await locks.getByTestId(button).evaluate((element) => (element as HTMLElement).click());
+        await expect(frameButton).toBeFocused();
+        await expect(locks.getByTestId('locks-blur-count')).toHaveText('1');
+        // Let any late decision pass: it is still one.
+        await page.evaluate(
+          () =>
+            new Promise<void>((done) =>
+              requestAnimationFrame(() =>
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => requestAnimationFrame(() => done()))
+                )
+              )
+            )
+        );
+        await expect(locks.getByTestId('locks-blur-count')).toHaveText('1');
+      });
+    }
 
     test('keeps the tab stop of a read-only editor after a disabled lock handed it focus', async ({
       page,

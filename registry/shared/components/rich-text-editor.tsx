@@ -423,11 +423,8 @@ function RichTextEditorEngine({
   }, [editor, defaultValue, isControlled, onInternalValueChange, onValueChange]);
 
   const hasFocus = useRef(false);
-  const blurFrames = useRef<number[]>([]);
-  useEffect(() => {
-    const frames = blurFrames.current;
-    return () => frames.forEach((frame) => cancelAnimationFrame(frame));
-  }, []);
+  const blurFrame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(blurFrame.current), []);
   const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
     // This editor's own popover is portaled out of the root, but it is part of the widget. Another
     // editor's popover is not.
@@ -443,20 +440,17 @@ function RichTextEditorEngine({
       // decide a frame after that, from where focus actually is. A modal parks it on the body
       // meanwhile, which is still pending.
       const modal = event.target.closest(`[${MODAL_ATTRIBUTE}]`) !== null;
-      blurFrames.current.push(
-        requestAnimationFrame(() =>
-          blurFrames.current.push(
-            requestAnimationFrame(() => {
-              if (!hasFocus.current) return;
-              const active = document.activeElement;
-              if (rootRef.current?.contains(active) || owned(active)) return;
-              if (modal && active === document.body) return;
-              hasFocus.current = false;
-              onBlur?.(event);
-            })
-          )
-        )
-      );
+      cancelAnimationFrame(blurFrame.current);
+      blurFrame.current = requestAnimationFrame(() => {
+        blurFrame.current = requestAnimationFrame(() => {
+          if (!hasFocus.current) return;
+          const active = document.activeElement;
+          if (rootRef.current?.contains(active) || owned(active)) return;
+          if (modal && active === document.body) return;
+          hasFocus.current = false;
+          onBlur?.(event);
+        });
+      });
       return;
     }
     hasFocus.current = false;

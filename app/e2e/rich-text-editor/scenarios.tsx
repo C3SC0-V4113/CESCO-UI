@@ -383,17 +383,24 @@ function Locks({ parts }: { parts: Parts }) {
       >
         Make read-only and focus the field
       </Button>
-      <Button
-        type="button"
-        data-testid="lock-readonly-then-frame"
-        onClick={() => {
-          // The lock commits and focus moves into the frame in the same task.
-          flushSync(() => setLock('readOnly'));
-          document.querySelector<HTMLElement>('#locks-frame')?.focus();
-        }}
-      >
-        Make read-only and focus the frame
-      </Button>
+      {(['readOnly', 'disabled'] as const).map((next) => (
+        <Button
+          key={next}
+          type="button"
+          data-testid={`lock-${next === 'readOnly' ? 'readonly' : 'disable'}-then-frame`}
+          onClick={() => {
+            // The lock commits, then focus moves to a control inside the frame, so the field blurs
+            // with no related target (focusing the frame element itself names it as the target).
+            flushSync(() => setLock(next));
+            document
+              .querySelector<HTMLIFrameElement>('#locks-frame')
+              ?.contentDocument?.querySelector<HTMLElement>('button')
+              ?.focus();
+          }}
+        >
+          Lock {next} and focus the frame
+        </Button>
+      ))}
       <input id="locks-other" type="search" aria-label="Other field" className="border" />
       <iframe
         id="locks-frame"
