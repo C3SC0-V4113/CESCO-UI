@@ -301,8 +301,10 @@ for (const { library } of cases.filter(({ component }) => component === 'label-p
     await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden();
     await expect(example.getByRole('button', { name: 'Remove Perf' })).toBeVisible();
-    // The dialog has its own form: the form around the picker is not submitted. A submit shows its
-    // values within a few frames, so let 30 frames pass before looking.
+    // The dialog has its own form: the form around the picker is not submitted. This is not a timing
+    // race. Firefox never shows an outer submit for react-hook-form and formisch, so this check can
+    // only fail there for tanstack-form; the unit test and the submit counter in label-picker.spec.ts
+    // cover every library and browser. The frames below only let a submit that did happen render.
     await page.evaluate(
       () =>
         new Promise<void>((resolve) => {

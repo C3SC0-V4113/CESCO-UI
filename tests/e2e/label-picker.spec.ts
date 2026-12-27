@@ -31,7 +31,7 @@ async function shiftTabBackToName(
     test.info().annotations.push({
       type: 'upstream',
       description:
-        'Firefox + Radix RadioGroup: Shift+Tab does not leave the group (https://github.com/radix-ui/primitives, RovingFocusGroup)',
+        'Firefox + Radix RadioGroup: Shift+Tab does not leave the group. Reproduced with a plain vendored RadioGroup, no upstream issue found (radix-ui/primitives#4313 is a different RovingFocusGroup Shift+Tab bug). Write-up: cesco-ui-wt/_notes/label-picker-pr2.md, item 14.',
     });
     return;
   }
@@ -303,6 +303,35 @@ for (const base of bases) {
           exclude: ['[data-slot="example-code-disclosure"]'],
         })
       ).toEqual([]);
+    });
+  });
+}
+
+for (const base of bases) {
+  test.describe(`label picker inside a dialog on ${base.label}`, () => {
+    test('moves focus into the Create dialog and gives it back to the opener promptly', async ({
+      page,
+    }) => {
+      await page.goto('/e2e/label-picker-dialog');
+      await expect(page.locator('[data-e2e-hydrated="true"]')).toBeVisible();
+      await page.getByRole('button', { name: `Open ${base.label} dialog` }).click();
+      const outer = page.getByRole('dialog', { name: `${base.label} outer dialog` });
+      // From the Create row: the field that had focus is made inert while the dialog is open, so
+      // nothing but the picker itself can give focus back to it.
+      const field = outer.getByRole('combobox', { name: `${base.label} labels` });
+      await field.focus();
+      await field.pressSequentially('Perf');
+      await expect(page.getByRole('option', { name: /Create label/ })).toBeVisible();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'Create label' });
+      // WCAG 2.4.3: focus moves into the dialog that opened on top of the other one.
+      await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(outer).toBeVisible();
+      // The other dialog's overlay is still in the document: focus must not wait for it to leave.
+      await expect(field).toBeFocused({ timeout: 600 });
     });
   });
 }
