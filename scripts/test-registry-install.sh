@@ -87,13 +87,13 @@ node -e '
 for NEEDLE in \
   "@keyframes cesco-marquee-x" \
   "@keyframes cesco-marquee-y" \
-  "animation: cesco-marquee-x 40s linear infinite" \
-  "prefers-reduced-motion: no-preference" \
+  "animation: ?cesco-marquee-x 40s linear infinite" \
+  "prefers-reduced-motion: ?no-preference" \
   "data-paused" \
   "data-pause-on-hover" \
-  "forced-colors: none" \
-  "hover: hover"; do
-  if ! grep -qF -- "$NEEDLE" marquee-built.css; then
+  "forced-colors: ?none" \
+  "hover: ?hover"; do
+  if ! grep -qE -- "$NEEDLE" marquee-built.css; then
     echo "The installed app's CSS has no \"$NEEDLE\" for the marquee" >&2
     exit 1
   fi
