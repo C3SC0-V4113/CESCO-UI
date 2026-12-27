@@ -227,17 +227,18 @@ export type RichTextLinkInput = { ok: true; href: string } | { ok: false };
  * `https://`; an address with an allowed protocol is kept; anything else is refused.
  */
 export function normalizeRichTextLinkInput(input: string): RichTextLinkInput {
-  const text = input.trim();
+  // Only ordinary spaces are trimmed. A control, format or separator character anywhere else,
+  // edges included, refuses the address through the guard below.
+  const text = input.replace(/^ +| +$/g, '');
   if (!text) return { ok: false };
   if (schemeOf(text) === null) {
     // `//host`, `/path`, `#anchor` and `localhost:3000` are not a plain domain.
     if (/^[/\\#?]/.test(text) || /\s/.test(text)) return { ok: false };
     const href = `https://${text}`;
-    return isAllowedRichTextUri(href) ? { ok: true, href: new URL(href).href } : { ok: false };
+    return isAllowedRichTextUri(href) ? { ok: true, href } : { ok: false };
   }
-  if (!isAllowedRichTextUri(text)) return { ok: false };
-  // A web address is stored as the browser serializes it, so what is saved is what is followed.
-  return { ok: true, href: /^mailto:/i.test(text) ? text : new URL(text).href };
+  // The address is stored as typed once the guard accepts it, so applying it again changes nothing.
+  return isAllowedRichTextUri(text) ? { ok: true, href: text } : { ok: false };
 }
 
 /** The levels `RichTextEditorHeading` supports. */

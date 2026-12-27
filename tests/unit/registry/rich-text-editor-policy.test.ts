@@ -148,14 +148,33 @@ describe('rich text link policy', () => {
     expect(isAllowedRichTextUri(undefined)).toBe(false);
   });
 
+  it.each([
+    '\u2028https://example.com',
+    'https://example.com\ufeff',
+    '\u00a0https://example.com',
+    '\thttps://example.com',
+    'example.com\u2028',
+    '\u200bexample.com',
+  ])('refuses invisible or separator characters at the edges of %j', (typed) => {
+    expect(normalizeRichTextLinkInput(typed)).toEqual({ ok: false });
+  });
+
+  it('trims only ordinary spaces at the edges', () => {
+    expect(normalizeRichTextLinkInput('   https://example.com   ')).toEqual({
+      ok: true,
+      href: 'https://example.com',
+    });
+  });
+
   it('normalizes what the user typed', () => {
     expect(normalizeRichTextLinkInput('  https://example.com  ')).toEqual({
       ok: true,
-      href: 'https://example.com/',
+      href: 'https://example.com',
     });
+    // Stored as typed, so applying an address again changes nothing.
     expect(normalizeRichTextLinkInput('HTTPS://Example.COM:443/a')).toEqual({
       ok: true,
-      href: 'https://example.com/a',
+      href: 'HTTPS://Example.COM:443/a',
     });
     expect(normalizeRichTextLinkInput('example.com/path')).toEqual({
       ok: true,
