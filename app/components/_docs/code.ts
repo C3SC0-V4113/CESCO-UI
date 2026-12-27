@@ -18,7 +18,8 @@ const SHARED_COMPONENT_IMPORT =
   /@\/registry\/shared\/components\/(truncated-text(?:-static)?)(?=')/g;
 
 /** Matches an import of a shared lib file, which installs as `@/lib/<file>`. */
-const SHARED_LIB_IMPORT = /@\/registry\/shared\/lib\/(date-iso|date-intl|date-presets)(?=')/g;
+const SHARED_LIB_IMPORT =
+  /@\/registry\/shared\/lib\/(date-iso|date-intl|date-presets|date-range-presets)(?=')/g;
 
 export function readExampleSource(base: ComponentBase, name: string, file: string) {
   const exampleRoot = resolve(process.cwd(), 'app/components/_examples');

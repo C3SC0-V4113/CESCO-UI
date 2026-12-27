@@ -34,6 +34,15 @@ const pages = [
     examples: ['Minor units', 'Whole amounts', 'With Field'],
   },
   {
+    name: 'label-picker',
+    title: 'Label Picker',
+    input: '#preview [data-slot="multi-select-input"]',
+    example: '#example-creatable',
+    codeMarker: '@/components/label-picker',
+    apiRow: 'LabelSwatch color',
+    examples: ['Creatable'],
+  },
+  {
     name: 'copy-button',
     title: 'Copy Button',
     input: '#preview [data-slot="copy-button"]',
@@ -95,6 +104,22 @@ const pages = [
     ],
   },
   {
+    name: 'date-range-picker',
+    title: 'Date Range Picker',
+    input: '#preview [data-slot="date-range-picker"]',
+    example: '#example-presets',
+    codeMarker: '@/components/date-range-picker',
+    apiRow: 'DateRangePickerGroup',
+    examples: [
+      'With Field',
+      'Presets',
+      'Min, max and unavailable dates',
+      'Locale es-ES',
+      'Two months',
+      'Native form',
+    ],
+  },
+  {
     name: 'rich-text-editor',
     title: 'Rich Text Editor',
     input: '#preview [data-slot="rich-text-editor"]',
@@ -102,6 +127,15 @@ const pages = [
     codeMarker: '@/components/rich-text-editor',
     apiRow: 'RichTextEditorInput',
     examples: ['Native form'],
+  },
+  {
+    name: 'file-dropzone',
+    title: 'File Dropzone',
+    input: '#preview [data-slot="file-dropzone-trigger"]',
+    example: '#example-limits',
+    codeMarker: '@/components/file-dropzone',
+    apiRow: 'FileDropzoneArea',
+    examples: ['Types, size and count', 'Upload progress', 'Native form', 'Spanish labels'],
   },
 ] as const;
 
