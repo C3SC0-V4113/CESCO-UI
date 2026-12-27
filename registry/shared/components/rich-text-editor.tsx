@@ -870,12 +870,21 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
   const inputId = useId();
   const errorId = useId();
   // The popover primitives focus their first control themselves, but not reliably when the button
-  // that opened them has a tooltip. The field always receives focus.
+  // that opened them has a tooltip. The field receives focus in the next frame, unless focus is
+  // already inside the popover: a user who tabbed on early keeps the control they reached.
+  const popoverOwner = context.popoverOwner;
   useEffect(() => {
     if (!open) return undefined;
-    const frame = requestAnimationFrame(() => document.getElementById(inputId)?.focus());
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      const inside =
+        active !== null &&
+        active.closest(`[data-rich-text-editor-popover="${popoverOwner}"]`) !== null &&
+        active.id !== inputId;
+      if (!inside) document.getElementById(inputId)?.focus();
+    });
     return () => cancelAnimationFrame(frame);
-  }, [open, inputId]);
+  }, [open, inputId, popoverOwner]);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production' && !supported) {
