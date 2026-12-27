@@ -103,9 +103,15 @@ export function MarqueeDocsPage({ base }: { base: ComponentBase }) {
           </li>
           <li>
             Only the two keyframes are global CSS. Every other rule is a Tailwind class on the part,
-            and the tile count is set through the CSSOM from JavaScript, so no part renders a{' '}
-            <code>style</code> attribute. A strict <code>style-src</code> policy without{' '}
-            <code>&apos;unsafe-inline&apos;</code> still allows the motion.
+            and the tile count is set through the CSSOM from JavaScript. The component renders no{' '}
+            <code>style</code> attribute on the server, and a strict <code>style-src</code> policy
+            without <code>&apos;unsafe-inline&apos;</code> still allows the motion. After hydration
+            the browser shows the CSSOM write as a <code>style</code> attribute on the content.
+          </li>
+          <li>
+            The classes sit in the <code>utilities</code> layer, as in every shadcn component. Pass{' '}
+            <code>className</code> to a part to override them: it is merged last, so it wins, while
+            an unlayered rule of your own wins over them regardless of specificity.
           </li>
           <li>
             The real list is the only one in the accessibility tree. Every copy has{' '}

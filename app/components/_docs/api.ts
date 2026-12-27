@@ -1437,7 +1437,7 @@ export const marqueeApi: ApiProp[] = [
     type: 'div props (except children)',
     defaultValue: '—',
     description:
-      'Accepts the native div props, including className and ref. Sets the --cesco-marquee-tiles custom property from JavaScript while the marquee moves.',
+      'Accepts the native div props, including className and ref. Sets the --cesco-marquee-tiles custom property from JavaScript (CSSOM, never a server-rendered style attribute) while the marquee moves.',
   },
   {
     name: 'items',

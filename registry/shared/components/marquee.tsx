@@ -47,7 +47,7 @@ const sizeClasses: Record<MarqueeSize, string> = {
 const viewportClasses: Record<MarqueeOrientation, string> = {
   horizontal: [
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:min-w-0',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:[min-inline-size:0]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:[contain:inline-size]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:[justify-content:left]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[inline-direction=rtl]:[justify-content:right]',
@@ -55,50 +55,53 @@ const viewportClasses: Record<MarqueeOrientation, string> = {
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[@media(forced-colors:none)]:data-[enhanced]:data-[fade]:not-data-[paused]:[mask-mode:alpha]',
   ].join(' '),
   vertical: [
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:h-(--cesco-marquee-extent)',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:[block-size:var(--cesco-marquee-extent)]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[@media(forced-colors:none)]:data-[enhanced]:data-[fade]:not-data-[paused]:[mask-image:linear-gradient(to_bottom,transparent,black_8%,black_92%,transparent)]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[@media(forced-colors:none)]:data-[enhanced]:data-[fade]:not-data-[paused]:[mask-mode:alpha]',
   ].join(' '),
 };
 
-// `--cesco-marquee-tiles` is set from the layout effect through the CSSOM, so no part renders a
-// `style` attribute and a strict `style-src` policy still allows the motion.
+// `--cesco-marquee-tiles` is set from a layout effect through the CSSOM, so the server renders no
+// `style` attribute and a strict `style-src` policy still allows the motion. A consumer `className`
+// is merged last on every part, so it overrides these utilities.
 const contentClasses: Record<MarqueeOrientation, string> = {
   horizontal: [
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:w-max',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:[inline-size:max-content]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex-none',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:animate-[cesco-marquee-x_40s_linear_infinite]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[direction=end]:[animation-direction:reverse]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[inline-direction=rtl]:[--cesco-marquee-sign:1]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[paused]:[animation-play-state:paused]',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:group-hover/marquee-viewport:group-data-[pause-on-hover]/marquee-viewport:[animation-play-state:paused]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[@media(hover:hover)]:data-[enhanced]:[[data-slot=marquee-viewport][data-enhanced][data-pause-on-hover]:hover>&]:[animation-play-state:paused]',
   ].join(' '),
   vertical: [
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex-col',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:w-full',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:h-max',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:[inline-size:100%]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:[block-size:max-content]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:animate-[cesco-marquee-y_40s_linear_infinite]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[direction=end]:[animation-direction:reverse]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[inline-direction=rtl]:[--cesco-marquee-sign:1]',
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[paused]:[animation-play-state:paused]',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:group-hover/marquee-viewport:group-data-[pause-on-hover]/marquee-viewport:[animation-play-state:paused]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[@media(hover:hover)]:data-[enhanced]:[[data-slot=marquee-viewport][data-enhanced][data-pause-on-hover]:hover>&]:[animation-play-state:paused]',
   ].join(' '),
 };
 
 const listClasses: Record<MarqueeOrientation, string> = {
   horizontal: [
     'm-0 flex list-none flex-row flex-wrap gap-(--cesco-marquee-gap) p-0',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:flex-none',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:flex-nowrap',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:pe-(--cesco-marquee-gap)',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[[data-slot=marquee-content][data-enhanced]>&]:flex',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[[data-slot=marquee-content][data-enhanced]>&]:flex-none',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[[data-slot=marquee-content][data-enhanced]>&]:flex-nowrap',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[[data-slot=marquee-content][data-enhanced]>&]:pe-(--cesco-marquee-gap)',
   ].join(' '),
   vertical: [
     'm-0 flex list-none flex-col gap-(--cesco-marquee-gap) p-0',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:flex-none',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:flex-nowrap',
-    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:pb-(--cesco-marquee-gap)',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[[data-slot=marquee-content][data-enhanced]>&]:flex',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[[data-slot=marquee-content][data-enhanced]>&]:flex-none',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[[data-slot=marquee-content][data-enhanced]>&]:flex-nowrap',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[[data-slot=marquee-content][data-enhanced]>&]:[padding-block-end:var(--cesco-marquee-gap)]',
   ].join(' '),
 };
 
@@ -321,7 +324,7 @@ export function MarqueeViewport({
         data-size={size}
         data-inline-direction={enhanced ? (layout.isRtl ? 'rtl' : 'ltr') : undefined}
         className={cn(
-          'group/marquee-viewport relative w-full overflow-clip',
+          'relative w-full overflow-clip',
           sizeClasses[size],
           viewportClasses[orientation],
           className
@@ -348,6 +351,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
   const extentRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLSpanElement>(null);
+  const observerRef = useRef<MutationObserver | null>(null);
   const itemCount = items.length;
   // The measuring copy exists only where the motion can start, so the server, browsers that
   // cannot measure and lists over the budget render the text once.
@@ -368,20 +372,8 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     // A flip of the direction moves the mark without resizing anything. It can come from `dir`,
     // `class` or `style` on the row or any ancestor, or, under `dir="auto"`, from the text.
     const attributes = new MutationObserver(() => setLayout(measure()));
-    // The tile count reaches the keyframes as a custom property set through the CSSOM, which a
-    // strict `style-src` allows. It is written only when it changes, and the observer's own
-    // record is dropped.
-    const writeTiles = (layout: MarqueeLayout): MarqueeLayout => {
-      const next = layout.tiles === null ? '' : String(layout.tiles);
-      if (content.style.getPropertyValue(tilesProperty) !== next) {
-        if (next === '') content.style.removeProperty(tilesProperty);
-        else content.style.setProperty(tilesProperty, next);
-        attributes.takeRecords();
-      }
-      return layout;
-    };
-    const measure = (): MarqueeLayout => writeTiles(measureLayout());
-    const measureLayout = (): MarqueeLayout => {
+    observerRef.current = attributes;
+    const measure = (): MarqueeLayout => {
       const horizontal = orientation === 'horizontal';
       const tile = probe.getBoundingClientRect();
       const point = mark.getBoundingClientRect();
@@ -429,9 +421,23 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     return () => {
       resizes.disconnect();
       attributes.disconnect();
-      content.style.removeProperty(tilesProperty);
+      observerRef.current = null;
     };
   }, [isMeasurable, orientation, setLayout]);
+
+  // The tile count reaches the keyframes as a custom property set through the CSSOM, which a strict
+  // `style-src` allows. It is written in the same commit that adds or removes the copies, so the
+  // divisor and the track never disagree. The observer's own record of the write is dropped.
+  const tileCount = enhanced ? layout.tiles : null;
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!content) return;
+    const next = tileCount === null ? '' : String(tileCount);
+    if (content.style.getPropertyValue(tilesProperty) === next) return;
+    if (next === '') content.style.removeProperty(tilesProperty);
+    else content.style.setProperty(tilesProperty, next);
+    observerRef.current?.takeRecords();
+  }, [tileCount]);
 
   // Equal items are told apart by how many came before them, so the keys stay stable.
   const seen = new Map<string, number>();
@@ -460,7 +466,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
         data-enhanced={enhanced ? '' : undefined}
         data-paused={api.isPaused ? '' : undefined}
         data-inline-direction={enhanced ? (layout.isRtl ? 'rtl' : 'ltr') : undefined}
-        className={cn('group/marquee-content', contentClasses[orientation], className)}
+        className={cn(contentClasses[orientation], className)}
         {...props}
         ref={contentRef}
       >
@@ -481,7 +487,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
             data-slot="marquee-clone"
             aria-hidden="true"
             inert
-            className={cn('hidden', listClasses[orientation])}
+            className={cn(listClasses[orientation], 'hidden')}
           >
             {entries}
           </ul>
