@@ -122,7 +122,6 @@ type RichTextEditorContextValue = {
   /** Marks this editor's own link popover, which is portaled out of the root. */
   popoverOwner: string;
   /** Puts focus on the widget when its text cannot take it, without adding a tab stop. */
-  focusWidget: () => void;
 };
 
 const RichTextEditorContext = createContext<RichTextEditorContextValue | null>(null);
@@ -432,37 +431,29 @@ function RichTextEditorEngine({
       node instanceof Element &&
       node.closest(`[data-rich-text-editor-popover="${popoverOwner}"]`) !== null;
     if (rootRef.current?.contains(event.relatedTarget) || owned(event.relatedTarget)) return;
-    // A control that unmounts while focused (the closing popover) can report its blur twice, and
-    // a blur of a control that is already out of the page is not the user leaving.
+    // A control that unmounts while focused (the closing popover) can report its blur twice.
     if (!hasFocus.current) return;
-    if (event.relatedTarget === null && event.target instanceof Element) {
-      if (!event.target.isConnected) return;
-      // The dialog is closing because the editor was locked: the link part hands focus back.
-      const root = rootRef.current;
-      const locked = root?.hasAttribute('data-readonly') || root?.hasAttribute('data-disabled');
-      if (locked && owned(event.target)) return;
-    }
-    // A press outside a modal popover blurs its field with no target. The popover keeps focus
-    // inside and hands it back to the text, so focus never left the widget.
-    if (
-      event.relatedTarget === null &&
-      event.target instanceof Element &&
-      owned(event.target) &&
-      event.target.closest(`[${MODAL_ATTRIBUTE}]`) !== null
-    ) {
+    if (event.relatedTarget === null && event.target instanceof Element && owned(event.target)) {
+      // A press outside a modal popover blurs its field with no target. The popover keeps focus
+      // inside and hands it back to the text, so focus never left the widget.
+      if (event.target.closest(`[${MODAL_ATTRIBUTE}]`) !== null) return;
+      // The field may be going away because the editor was locked, and focus is handed back once
+      // the popover is gone. Decide then, from where focus actually is.
+      // The hand-back runs in the next frame, so this looks one frame after it.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!hasFocus.current) return;
+          const active = document.activeElement;
+          if (rootRef.current?.contains(active) || owned(active)) return;
+          hasFocus.current = false;
+          onBlur?.(event);
+        })
+      );
       return;
     }
     hasFocus.current = false;
     onBlur?.(event);
   };
-  const focusWidget = useCallback(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    // Reachable by script only: the attribute goes away when focus leaves.
-    root.setAttribute('tabindex', '-1');
-    root.addEventListener('blur', () => root.removeAttribute('tabindex'), { once: true });
-    root.focus({ preventScroll: true });
-  }, []);
   const handleFocus = () => {
     hasFocus.current = true;
   };
@@ -488,7 +479,6 @@ function RichTextEditorEngine({
       reset,
       registerLinkOpener,
       popoverOwner,
-      focusWidget,
     }),
     [
       editor,
@@ -508,7 +498,6 @@ function RichTextEditorEngine({
       reset,
       registerLinkOpener,
       popoverOwner,
-      focusWidget,
     ]
   );
 
@@ -937,25 +926,30 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
 
   // Disabling or locking the editor, also from the parent, closes the dialog.
   if (open && !available) setOpen(false);
-  // When that happens with focus in the dialog, focus goes to the text, or to the widget when the
-  // text is disabled, so it is never left on the page and the next Tab starts from the editor.
+  // When that happens with focus in the dialog, focus goes to the text, so it is never left on
+  // the page and the next Tab starts from the editor. A text that is not a tab stop takes it
+  // through a temporary one, which goes away on blur. Focus the parent already moved elsewhere
+  // stays there.
   const wasOpen = useRef(false);
   useEffect(() => {
     if (available || !wasOpen.current || !editor || editor.isDestroyed) return undefined;
-    const active = document.activeElement;
-    const lost =
-      active === null ||
-      active === document.body ||
-      (active instanceof Element &&
-        active.closest(`[data-rich-text-editor-popover="${context.popoverOwner}"]`) !== null);
-    if (!lost) return undefined;
-    if (context.disabled) {
-      context.focusWidget();
-      return undefined;
-    }
-    // The text becomes a tab stop in the same commit, so give the attribute a frame to land.
+    // The editor reapplies its own attributes in this commit, so give them a frame to land and
+    // look again before moving focus: it is only taken when it is still lost.
     requestAnimationFrame(() => {
-      if (!editor.isDestroyed) editor.view.dom.focus();
+      if (editor.isDestroyed) return;
+      const active = document.activeElement;
+      const lost =
+        active === null ||
+        active === document.body ||
+        !active.isConnected ||
+        active.closest(`[data-rich-text-editor-popover="${context.popoverOwner}"]`) !== null;
+      if (!lost) return;
+      const text = editor.view.dom;
+      if (!text.hasAttribute('tabindex')) {
+        text.setAttribute('tabindex', '-1');
+        text.addEventListener('blur', () => text.removeAttribute('tabindex'), { once: true });
+      }
+      text.focus({ preventScroll: true });
     });
     return undefined;
   }, [available, editor, context]);

@@ -371,6 +371,24 @@ function Locks({ parts }: { parts: Parts }) {
       <Button type="button" data-testid="lock-readonly" onClick={() => setLock('readOnly')}>
         Make read-only
       </Button>
+      <Button
+        type="button"
+        data-testid="lock-readonly-then-other"
+        onClick={() => {
+          setLock('readOnly');
+          // The parent moves focus on after the lock, in a later frame.
+          requestAnimationFrame(() => document.getElementById('locks-other')?.focus());
+        }}
+      >
+        Make read-only and focus the field
+      </Button>
+      <input id="locks-other" type="search" aria-label="Other field" className="border" />
+      <iframe
+        data-testid="locks-iframe"
+        title="Locks frame"
+        srcDoc="<button>In frame</button>"
+        className="h-10 w-40"
+      />
       <output data-testid="locks-blur-count">{blurs}</output>
     </section>
   );

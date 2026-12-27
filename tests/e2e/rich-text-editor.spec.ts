@@ -307,13 +307,90 @@ for (const base of bases) {
           .getByTestId(lock === 'disabled' ? 'lock-disable' : 'lock-readonly')
           .evaluate((element) => (element as HTMLElement).click());
         await expect(page.getByRole('dialog', { name: 'Link' })).toHaveCount(0);
-        // The text keeps focus when it can; a disabled one hands it to the widget frame.
-        await expect(
-          lock === 'readOnly' ? textbox : page.locator('[data-slot="rich-text-editor"]:focus')
-        ).toBeFocused();
+        // The text takes focus, a disabled one through a temporary tab stop.
+        await expect(textbox).toBeFocused();
         await expect(locks.getByTestId('locks-blur-count')).toHaveText('0');
         // Focus leaving for real is reported once.
         await page.keyboard.press('Shift+Tab');
+        await expect(locks.getByTestId('locks-blur-count')).toHaveText('1');
+      });
+    }
+
+    test('hands a disabled lock the textbox itself in the native accessibility tree', async ({
+      page,
+      browserName,
+    }) => {
+      test.fixme(browserName !== 'chromium', 'The native accessibility tree is read through CDP.');
+      await openScenarios(page, base.id);
+      const locks = section(page, 'Locks');
+      const textbox = locks.getByRole('textbox', { name: 'Locks' });
+      await textbox.click();
+      await page.keyboard.type('hello');
+      await page.keyboard.press('ControlOrMeta+k');
+      await expect(page.getByRole('textbox', { name: 'Link URL' })).toBeFocused();
+      await locks
+        .getByTestId('lock-disable')
+        .evaluate((element) => (element as HTMLElement).click());
+      await expect(textbox).toBeFocused();
+      const cdp = await page.context().newCDPSession(page);
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+      const focused = nodes.filter(
+        (node) =>
+          node.role?.value === 'textbox' &&
+          node.properties?.some((property) => property.name === 'focused' && property.value.value)
+      );
+      expect(focused).toHaveLength(1);
+      expect(focused[0]?.role?.value).toBe('textbox');
+      expect(focused[0]?.name?.value).toBe('Locks');
+      expect(focused[0]?.value?.value).toContain('hello');
+      expect(
+        focused[0]?.properties?.some((p) => p.name === 'disabled' && p.value.value === true)
+      ).toBe(true);
+    });
+
+    test('leaves focus the parent moved to another field during the lock', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const locks = section(page, 'Locks');
+      await locks.getByRole('textbox', { name: 'Locks' }).click();
+      await page.keyboard.press('ControlOrMeta+k');
+      await expect(page.getByRole('textbox', { name: 'Link URL' })).toBeFocused();
+      await locks
+        .getByTestId('lock-readonly-then-other')
+        .evaluate((element) => (element as HTMLElement).click());
+      await expect(locks.getByRole('searchbox', { name: 'Other field' })).toBeFocused();
+      // Let the hand-back frames pass.
+      await page.evaluate(
+        () =>
+          new Promise<void>((done) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done()))
+            )
+          )
+      );
+      await expect(locks.getByRole('searchbox', { name: 'Other field' })).toBeFocused();
+    });
+
+    for (const [target, selector] of [
+      ['another field', '#locks-other'],
+      ['an iframe', '[data-testid="locks-iframe"]'],
+    ] as const) {
+      test(`reports a blur once when focus leaves the open dialog for ${target}`, async ({
+        page,
+        browserName,
+      }) => {
+        test.fixme(base.id === 'aria', 'The modal dialog traps focus, so it never leaves.');
+        test.fixme(
+          browserName === 'firefox' && target === 'an iframe',
+          'Firefox sends the page no blur when focus moves into a frame.'
+        );
+        await openScenarios(page, base.id);
+        const locks = section(page, 'Locks');
+        // A scripted focus on the frame needs it loaded.
+        await locks.frameLocator('[data-testid="locks-iframe"]').getByRole('button').waitFor();
+        await locks.getByRole('textbox', { name: 'Locks' }).click();
+        await page.keyboard.press('ControlOrMeta+k');
+        await expect(page.getByRole('textbox', { name: 'Link URL' })).toBeFocused();
+        await locks.locator(selector).evaluate((element) => (element as HTMLElement).focus());
         await expect(locks.getByTestId('locks-blur-count')).toHaveText('1');
       });
     }

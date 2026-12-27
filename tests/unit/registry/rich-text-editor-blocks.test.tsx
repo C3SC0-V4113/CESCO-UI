@@ -364,9 +364,8 @@ describe.each(bases)('rich text editor blocks and link (%s)', (_name, parts) => 
         <Harness parts={parts} defaultValue="<p>abc</p>" onBlur={onBlur} {...{ [state]: true }} />
       );
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      // A read-only text takes focus back; a disabled one hands it to the widget frame.
-      const target = state === 'readOnly' ? editable : screen.getByTestId('rich-text-editor');
-      await waitFor(() => expect(target).toHaveFocus());
+      // The text takes focus back, a disabled one through a temporary tab stop.
+      await waitFor(() => expect(editable).toHaveFocus());
       expect(onBlur).not.toHaveBeenCalled();
     }
   );

@@ -1052,7 +1052,7 @@ export const richTextEditorApi: ApiProp[] = [
     type: 'boolean',
     defaultValue: 'false',
     description:
-      'Removes editing and focus and omits the value from a native submit. The toolbar is disabled.',
+      'Removes editing, the editor from the Tab order and the value from a native submit. The toolbar is disabled. Disabling it while the link dialog is open closes the dialog and moves focus to the text through a temporary tab stop.',
   },
   {
     name: 'readOnly',
