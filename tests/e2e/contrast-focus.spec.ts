@@ -192,7 +192,11 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('keyboard focus remains visible in forced colors', async ({ page }) => {
+// In forced colors the user's palette decides the color. Firefox's emulation paints the outline with
+// its default Highlight (51, 153, 255), which is 2.94:1 on white, so its floor is 2.9 and not 3.
+const forcedColorsOutlineFloor = (browserName: string) => (browserName === 'firefox' ? 2.9 : 3);
+
+test('keyboard focus remains visible in forced colors', async ({ page, browserName }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await page.goto('/');
   expect(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)).toBe(true);
@@ -201,7 +205,13 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   await search.focus();
   await expect(search).toHaveCSS('outline-style', 'solid');
   await expect(search).toHaveCSS('outline-width', '2px');
-  await expect.poll(() => contrast(search, 'outlineColor')).toBeGreaterThanOrEqual(3);
+  // The button transitions its outline (150ms): measure the settled color, not a frame of it.
+  await search.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished))
+  );
+  await expect
+    .poll(() => contrast(search, 'outlineColor'))
+    .toBeGreaterThanOrEqual(forcedColorsOutlineFloor(browserName));
 
   await page.goto('/components/base/password-input');
   const sidebarLink = page
