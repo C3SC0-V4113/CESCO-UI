@@ -128,6 +128,15 @@ const pages = [
     apiRow: 'RichTextEditorInput',
     examples: ['Native form'],
   },
+  {
+    name: 'file-dropzone',
+    title: 'File Dropzone',
+    input: '#preview [data-slot="file-dropzone-trigger"]',
+    example: '#example-limits',
+    codeMarker: '@/components/file-dropzone',
+    apiRow: 'FileDropzoneArea',
+    examples: ['Types, size and count', 'Upload progress', 'Native form', 'Spanish labels'],
+  },
 ] as const;
 
 for (const component of pages) {
