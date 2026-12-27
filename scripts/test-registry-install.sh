@@ -84,20 +84,13 @@ node -e '
     .process(fs.readFileSync(from, "utf8"), { from })
     .then((result) => fs.writeFileSync("marquee-built.css", result.css));
 '
-for NEEDLE in \
-  "@keyframes cesco-marquee-x" \
-  "@keyframes cesco-marquee-y" \
-  "animation: ?cesco-marquee-x 40s linear infinite" \
-  "prefers-reduced-motion: ?no-preference" \
-  "data-paused" \
-  "data-pause-on-hover" \
-  "forced-colors: ?none" \
-  "hover: ?hover"; do
-  if ! grep -qE -- "$NEEDLE" marquee-built.css; then
-    echo "The installed app's CSS has no \"$NEEDLE\" for the marquee" >&2
-    exit 1
-  fi
-done
+node "$ROOT/scripts/check-marquee-css.mjs" marquee-built.css
+# The check must notice a dropped class: without the block-end padding the vertical tiles lose their gap.
+sed 's/padding-block-end/padding-block-start/g' marquee-built.css > marquee-broken.css
+if node "$ROOT/scripts/check-marquee-css.mjs" marquee-broken.css 2>/dev/null; then
+  echo "The marquee CSS check passed on a stylesheet without the block-end padding" >&2
+  exit 1
+fi
 echo "::endgroup::"
 
 # A standalone marquee with a hooks alias that is not the default: the hook it depends on must be

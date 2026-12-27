@@ -8,6 +8,7 @@ import {
 } from '@/registry/shared/components/marquee';
 
 import { HydratedFlag } from './hydrated-flag';
+import { MarqueeSwitchFixture } from './switch';
 
 const items = [
   'Invoices',
@@ -178,6 +179,9 @@ export default function MarqueeE2EPage() {
           </MarqueeViewport>
           <MarqueeToggle />
         </MarqueeRoot>
+      </section>
+      <section id="fixture-switch" aria-label="Switch">
+        <MarqueeSwitchFixture items={items} />
       </section>
       <section id="fixture-rtl-content-css" aria-label="RTL content CSS">
         <MarqueeRoot>

@@ -1003,4 +1003,21 @@ test.describe('layout details of the moving marquee', () => {
     await inner.locator('[data-slot="marquee-viewport"]').hover();
     await expect.poll(state).toBe('paused');
   });
+
+  test('follows a direction change that lands in the same update as the toggle', async ({
+    page,
+  }) => {
+    await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+    await hydrated(page);
+    const section = page.locator('#fixture-switch');
+    // Measured and static: there is no toggle yet.
+    await expect(section.locator('[data-slot="marquee-probe"]')).toBeAttached();
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(0);
+    await section.getByRole('button', { name: 'Switch' }).click();
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(1);
+    await expect(track(section)).toHaveAttribute('data-inline-direction', 'rtl');
+    // Right to left content moves toward the end, so to the right.
+    const moved = await seek(section, 10_000);
+    expect(moved.x).toBeGreaterThan(0);
+  });
 });
