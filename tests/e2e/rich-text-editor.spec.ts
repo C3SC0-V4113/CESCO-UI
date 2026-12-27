@@ -21,6 +21,28 @@ function settle(page: Page, milliseconds: number) {
   );
 }
 
+// Lets animation frames pass, the unit the focus handoff of the bubble menu is decided in.
+function frames(page: Page, count: number) {
+  return page.evaluate(
+    (total) =>
+      new Promise<void>((resolve) => {
+        const step = (left: number) =>
+          left === 0 ? resolve() : requestAnimationFrame(() => step(left - 1));
+        step(total);
+      }),
+    count
+  );
+}
+
+// The bubble frame counts every positioning of the menu, after the plugin has written the styles.
+const bubbleFrame = (page: Page) =>
+  page.locator('[data-slot="rich-text-editor-bubble-menu-frame"]');
+function positionRevision(page: Page) {
+  return bubbleFrame(page).evaluate((element) =>
+    Number((element as HTMLElement).dataset.positionRevision ?? 0)
+  );
+}
+
 function section(page: Page, name: string) {
   return page.getByRole('region', { name, exact: true });
 }
@@ -1138,13 +1160,15 @@ for (const base of bases) {
         await page.keyboard.press('ControlOrMeta+a');
         await expect(menu).toBeVisible();
         const boldButton = menu.getByRole('button', { name: 'Bold' });
+        await expect.poll(() => positionRevision(page)).toBeGreaterThan(0);
+        const revision = await positionRevision(page);
         await boldButton.click();
         await expect(boldButton).toHaveAttribute('aria-pressed', 'true');
         await expect(bubble.getByTestId('bubble-value')).toContainText('<strong>alpha beta gamma');
         await expect(menu).toBeVisible();
         // The menu repositions once the debounce after an edit has passed. A press during the move
-        // would land on a button that is not there any more.
-        await settle(page, 300);
+        // would land on a button that is not there any more, so wait for the plugin to say it moved.
+        await expect.poll(() => positionRevision(page)).toBeGreaterThan(revision);
         const italicButton = menu.getByRole('button', { name: 'Italic' });
         await italicButton.click();
         await expect(italicButton).toHaveAttribute('aria-pressed', 'true');
@@ -1205,8 +1229,9 @@ for (const base of bases) {
         await page.keyboard.press('Enter');
         const field = page.getByRole('textbox', { name: 'Link URL' });
         await expect(field).toBeFocused();
-        // The menu is still the anchor of the popover, so it must still be in the page.
-        await settle(page, 400);
+        // The menu is still the anchor of the popover, so it must still be in the page once the
+        // frames that decide where focus went have passed.
+        await frames(page, 6);
         await expect(menu).toBeVisible();
         await page.keyboard.type('example.com');
         await page.keyboard.press('Enter');
@@ -1230,7 +1255,7 @@ for (const base of bases) {
         await page.keyboard.press('ControlOrMeta+k');
         const field = page.getByRole('textbox', { name: 'Link URL' });
         await expect(field).toBeFocused();
-        await settle(page, 400);
+        await frames(page, 6);
         await expect(menu).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(textbox).toBeFocused();
@@ -1279,7 +1304,8 @@ for (const base of bases) {
         await expect
           .poll(() => frame.evaluate((element) => (element as HTMLElement).style.left))
           .not.toBe('');
-        await settle(page, 300);
+        // The plugin has finished positioning once it reports it.
+        await expect.poll(() => positionRevision(page)).toBeGreaterThan(0);
         expect(await violations()).toBe(before);
       });
     });
