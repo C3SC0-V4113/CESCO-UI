@@ -258,6 +258,7 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   await sidebarLink.focus();
   await expect(sidebarLink).toHaveCSS('outline-style', 'solid');
   await expect(sidebarLink).toHaveCSS('outline-width', '2px');
+  await expect(sidebarLink).toHaveCSS('outline-color', await resolveHighlight(page));
 
   const password = page
     .getByRole('region', { name: 'Preview' })
@@ -269,56 +270,142 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   await expect(group).toHaveCSS('outline-color', highlight);
 });
 
+// Focuses `control` right after a keyboard press and reads `measured`'s outline in the same
+// frame and in the next one, so a fading ring shows up as a partial value or a transition.
+async function firstFrame(page: Page, control: Locator, measured: Locator) {
+  // Keyboard modality first, so the programmatic focus below is :focus-visible.
+  await page.keyboard.press('Tab');
+  await control.evaluate((element) => (element as HTMLElement).blur());
+  const handle = await measured.elementHandle();
+  const result = await control.evaluate(
+    (element, target) =>
+      new Promise<{
+        now: { color: string; width: string; style: string; offset: string };
+        next: { color: string; width: string; style: string; offset: string };
+        running: string[];
+      }>((resolve) => {
+        const read = () => {
+          const style = getComputedStyle(target as Element);
+          return {
+            color: style.outlineColor,
+            width: style.outlineWidth,
+            style: style.outlineStyle,
+            offset: style.outlineOffset,
+          };
+        };
+        (element as HTMLElement).focus();
+        const now = read();
+        requestAnimationFrame(() => {
+          const next = read();
+          const running = (target as Element)
+            .getAnimations()
+            .filter(
+              (animation) =>
+                'transitionProperty' in animation &&
+                String(animation.transitionProperty).startsWith('outline')
+            )
+            .map((animation) => String((animation as CSSTransition).transitionProperty));
+          resolve({ now, next, running });
+        });
+      }),
+    handle
+  );
+  const ring = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.color = 'var(--ring)';
+    document.body.append(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+  });
+  expect(result.now.style).toBe('solid');
+  expect(result.now.width).toBe('2px');
+  expect(result.now.offset).toBe('2px');
+  expect(result.now.color).toBe(ring);
+  expect(result.next).toEqual(result.now);
+  expect(result.running).toEqual([]);
+}
+
 test('the focus ring is complete on its first frame', async ({ page }) => {
   await page.goto('/');
   const search = page.getByRole('button', { name: 'Search documentation' });
   await expect(search).toBeEnabled();
-  const links = page.getByRole('navigation', { name: 'Registry components' }).getByRole('link');
-  const link = links.first();
+  const link = page
+    .getByRole('navigation', { name: 'Registry components' })
+    .getByRole('link')
+    .first();
   await expect(link).toBeVisible();
+  for (const control of [search, link]) await firstFrame(page, control, control);
+});
 
-  for (const control of [search, link]) {
-    // Keyboard modality first, so the programmatic focus below is :focus-visible.
-    await page.keyboard.press('Tab');
-    await control.evaluate((element) => (element as HTMLElement).blur());
-    const result = await control.evaluate(
-      (element) =>
-        new Promise<{
-          now: { color: string; width: string; style: string };
-          next: { color: string; width: string };
-          running: string[];
-        }>((resolve) => {
-          const read = () => {
-            const style = getComputedStyle(element);
-            return {
-              color: style.outlineColor,
-              width: style.outlineWidth,
-              style: style.outlineStyle,
-            };
-          };
-          (element as HTMLElement).focus();
-          const now = read();
-          requestAnimationFrame(() => {
-            const next = read();
-            const running = element
-              .getAnimations()
-              .filter(
-                (animation) =>
-                  'transitionProperty' in animation &&
-                  String(animation.transitionProperty).startsWith('outline')
-              )
-              .map((animation) => String((animation as CSSTransition).transitionProperty));
-            resolve({ now, next, running });
-          });
-        })
+test('the input group ring is complete on its first frame', async ({ page }) => {
+  await page.goto('/components/base/password-input');
+  const password = page
+    .getByRole('region', { name: 'Preview' })
+    .getByLabel('Password', { exact: true });
+  await expect(password).toBeVisible();
+  await firstFrame(page, password, password.locator('xpath=..'));
+});
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`the multi-select chips ring is complete on its first frame on ${base}`, async ({
+    page,
+  }) => {
+    await page.goto(`/components/${base}/multi-select`);
+    const example = page.locator('#example-with-icons');
+    await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
     );
-    expect(result.now.style).toBe('solid');
-    expect(result.now.width).toBe('2px');
-    expect(result.now.color).not.toMatch(/rgba?\(\d+, \d+, \d+, 0\)|transparent/);
-    expect(result.next.width).toBe('2px');
-    expect(result.next.color).toBe(result.now.color);
-    expect(result.running).toEqual([]);
-  }
+    await firstFrame(
+      page,
+      example.locator('[data-slot="multi-select-input"]'),
+      example.locator('[data-slot="multi-select-chips"]')
+    );
+  });
+}
+
+test('a focused toast still runs its exit transition', async ({ page }) => {
+  await page.goto('/components/base/copy-button', { waitUntil: 'domcontentloaded' });
+  const example = page.locator('#example-native-props');
+  await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+    'data-preview-hydrated',
+    'true'
+  );
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.resolve() },
+      configurable: true,
+    });
+  });
+  await example.getByRole('button', { name: 'Copy with toast' }).click();
+  const toast = page.locator('[data-slot="toast"]').first();
+  await expect(toast).toBeVisible();
+  // Let the entrance settle, then focus the toast root by keyboard (not via F6).
+  await expect(toast).not.toHaveAttribute('data-starting-style', /.*/);
+  await page.keyboard.press('Tab');
+  await toast.evaluate((element) => (element as HTMLElement).focus());
+  await expect(toast).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Escape');
+  const transform = await toast.evaluate(
+    (element) =>
+      new Promise<boolean>((resolve) => {
+        const deadline = performance.now() + 1500;
+        const look = () => {
+          const found = element
+            .getAnimations()
+            .some(
+              (animation) =>
+                'transitionProperty' in animation &&
+                (animation as CSSTransition).transitionProperty === 'transform'
+            );
+          if (found || performance.now() > deadline || !element.isConnected) resolve(found);
+          else requestAnimationFrame(look);
+        };
+        look();
+      })
+  );
+  expect(transform).toBe(true);
 });
 
 for (const base of ['base', 'radix', 'aria'] as const) {
