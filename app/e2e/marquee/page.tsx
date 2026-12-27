@@ -154,6 +154,31 @@ export default function MarqueeE2EPage() {
           </MarqueeRoot>
         </MarqueeRoot>
       </section>
+      <section id="fixture-nested-hover" aria-label="Nested hover">
+        <MarqueeRoot shouldPauseOnHover>
+          <MarqueeViewport>
+            <MarqueeContent items={items} />
+            <MarqueeRoot id="inner-hover" className="absolute end-0 top-0 w-40">
+              <MarqueeViewport>
+                <MarqueeContent items={items} />
+              </MarqueeViewport>
+            </MarqueeRoot>
+          </MarqueeViewport>
+          <MarqueeToggle />
+        </MarqueeRoot>
+      </section>
+      <section
+        id="fixture-vertical-rl"
+        className="[writing-mode:vertical-rl]"
+        aria-label="Vertical rl"
+      >
+        <MarqueeRoot orientation="vertical">
+          <MarqueeViewport size="sm">
+            <MarqueeContent items={items} />
+          </MarqueeViewport>
+          <MarqueeToggle />
+        </MarqueeRoot>
+      </section>
       <section id="fixture-rtl-content-css" aria-label="RTL content CSS">
         <MarqueeRoot>
           <MarqueeViewport>

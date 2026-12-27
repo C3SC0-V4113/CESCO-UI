@@ -72,6 +72,34 @@ for ICON in $ICONS; do
   echo "::endgroup::"
 done
 
+# The installed app's own Tailwind build must emit the marquee motion: the classes live in the
+# installed component, so a source scan that misses it or drops a variant shows up here.
+echo "::group::$BASE + marquee css build"
+node -e '
+  const fs = require("fs");
+  const postcss = require("postcss");
+  const tailwind = require("@tailwindcss/postcss");
+  const from = "app/globals.css";
+  postcss([tailwind({ base: process.cwd() })])
+    .process(fs.readFileSync(from, "utf8"), { from })
+    .then((result) => fs.writeFileSync("marquee-built.css", result.css));
+'
+for NEEDLE in \
+  "@keyframes cesco-marquee-x" \
+  "@keyframes cesco-marquee-y" \
+  "animation: cesco-marquee-x 40s linear infinite" \
+  "prefers-reduced-motion: no-preference" \
+  "data-paused" \
+  "data-pause-on-hover" \
+  "forced-colors: none" \
+  "hover: hover"; do
+  if ! grep -qF -- "$NEEDLE" marquee-built.css; then
+    echo "The installed app's CSS has no \"$NEEDLE\" for the marquee" >&2
+    exit 1
+  fi
+done
+echo "::endgroup::"
+
 # A standalone marquee with a hooks alias that is not the default: the hook it depends on must be
 # installed in that folder, and the component must import it through the alias. Items installed
 # earlier that ship their own copy of the hook (date-range-picker) are removed, or they would keep

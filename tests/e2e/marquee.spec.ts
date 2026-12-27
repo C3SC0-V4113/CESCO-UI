@@ -905,3 +905,102 @@ test('reduced motion before hydration shows the whole list and no button, and ke
   await expect(track(section)).toHaveCSS('animation-name', 'none');
   await context.close();
 });
+
+test.describe('layout details of the moving marquee', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('keeps the logical axes under a vertical writing mode', async ({ page }) => {
+    await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+    const section = page.locator('#fixture-vertical-rl');
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(1);
+    const sizes = await section.evaluate((root) => {
+      const style = (slot: string) =>
+        getComputedStyle(root.querySelector(`[data-slot="${slot}"]`)!);
+      const list = style('marquee-list');
+      const viewport = root
+        .querySelector('[data-slot="marquee-viewport"]')!
+        .getBoundingClientRect();
+      return {
+        // In vertical-rl the block axis is horizontal: the block end is the left side.
+        blockEnd: list.paddingLeft,
+        inlineEnd: list.paddingBottom,
+        viewportWidth: viewport.width,
+        viewportHeight: viewport.height,
+        contentDisplay: style('marquee-content').display,
+      };
+    });
+    // `sm` is 8rem along the block axis, and the trailing gap is the block-end padding.
+    expect(sizes.viewportWidth).toBeCloseTo(128, 0);
+    expect(sizes.blockEnd).toBe('16px');
+    expect(sizes.inlineEnd).toBe('0px');
+    expect(sizes.contentDisplay).toBe('flex');
+  });
+
+  test('never exposes a tile count that disagrees with the copies', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const section = await open(page, 'default');
+    await page.evaluate(() => {
+      const content = document.querySelector<HTMLElement>(
+        '#fixture-default [data-slot="marquee-content"]'
+      )!;
+      const w = window as unknown as { __mismatches: string[]; __seen: Set<string> };
+      w.__mismatches = [];
+      w.__seen = new Set();
+      const check = () => {
+        const tiles = content.style.getPropertyValue('--cesco-marquee-tiles');
+        const clones = content.querySelectorAll('[data-slot="marquee-clone"]').length;
+        w.__seen.add(`${tiles}:${clones}`);
+        if (content.hasAttribute('data-enhanced') && tiles !== String(clones + 1)) {
+          w.__mismatches.push(`${tiles}:${clones}`);
+        }
+      };
+      new MutationObserver(check).observe(content, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+    });
+    for (const width of [500, 950, 600, 1280, 700, 1100]) {
+      await page.setViewportSize({ width, height: 900 });
+      await frames(page, 6);
+    }
+    const result = await page.evaluate(() => {
+      const w = window as unknown as { __mismatches: string[]; __seen: Set<string> };
+      return { mismatches: w.__mismatches, seen: w.__seen.size };
+    });
+    expect(result.seen).toBeGreaterThan(1);
+    expect(result.mismatches).toEqual([]);
+    await expect(toggle(section)).toHaveCount(1);
+  });
+
+  test('hovering an outer viewport pauses only a nested track that opts in', async ({ page }) => {
+    await page.goto('/e2e/marquee', { waitUntil: 'domcontentloaded' });
+    const section = page.locator('#fixture-nested-hover');
+    await expect(section.locator('[data-slot="marquee"][data-enhanced]')).toHaveCount(1);
+    const inner = section.locator('#inner-hover');
+    // The inner root has no toggle, so it never enhances by itself: force the state its parts
+    // would have, to see which selectors match it.
+    await inner.evaluate((root) => {
+      for (const slot of ['marquee-viewport', 'marquee-content']) {
+        root.querySelector(`[data-slot="${slot}"]`)!.setAttribute('data-enhanced', '');
+      }
+    });
+    const innerContent = inner.locator('[data-slot="marquee-content"]');
+    const state = () =>
+      innerContent.evaluate((element) => getComputedStyle(element).animationPlayState);
+    await expect.poll(state).toBe('running');
+    await section
+      .locator('[data-slot="marquee-viewport"]')
+      .first()
+      .hover({
+        position: { x: 4, y: 4 },
+      });
+    await expect(track(section).first()).toHaveCSS('animation-play-state', 'paused');
+    expect(await state()).toBe('running');
+    await inner
+      .locator('[data-slot="marquee-viewport"]')
+      .evaluate((element) => element.setAttribute('data-pause-on-hover', ''));
+    await inner.locator('[data-slot="marquee-viewport"]').hover();
+    await expect.poll(state).toBe('paused');
+  });
+});
