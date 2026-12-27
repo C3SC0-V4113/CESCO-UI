@@ -61,10 +61,12 @@ function BubbleCountSection() {
         </li>
         <li>
           Keyboard: with text selected, <kbd>Alt</kbd>+<kbd>F10</kbd> moves focus to its first
-          button (the toolbar also carries <code>aria-keyshortcuts</code>), the arrows move between
-          buttons, <kbd>Esc</kbd> returns to the text with the selection kept and <kbd>Tab</kbd>{' '}
-          leaves the widget. The menu is a convenience for the pointer and never the only path: keep
-          the same actions in the main toolbar, which is always one <kbd>Tab</kbd> away.
+          button (the text carries <code>aria-keyshortcuts</code> and a description of the key,{' '}
+          <code>labels.bubbleMenuHint</code>, while a menu is mounted; a menu with no enabled button
+          leaves the key to the browser), the arrows move between buttons, <kbd>Esc</kbd> returns to
+          the text with the selection kept and <kbd>Tab</kbd> leaves the widget. The menu is a
+          convenience for the pointer and never the only path: keep the same actions in the main
+          toolbar, which is always one <kbd>Tab</kbd> away.
         </li>
         <li>
           The menu is placed by Tiptap&apos;s bubble menu plugin, which writes <code>left</code> and{' '}
@@ -81,8 +83,11 @@ function BubbleCountSection() {
           <code>RichTextEditorCharacterCount</code> shows the count as plain text and enforces{' '}
           <code>limit</code> through Tiptap&apos;s character count extension. Characters are UTF-16
           code units, like <code>maxlength</code>, and line breaks are not counted. Pasted text over
-          the limit is cut in characters mode and refused whole in words mode. A value you set is
-          never cut: it can only be shortened. Use one count per editor.
+          the limit is cut in characters mode, never inside a character such as an emoji, and
+          refused whole in words mode. A value you set is never cut: it can only be shortened, and a
+          controlled value or a form reset is applied as it is, with the history started over. If
+          the limit is lowered later, an undo or redo that would bring the document over it is not
+          offered (the button is disabled and the shortcut does nothing). Use one count per editor.
         </li>
         <li>
           A separate <code>role=&quot;status&quot;</code> region announces once at 90% of the limit
