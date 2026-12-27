@@ -370,6 +370,50 @@ for (const base of bases) {
       await expect(locks.getByRole('searchbox', { name: 'Other field' })).toBeFocused();
     });
 
+    test('reports a blur once when a lock and a move into an iframe happen together', async ({
+      page,
+      browserName,
+    }) => {
+      test.fixme(
+        browserName === 'firefox',
+        "Playwright's Firefox does not move focus into a frame on click or focus()."
+      );
+      await openScenarios(page, base.id);
+      const locks = section(page, 'Locks');
+      await locks.frameLocator('[data-testid="locks-iframe"]').getByRole('button').waitFor();
+      await locks.getByRole('textbox', { name: 'Locks' }).click();
+      await page.keyboard.press('ControlOrMeta+k');
+      await expect(page.getByRole('textbox', { name: 'Link URL' })).toBeFocused();
+      await locks
+        .getByTestId('lock-readonly-then-frame')
+        .evaluate((element) => (element as HTMLElement).click());
+      await expect(locks.getByTestId('locks-blur-count')).toHaveText('1');
+    });
+
+    test('keeps the tab stop of a read-only editor after a disabled lock handed it focus', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const locks = section(page, 'Locks');
+      const textbox = locks.getByRole('textbox', { name: 'Locks' });
+      await textbox.click();
+      await page.keyboard.press('ControlOrMeta+k');
+      await expect(page.getByRole('textbox', { name: 'Link URL' })).toBeFocused();
+      await locks
+        .getByTestId('lock-disable')
+        .evaluate((element) => (element as HTMLElement).click());
+      await expect(textbox).toBeFocused();
+      await locks
+        .getByTestId('lock-readonly')
+        .evaluate((element) => (element as HTMLElement).click());
+      await expect(textbox).toHaveAttribute('tabindex', '0');
+      await page.keyboard.press('Shift+Tab');
+      await expect(textbox).not.toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(textbox).toBeFocused();
+      await expect(textbox).toHaveAttribute('tabindex', '0');
+    });
+
     for (const [target, selector] of [
       ['another field', '#locks-other'],
       ['an iframe', '[data-testid="locks-iframe"]'],
@@ -378,10 +422,13 @@ for (const base of bases) {
         page,
         browserName,
       }) => {
-        test.fixme(base.id === 'aria', 'The modal dialog traps focus, so it never leaves.');
+        test.fixme(
+          base.id === 'aria',
+          'The open modal pulls a scripted focus back while the editor is unlocked.'
+        );
         test.fixme(
           browserName === 'firefox' && target === 'an iframe',
-          'Firefox sends the page no blur when focus moves into a frame.'
+          "Playwright's Firefox does not move focus into a frame on click or focus()."
         );
         await openScenarios(page, base.id);
         const locks = section(page, 'Locks');

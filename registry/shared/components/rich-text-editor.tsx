@@ -121,7 +121,6 @@ type RichTextEditorContextValue = {
   registerLinkOpener: (open: () => boolean) => () => void;
   /** Marks this editor's own link popover, which is portaled out of the root. */
   popoverOwner: string;
-  /** Puts focus on the widget when its text cannot take it, without adding a tab stop. */
 };
 
 const RichTextEditorContext = createContext<RichTextEditorContextValue | null>(null);
@@ -424,6 +423,11 @@ function RichTextEditorEngine({
   }, [editor, defaultValue, isControlled, onInternalValueChange, onValueChange]);
 
   const hasFocus = useRef(false);
+  const blurFrames = useRef<number[]>([]);
+  useEffect(() => {
+    const frames = blurFrames.current;
+    return () => frames.forEach((frame) => cancelAnimationFrame(frame));
+  }, []);
   const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
     // This editor's own popover is portaled out of the root, but it is part of the widget. Another
     // editor's popover is not.
@@ -434,20 +438,24 @@ function RichTextEditorEngine({
     // A control that unmounts while focused (the closing popover) can report its blur twice.
     if (!hasFocus.current) return;
     if (event.relatedTarget === null && event.target instanceof Element && owned(event.target)) {
-      // A press outside a modal popover blurs its field with no target. The popover keeps focus
-      // inside and hands it back to the text, so focus never left the widget.
-      if (event.target.closest(`[${MODAL_ATTRIBUTE}]`) !== null) return;
-      // The field may be going away because the editor was locked, and focus is handed back once
-      // the popover is gone. Decide then, from where focus actually is.
-      // The hand-back runs in the next frame, so this looks one frame after it.
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          if (!hasFocus.current) return;
-          const active = document.activeElement;
-          if (rootRef.current?.contains(active) || owned(active)) return;
-          hasFocus.current = false;
-          onBlur?.(event);
-        })
+      // The field may be going away because the editor was locked, or a press outside a modal
+      // popover blurred it. Focus is handed back once the popover is gone, in the next frame, so
+      // decide a frame after that, from where focus actually is. A modal parks it on the body
+      // meanwhile, which is still pending.
+      const modal = event.target.closest(`[${MODAL_ATTRIBUTE}]`) !== null;
+      blurFrames.current.push(
+        requestAnimationFrame(() =>
+          blurFrames.current.push(
+            requestAnimationFrame(() => {
+              if (!hasFocus.current) return;
+              const active = document.activeElement;
+              if (rootRef.current?.contains(active) || owned(active)) return;
+              if (modal && active === document.body) return;
+              hasFocus.current = false;
+              onBlur?.(event);
+            })
+          )
+        )
       );
       return;
     }
@@ -941,13 +949,19 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
       const lost =
         active === null ||
         active === document.body ||
-        !active.isConnected ||
         active.closest(`[data-rich-text-editor-popover="${context.popoverOwner}"]`) !== null;
       if (!lost) return;
       const text = editor.view.dom;
       if (!text.hasAttribute('tabindex')) {
         text.setAttribute('tabindex', '-1');
-        text.addEventListener('blur', () => text.removeAttribute('tabindex'), { once: true });
+        text.addEventListener(
+          'blur',
+          () => {
+            // The editor may have made it a tab stop since (read-only), which stays.
+            if (text.getAttribute('tabindex') === '-1') text.removeAttribute('tabindex');
+          },
+          { once: true }
+        );
       }
       text.focus({ preventScroll: true });
     });

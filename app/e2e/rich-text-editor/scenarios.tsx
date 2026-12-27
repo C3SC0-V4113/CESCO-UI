@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -382,8 +383,20 @@ function Locks({ parts }: { parts: Parts }) {
       >
         Make read-only and focus the field
       </Button>
+      <Button
+        type="button"
+        data-testid="lock-readonly-then-frame"
+        onClick={() => {
+          // The lock commits and focus moves into the frame in the same task.
+          flushSync(() => setLock('readOnly'));
+          document.querySelector<HTMLElement>('#locks-frame')?.focus();
+        }}
+      >
+        Make read-only and focus the frame
+      </Button>
       <input id="locks-other" type="search" aria-label="Other field" className="border" />
       <iframe
+        id="locks-frame"
         data-testid="locks-iframe"
         title="Locks frame"
         srcDoc="<button>In frame</button>"
