@@ -34,6 +34,15 @@ const nextConfig: NextConfig = {
       fallback: [],
     };
   },
+  // The CSP fixture proves the marquee needs no inline style. Only that route gets the header.
+  async headers() {
+    return [
+      {
+        source: '/e2e/marquee-csp',
+        headers: [{ key: 'Content-Security-Policy', value: "style-src 'self'" }],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       '*.css': {
