@@ -61,9 +61,10 @@ const viewportClasses: Record<MarqueeOrientation, string> = {
   ].join(' '),
 };
 
-// `--cesco-marquee-tiles` is set from a layout effect through the CSSOM, so the server renders no
-// `style` attribute and a strict `style-src` policy still allows the motion. A consumer `className`
-// is merged last on every part, so it overrides these utilities.
+// `--cesco-marquee-tiles` is set from a layout effect through the CSSOM, so the component adds no
+// server `style` attribute of its own (an explicit `style` prop still renders) and a strict
+// `style-src` policy still allows the motion. A consumer `className` is merged last on every part,
+// so an equivalent utility in the same variant chain overrides these.
 const contentClasses: Record<MarqueeOrientation, string> = {
   horizontal: [
     '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex',
@@ -414,10 +415,18 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     resizes.observe(probe);
     resizes.observe(extent);
     const filter = ['dir', 'class', 'style', 'lang'];
-    for (let node: Element | null = content; node; node = node.parentElement) {
+    // One registration per element: a second `observe` on the same node replaces the first. The
+    // track watches its own attributes together with its text and list changes.
+    attributes.observe(content, {
+      attributes: true,
+      attributeFilter: filter,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    for (let node = content.parentElement; node; node = node.parentElement) {
       attributes.observe(node, { attributes: true, attributeFilter: filter });
     }
-    attributes.observe(content, { characterData: true, childList: true, subtree: true });
     return () => {
       resizes.disconnect();
       attributes.disconnect();
@@ -434,23 +443,21 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     if (!content) return;
     const next = tileCount === null ? '' : String(tileCount);
     if (content.style.getPropertyValue(tilesProperty) === next) return;
+    // What was already queued is real. The write's own record is the only one dropped.
+    const watcher = observerRef.current;
+    const pending = watcher?.observer.takeRecords() ?? [];
     if (next === '') content.style.removeProperty(tilesProperty);
     else content.style.setProperty(tilesProperty, next);
-    // Only the observer's record of this write is dropped. Anything else queued in the same commit
-    // (a `dir` or `class` change on an ancestor, new copies) is a real change: measure again.
-    const watcher = observerRef.current;
-    if (!watcher) return;
-    const others = watcher.observer
-      .takeRecords()
-      .filter(
-        (record) =>
-          !(
-            record.type === 'attributes' &&
-            record.attributeName === 'style' &&
-            record.target === content
-          )
-      );
-    if (others.length > 0) watcher.measureAgain();
+    const written = watcher?.observer.takeRecords() ?? [];
+    const others = written.filter(
+      (record) =>
+        !(
+          record.type === 'attributes' &&
+          record.attributeName === 'style' &&
+          record.target === content
+        )
+    );
+    if (pending.length + others.length > 0) watcher?.measureAgain();
   }, [tileCount]);
 
   // Equal items are told apart by how many came before them, so the keys stay stable.
