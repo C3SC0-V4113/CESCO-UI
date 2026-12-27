@@ -1042,10 +1042,10 @@ export const richTextEditorApi: ApiProp[] = [
   },
   {
     name: 'features',
-    type: "('bold' | 'italic' | 'underline' | 'strike' | 'code' | 'history' | 'bulletList' | 'orderedList' | 'blockquote' | 'heading' | 'link')[]",
+    type: "('bold' | 'italic' | 'underline' | 'strike' | 'code' | 'history' | 'bulletList' | 'orderedList' | 'blockquote' | 'heading' | 'link' | 'characterCount')[]",
     defaultValue: 'all features',
     description:
-      'The formats and blocks the document supports, and whether it keeps an undo history. Every feature is on by default, like a starter kit, and the toolbar parts only choose which buttons show. Pass a list to restrict the schema, for example a comments field with bold and italic only. They are fixed when the editor is created, because Tiptap builds the schema and the shortcuts once. A new array with the same features, in any order, changes nothing; a different set remounts the editor and resets the selection and the history. With a list, a format that is off is dropped from pasted and loaded HTML, and its toolbar button renders nothing (a warning is logged in development). heading allows levels 1 to 3. Lists do not nest and a link must use http, https or mailto.',
+      "The formats and blocks the document supports, and whether it keeps an undo history. Every feature is on by default, like a starter kit, and the toolbar parts only choose which buttons show. Pass a list to restrict the schema, for example a comments field with bold and italic only. They are fixed when the editor is created, because Tiptap builds the schema and the shortcuts once. A new array with the same features, in any order, changes nothing; a different set remounts the editor and resets the selection and the history. With a list, a format that is off is dropped from pasted and loaded HTML, and its toolbar button renders nothing (a warning is logged in development). heading allows levels 1 to 3. Lists do not nest and a link must use http, https or mailto. characterCount creates Tiptap's character count extension, which RichTextEditorCharacterCount needs to enforce its limit. The bubble menu needs no feature: it is registered when its part mounts.",
   },
   {
     name: 'disabled',
@@ -1079,7 +1079,7 @@ export const richTextEditorApi: ApiProp[] = [
     type: 'Partial<RichTextEditorLabels>',
     defaultValue: 'English',
     description:
-      'Strings no part renders from its children: toolbar, editor (the fallback name of the editable area), loading, bold, italic, underline, strike, code, undo, redo, bulletList, orderedList, blockquote, heading1 to heading3, link, linkUrl, linkApply, linkRemove and linkInvalid. A part can also take its own aria-label.',
+      'Strings no part renders from its children: toolbar, editor (the fallback name of the editable area), loading, bold, italic, underline, strike, code, undo, redo, bulletList, orderedList, blockquote, heading1 to heading3, link, linkUrl, linkApply, linkRemove and linkInvalid, bubbleMenu (the name of the bubble menu) and three functions that receive { count, limit, remaining, mode } and return text: count (the visible text, for example "12 / 100 characters"), countNearLimit and countAtLimit (the two announcements). A part can also take its own aria-label.',
   },
   {
     name: 'onReadyChange',
@@ -1158,6 +1158,20 @@ export const richTextEditorPartsApi: ApiProp[] = [
     defaultValue: '—',
     description:
       'A button that needs the link feature and opens a popover with an address field. Enter or Apply sets the link on the selection, or inserts the address as a new link when nothing is selected; Remove appears inside a link. A plain domain gets https://. Only http, https and mailto are accepted, in the field and in loaded and pasted HTML; anything else, including javascript: and data:, is refused or stripped. Escape and Apply return focus to the text. Links never open when clicked in the editor while it is editable. Mod+K opens it from the text.',
+  },
+  {
+    name: 'RichTextEditorBubbleMenu',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'A toolbar (role="toolbar", named by labels.bubbleMenu or aria-label) that floats over a non-empty text selection and repeats actions the main toolbar already has. Children are the same parts as the toolbar: Bold, Italic, Link and so on. It never takes focus on its own, so typing and selecting are never interrupted. Alt+F10 moves focus to its first button while it is shown, the arrows move between buttons, and Escape returns to the text with the selection kept. Tab leaves the widget. It is positioned by script (the plugin writes left and top through the CSSOM, never a style attribute), is not in the server HTML, and is part of the widget, so the root onBlur does not fire between the text, the menu and its link popover. It is removed from the page when nothing is selected and only mounts its children while shown.',
+  },
+  {
+    name: 'RichTextEditorCharacterCount',
+    type: 'limit, mode, children, className',
+    defaultValue: '—',
+    description:
+      'The count of characters (default) or words, rendered inside the root. limit is enforced when typing and pasting through Tiptap\'s character count extension: input over it is refused, and pasted text is cut at the limit in characters mode and refused whole in words mode. A value you set is never cut and can only be shortened. Characters are UTF-16 code units, like maxlength. mode is "characters" or "words". children is a function that receives { count, limit, remaining, mode, characters, words, level } and returns the visible text. The visible text is plain; a separate role="status" region announces once when the count reaches 90% of the limit and once at the limit, after a half-second pause, never per keystroke, and is emptied below 90%. What is already over a threshold at start is not announced. The strings come from labels. The server renders an empty slot; the count appears when the editor is ready. Use one per root.',
   },
   {
     name: 'RichTextEditorContent',

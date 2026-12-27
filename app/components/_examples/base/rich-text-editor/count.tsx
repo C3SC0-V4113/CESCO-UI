@@ -1,0 +1,33 @@
+'use client';
+
+import { Field, FieldLabel } from '@/components/ui/field';
+import {
+  RichTextEditorBold,
+  RichTextEditorCharacterCount,
+  RichTextEditorContent,
+  RichTextEditorItalic,
+  RichTextEditorRoot,
+  RichTextEditorToolbar,
+  RichTextEditorUndo,
+} from '@/registry/bases/base/rich-text-editor/rich-text-editor';
+
+export default function RichTextEditorCountExample() {
+  return (
+    <Field className="max-w-xl">
+      <FieldLabel id="rte-count-label">Bio</FieldLabel>
+      <RichTextEditorRoot>
+        <RichTextEditorToolbar>
+          <RichTextEditorBold />
+          <RichTextEditorItalic />
+          <RichTextEditorUndo />
+        </RichTextEditorToolbar>
+        <RichTextEditorContent
+          id="rte-count"
+          aria-labelledby="rte-count-label"
+          placeholder="Tell us about yourself"
+        />
+        <RichTextEditorCharacterCount limit={160} />
+      </RichTextEditorRoot>
+    </Field>
+  );
+}
