@@ -126,6 +126,19 @@ describe('rich text link policy', () => {
     'mailto:',
     'https://exa mple.com',
     'http://exa\tmple.com',
+    'mail\u200bto:team@example.com',
+    '\u200bmailto:team@example.com',
+    'mailto\u200b:team@example.com',
+    'https:example.test',
+    'http:example.test',
+    'https:/example.test',
+    'https:\\\\example.test',
+    'https\u00ad://example.com',
+    'https://exam\u200bple.com',
+    'https://example.com/\u202e',
+    'https://example.com\u00a0',
+    'https://example.com\u2028',
+    'ja\u2060vascript:alert(1)',
   ])('refuses %j', (url) => {
     expect(isAllowedRichTextUri(url)).toBe(false);
   });
@@ -138,7 +151,11 @@ describe('rich text link policy', () => {
   it('normalizes what the user typed', () => {
     expect(normalizeRichTextLinkInput('  https://example.com  ')).toEqual({
       ok: true,
-      href: 'https://example.com',
+      href: 'https://example.com/',
+    });
+    expect(normalizeRichTextLinkInput('HTTPS://Example.COM:443/a')).toEqual({
+      ok: true,
+      href: 'https://example.com/a',
     });
     expect(normalizeRichTextLinkInput('example.com/path')).toEqual({
       ok: true,
@@ -159,6 +176,9 @@ describe('rich text link policy', () => {
       'two words.com',
       'localhost:3000',
       'ftp://example.com',
+      'https:example.test',
+      'mail\u200bto:team@example.com',
+      'example\u200b.com',
     ]) {
       expect(normalizeRichTextLinkInput(bad)).toEqual({ ok: false });
     }

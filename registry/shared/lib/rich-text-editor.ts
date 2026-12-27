@@ -198,18 +198,20 @@ function schemeOf(url: string) {
   return SCHEME.exec(url.replace(IGNORED_IN_SCHEME, ''))?.[1]?.toLowerCase() ?? null;
 }
 
+// Controls, format characters (zero-width, bidi marks, soft hyphen) and every kind of space.
+const INVISIBLE_OR_SPACE = /[\p{Cc}\p{Cf}\p{Z}]/u;
+
 /**
- * True when `url` is an absolute address with an allowed protocol. A relative address, a
- * protocol-relative one and any other scheme (`javascript:`, `data:`, `vbscript:`, `file:`) are not.
- * Used for the link dialog, for loaded HTML and for pasted HTML.
+ * True when `url` is an unambiguous absolute address with an allowed protocol, read from the raw
+ * text: `http://` or `https://` followed by a host, or `mailto:` followed by an address. A relative
+ * address (`https:example.test`), a protocol-relative one, any invisible or format character and
+ * any other scheme (`javascript:`, `data:`, `vbscript:`, `file:`) are not. Used for the link
+ * dialog, for loaded HTML and for pasted HTML.
  */
 export function isAllowedRichTextUri(url: string | null | undefined) {
-  if (!url) return false;
-  const scheme = schemeOf(url);
-  if (!scheme || !(RICH_TEXT_LINK_PROTOCOLS as readonly string[]).includes(scheme)) return false;
-  // Whitespace or a control character inside the address is never part of a valid link.
-  if (/[\u0000-\u0020\u007f-\u009f]/.test(url)) return false;
-  if (scheme === 'mailto') return url.length > 'mailto:'.length;
+  if (!url || INVISIBLE_OR_SPACE.test(url)) return false;
+  if (/^mailto:/i.test(url)) return url.length > 'mailto:'.length;
+  if (!/^https?:\/\//i.test(url)) return false;
   try {
     const parsed = new URL(url);
     return parsed.hostname !== '' && (parsed.protocol === 'http:' || parsed.protocol === 'https:');
@@ -231,9 +233,11 @@ export function normalizeRichTextLinkInput(input: string): RichTextLinkInput {
     // `//host`, `/path`, `#anchor` and `localhost:3000` are not a plain domain.
     if (/^[/\\#?]/.test(text) || /\s/.test(text)) return { ok: false };
     const href = `https://${text}`;
-    return isAllowedRichTextUri(href) ? { ok: true, href } : { ok: false };
+    return isAllowedRichTextUri(href) ? { ok: true, href: new URL(href).href } : { ok: false };
   }
-  return isAllowedRichTextUri(text) ? { ok: true, href: text } : { ok: false };
+  if (!isAllowedRichTextUri(text)) return { ok: false };
+  // A web address is stored as the browser serializes it, so what is saved is what is followed.
+  return { ok: true, href: /^mailto:/i.test(text) ? text : new URL(text).href };
 }
 
 /** The levels `RichTextEditorHeading` supports. */
