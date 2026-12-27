@@ -205,7 +205,10 @@ describe.each(bases)('marquee on the %s button', (base) => {
     // Port 1000 over a 300 tile needs 4 clones, so the track is 1500 longer than the port.
     expect(root().hasAttribute('data-enhanced')).toBe(true);
     expect(clones()).toHaveLength(4);
-    expect(attribute('marquee-content', 'data-tiles')).toBe('5');
+    expect(
+      screen.getByTestId('marquee-content').style.getPropertyValue('--cesco-marquee-tiles')
+    ).toBe('5');
+    expect(attribute('marquee-content', 'data-tiles')).toBeNull();
   });
 
   it.each([
@@ -569,7 +572,7 @@ describe('marquee registry item', () => {
     expect(item.registryDependencies).toEqual(['button', '@cesco/use-media-query']);
   });
 
-  it('ships the keyframes, the motion rules and the same CSS as the site', async () => {
+  it('ships only the keyframes, the same as the site', async () => {
     const { readFileSync } = await import('node:fs');
     const css = (item as unknown as { css: Record<string, unknown> }).css;
     expect(Object.keys(css)).toContain('@keyframes cesco-marquee-x');
@@ -596,16 +599,11 @@ describe('marquee registry item', () => {
       globals.indexOf('/* end marquee */')
     );
     expect(normalize(block)).toBe(normalize(toCss(css)));
-    // The motion only runs when the browser allows it and prints are static.
-    const motion = css['@media screen and (prefers-reduced-motion: no-preference)'] as Record<
-      string,
-      unknown
-    >;
-    const rules = Object.keys(motion).join('\n');
-    expect(rules).toContain('data-enhanced');
-    expect(rules).toContain('data-inline-direction');
-    // Every rule is scoped to the part that owns the state, never to a root ancestor.
-    expect(rules).not.toMatch(/\[data-slot="marquee"\]/);
+    // The keyframes are the only global CSS: every rule lives in the classes of the parts.
+    expect(Object.keys(css).sort()).toEqual([
+      '@keyframes cesco-marquee-x',
+      '@keyframes cesco-marquee-y',
+    ]);
     // The keyframes only ever animate transform, and nothing promotes layers by hand.
     for (const name of ['@keyframes cesco-marquee-x', '@keyframes cesco-marquee-y']) {
       const frames = css[name] as Record<string, Record<string, string>>;

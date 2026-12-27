@@ -102,6 +102,12 @@ export function MarqueeDocsPage({ base }: { base: ComponentBase }) {
             stays, marked unavailable, until focus leaves.
           </li>
           <li>
+            Only the two keyframes are global CSS. Every other rule is a Tailwind class on the part,
+            and the tile count is set through the CSSOM from JavaScript, so no part renders a{' '}
+            <code>style</code> attribute. A strict <code>style-src</code> policy without{' '}
+            <code>&apos;unsafe-inline&apos;</code> still allows the motion.
+          </li>
+          <li>
             The real list is the only one in the accessibility tree. Every copy has{' '}
             <code>aria-hidden</code> and <code>inert</code>, so it is not read and has no tab stop.
             Items are plain text for that reason: links and anything people must read while paused

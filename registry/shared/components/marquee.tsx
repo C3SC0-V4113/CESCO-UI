@@ -41,9 +41,65 @@ const sizeClasses: Record<MarqueeSize, string> = {
   lg: '[--cesco-marquee-extent:calc(var(--spacing)*64)]',
 };
 
+// The motion rules live in the classes of each part, gated on `screen` and on the browser allowing
+// motion, so the keyframes in the item's `css` field are the only global CSS. Without the media
+// match (reduced motion, print, no JavaScript) none of them applies and the list stays static.
+const viewportClasses: Record<MarqueeOrientation, string> = {
+  horizontal: [
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:min-w-0',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:[contain:inline-size]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:[justify-content:left]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[inline-direction=rtl]:[justify-content:right]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[@media(forced-colors:none)]:data-[enhanced]:data-[fade]:not-data-[paused]:[mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[@media(forced-colors:none)]:data-[enhanced]:data-[fade]:not-data-[paused]:[mask-mode:alpha]',
+  ].join(' '),
+  vertical: [
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:h-(--cesco-marquee-extent)',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[@media(forced-colors:none)]:data-[enhanced]:data-[fade]:not-data-[paused]:[mask-image:linear-gradient(to_bottom,transparent,black_8%,black_92%,transparent)]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:[@media(forced-colors:none)]:data-[enhanced]:data-[fade]:not-data-[paused]:[mask-mode:alpha]',
+  ].join(' '),
+};
+
+// `--cesco-marquee-tiles` is set from the layout effect through the CSSOM, so no part renders a
+// `style` attribute and a strict `style-src` policy still allows the motion.
+const contentClasses: Record<MarqueeOrientation, string> = {
+  horizontal: [
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:w-max',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex-none',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:animate-[cesco-marquee-x_40s_linear_infinite]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[direction=end]:[animation-direction:reverse]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[inline-direction=rtl]:[--cesco-marquee-sign:1]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[paused]:[animation-play-state:paused]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:group-hover/marquee-viewport:group-data-[pause-on-hover]/marquee-viewport:[animation-play-state:paused]',
+  ].join(' '),
+  vertical: [
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:flex-col',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:w-full',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:h-max',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:animate-[cesco-marquee-y_40s_linear_infinite]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[direction=end]:[animation-direction:reverse]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[inline-direction=rtl]:[--cesco-marquee-sign:1]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:data-[paused]:[animation-play-state:paused]',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:data-[enhanced]:group-hover/marquee-viewport:group-data-[pause-on-hover]/marquee-viewport:[animation-play-state:paused]',
+  ].join(' '),
+};
+
 const listClasses: Record<MarqueeOrientation, string> = {
-  horizontal: 'm-0 flex list-none flex-row flex-wrap gap-(--cesco-marquee-gap) p-0',
-  vertical: 'm-0 flex list-none flex-col gap-(--cesco-marquee-gap) p-0',
+  horizontal: [
+    'm-0 flex list-none flex-row flex-wrap gap-(--cesco-marquee-gap) p-0',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:flex-none',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:flex-nowrap',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:pe-(--cesco-marquee-gap)',
+  ].join(' '),
+  vertical: [
+    'm-0 flex list-none flex-col gap-(--cesco-marquee-gap) p-0',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:flex-none',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:flex-nowrap',
+    '[@media_screen_and_(prefers-reduced-motion:no-preference)]:group-data-[enhanced]/marquee-content:pb-(--cesco-marquee-gap)',
+  ].join(' '),
 };
 
 // The probe is the animated tile measured out of flow: one list with no wrapping and the same
@@ -60,6 +116,8 @@ const extentClasses: Record<MarqueeOrientation, string> = {
   horizontal: 'pointer-events-none invisible absolute inset-x-0 top-0 h-0',
   vertical: 'pointer-events-none invisible absolute inset-x-0 top-0 h-(--cesco-marquee-extent)',
 };
+
+const tilesProperty = '--cesco-marquee-tiles';
 
 const subscribeNever = () => () => undefined;
 // The motion is a client-only enhancement. The server snapshot and the hydration render report
@@ -262,7 +320,12 @@ export function MarqueeViewport({
         data-fade={shouldFade ? '' : undefined}
         data-size={size}
         data-inline-direction={enhanced ? (layout.isRtl ? 'rtl' : 'ltr') : undefined}
-        className={cn('relative w-full overflow-clip', sizeClasses[size], className)}
+        className={cn(
+          'group/marquee-viewport relative w-full overflow-clip',
+          sizeClasses[size],
+          viewportClasses[orientation],
+          className
+        )}
         {...props}
       />
     </InsideViewportContext>
@@ -305,7 +368,20 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     // A flip of the direction moves the mark without resizing anything. It can come from `dir`,
     // `class` or `style` on the row or any ancestor, or, under `dir="auto"`, from the text.
     const attributes = new MutationObserver(() => setLayout(measure()));
-    const measure = (): MarqueeLayout => {
+    // The tile count reaches the keyframes as a custom property set through the CSSOM, which a
+    // strict `style-src` allows. It is written only when it changes, and the observer's own
+    // record is dropped.
+    const writeTiles = (layout: MarqueeLayout): MarqueeLayout => {
+      const next = layout.tiles === null ? '' : String(layout.tiles);
+      if (content.style.getPropertyValue(tilesProperty) !== next) {
+        if (next === '') content.style.removeProperty(tilesProperty);
+        else content.style.setProperty(tilesProperty, next);
+        attributes.takeRecords();
+      }
+      return layout;
+    };
+    const measure = (): MarqueeLayout => writeTiles(measureLayout());
+    const measureLayout = (): MarqueeLayout => {
       const horizontal = orientation === 'horizontal';
       const tile = probe.getBoundingClientRect();
       const point = mark.getBoundingClientRect();
@@ -353,6 +429,7 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
     return () => {
       resizes.disconnect();
       attributes.disconnect();
+      content.style.removeProperty(tilesProperty);
     };
   }, [isMeasurable, orientation, setLayout]);
 
@@ -382,9 +459,8 @@ export function MarqueeContent({ items, className, ...props }: MarqueeContentPro
         data-direction={direction}
         data-enhanced={enhanced ? '' : undefined}
         data-paused={api.isPaused ? '' : undefined}
-        data-tiles={tiles ?? undefined}
         data-inline-direction={enhanced ? (layout.isRtl ? 'rtl' : 'ltr') : undefined}
-        className={className}
+        className={cn('group/marquee-content', contentClasses[orientation], className)}
         {...props}
         ref={contentRef}
       >

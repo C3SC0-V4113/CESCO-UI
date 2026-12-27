@@ -56,8 +56,12 @@ for ICON in $ICONS; do
     echo "use-hydrated was not installed at hooks/use-hydrated.ts for $ICON" >&2
     exit 1
   fi
-  if ! grep -q "cesco-marquee-x" app/globals.css || ! grep -q "data-inline-direction" app/globals.css || ! grep -q 'marquee-viewport.*data-enhanced' app/globals.css; then
+  if ! grep -q "cesco-marquee-x" app/globals.css || ! grep -q "cesco-marquee-y" app/globals.css; then
     echo "The marquee CSS was not installed in app/globals.css for $ICON" >&2
+    exit 1
+  fi
+  if ! grep -q "animate-\[cesco-marquee-x_40s_linear_infinite\]" components/marquee.tsx; then
+    echo "The marquee classes were not installed in components/marquee.tsx for $ICON" >&2
     exit 1
   fi
   if grep -rlE "IconPlaceholder|icon-placeholder" components; then
