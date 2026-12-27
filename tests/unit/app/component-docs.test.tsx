@@ -9,6 +9,7 @@ import {
   copyButtonApi,
   datePickerApi,
   marqueeApi,
+  dateRangePickerApi,
   passwordInputApi,
   phoneInputApi,
   toggletipApi,
@@ -156,6 +157,7 @@ describe('per-base example imports', () => {
       'native-props.tsx',
       'with-text.tsx',
     ],
+    'label-picker': ['creatable.tsx', 'default.tsx'],
     'multi-select': [
       'async-search.tsx',
       'composed-async.tsx',
@@ -167,6 +169,7 @@ describe('per-base example imports', () => {
       'free-tags.tsx',
       'group-select.tsx',
       'grouped.tsx',
+      'infinite-virtual.tsx',
       'invalid-trigger.tsx',
       'invalid.tsx',
       'keep-search.tsx',
@@ -193,6 +196,15 @@ describe('per-base example imports', () => {
       'locale-es.tsx',
       'min-max.tsx',
       'presets.tsx',
+      'with-field.tsx',
+    ],
+    'date-range-picker': [
+      'default.tsx',
+      'form.tsx',
+      'locale-es.tsx',
+      'min-max.tsx',
+      'presets.tsx',
+      'two-months.tsx',
       'with-field.tsx',
     ],
     'money-field': ['default.tsx', 'minor-units.tsx', 'whole-amounts.tsx', 'with-field.tsx'],
@@ -384,6 +396,18 @@ describe('date picker docs', () => {
   });
 });
 
+describe('date range picker docs', () => {
+  it('documents every root prop of the shared source', () => {
+    const rows = dateRangePickerApi.flatMap(({ name }) => name.split(', '));
+    const own = declaredProps(
+      'registry/shared/components/date-range-picker.tsx',
+      'DateRangePickerCoreProps'
+    );
+    expect(own.length).toBeGreaterThan(15);
+    expect(own.filter((name) => !rows.includes(name))).toEqual([]);
+  });
+});
+
 describe('form guide examples', () => {
   const forms = (['react-hook-form', 'tanstack-form', 'formisch'] as const).flatMap((library) =>
     (
@@ -391,9 +415,11 @@ describe('form guide examples', () => {
         'phone-input',
         'password-input',
         'multi-select',
+        'label-picker',
         'number-field',
         'money-field',
         'date-picker',
+        'date-range-picker',
       ] as const
     ).map((name) => [library, name] as const)
   );

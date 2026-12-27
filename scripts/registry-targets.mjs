@@ -9,7 +9,9 @@ import path from 'node:path';
 export function getRegistryTargets(source, base) {
   const targets = new Map();
   for (const item of JSON.parse(source.replaceAll('{base}', base)).items) {
-    for (const file of item.files ?? []) {
+    // Files of this base listed under filesByBase (such as date-range-picker's react-day-picker
+    // adapter) are importable by other items just like the shared ones.
+    for (const file of [...(item.files ?? []), ...(item.filesByBase?.[base] ?? [])]) {
       const isAliasedHook = file.type === 'registry:hook' && !file.target;
       // Two items can ship the same source file. A targetless hook is where a dependency installs
       // it, so an item that pins a target for the same file never replaces that entry.

@@ -734,6 +734,23 @@ test.describe('React Aria search text', () => {
     await expect(example.locator('[data-slot="combobox-chip-remove"]')).toHaveCount(0);
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('zz');
+    // Pressing Remove leaves focus in the input, so the list is still open.
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('keeps focus in the input and the list open when the chip label is pressed', async ({
+    page,
+  }) => {
+    await page.goto('/components/aria/multi-select');
+    const example = await waitForExample(page, 'example-with-icons');
+    const input = example.locator('[data-slot="multi-select-input"]');
+    // React Aria closes its popover on any scroll: put the whole field on screen first.
+    await example.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    await input.click();
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
+    await example.locator('[data-slot="combobox-chip"] > span').first().click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
@@ -943,4 +960,377 @@ for (const base of bases) {
       );
     });
   });
+}
+
+for (const base of bases) {
+  test.describe(`${base.label} infinite scroll and virtualization`, () => {
+    const removeButtons = (example: Locator) =>
+      example.getByRole('button', { name: /^Remove /, includeHidden: true });
+    // React Aria keeps focus in the input with the list open; Base UI and Radix close the list and
+    // move focus to the next chip's Remove button.
+    const afterRemove = (example: Locator, input: Locator) =>
+      base.id === 'aria'
+        ? { focused: input, expanded: 'true' }
+        : {
+            focused: example.getByRole('button', { name: 'Remove Person 00002' }),
+            expanded: 'false',
+          };
+    // `chipsOnScreen` scrolls the whole field into view, so Playwright has no reason to scroll
+    // again when it clicks a chip with the list open.
+    async function openList(page: Page, chipsOnScreen?: boolean) {
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-infinite-virtual');
+      const input = example.getByRole('combobox', { name: 'People' });
+      // React Aria closes its popover on a page scroll, so start with the list fully on screen.
+      await (chipsOnScreen ? example : input).evaluate((element) =>
+        element.scrollIntoView({ block: 'start' })
+      );
+      await input.click();
+      await input.press('ArrowDown');
+      await expect(page.getByRole('option', { name: 'Person 00001' })).toBeVisible();
+      return { example, input };
+    }
+    // Scrolls the list that owns the scrollbar to its end.
+    const scrollToEnd = (page: Page) =>
+      page.evaluate(() => {
+        const scroller =
+          document.querySelector('[data-slot="multi-select-virtual-scroller"]') ??
+          document.querySelector('[role="listbox"]');
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      });
+    const optionCount = (page: Page) => page.getByRole('option').count();
+    const activeLabel = async (input: Locator) => {
+      const id = await input.getAttribute('aria-activedescendant');
+      if (!id) return null;
+      return input
+        .page()
+        .locator(`[id="${id}"]`)
+        .textContent({ timeout: 1000 })
+        .catch(() => null);
+    };
+
+    test('renders a bounded number of options and loads the next page on scroll', async ({
+      page,
+    }) => {
+      await openList(page);
+      expect(await optionCount(page)).toBeLessThan(100);
+      await scrollToEnd(page);
+      // The page arrives below the old end: scroll again to render it.
+      await expect(page.getByRole('option', { name: 'Person 00050' })).toBeAttached();
+      await expect(async () => {
+        await scrollToEnd(page);
+        await expect(page.getByRole('option', { name: 'Person 00100' })).toBeAttached({
+          timeout: 1000,
+        });
+      }).toPass({ timeout: 15_000 });
+      expect(await optionCount(page)).toBeLessThan(100);
+    });
+
+    test('keeps aria-activedescendant on a rendered option and never moves backwards', async ({
+      page,
+    }) => {
+      const { input } = await openList(page);
+      const seen: number[] = [];
+      // Pressing past the loaded rows waits for the next page, so poll the key press itself.
+      await expect
+        .poll(
+          async () => {
+            await input.press('ArrowDown');
+            const id = await input.getAttribute('aria-activedescendant');
+            const option = page.locator(`[id="${id}"]`);
+            seen.push(Number(await option.getAttribute('aria-posinset', { timeout: 1000 })));
+            return (await option.textContent())?.trim();
+          },
+          { timeout: 60_000, intervals: [30] }
+        )
+        .toBe('Person 00075');
+      // Row 1 is Select all: the active row only ever moves down the list.
+      expect(seen.every((position, index) => index === 0 || position >= seen[index - 1]!)).toBe(
+        true
+      );
+      expect(await optionCount(page)).toBeLessThan(100);
+      const posinset = await page
+        .getByRole('option', { name: 'Person 00075' })
+        .getAttribute('aria-posinset');
+      expect(Number(posinset)).toBeGreaterThan(50);
+    });
+
+    test('keeps the highlighted row mounted when the list is scrolled away from it', async ({
+      page,
+    }) => {
+      const { input } = await openList(page);
+      await input.press('ArrowDown');
+      await input.press('ArrowDown');
+      await expect(input).toHaveAttribute('aria-activedescendant', /.+/);
+      const activeId = (await input.getAttribute('aria-activedescendant')) ?? '';
+      await page.evaluate(() => {
+        const scroller =
+          document.querySelector('[data-slot="multi-select-virtual-scroller"]') ??
+          document.querySelector('[role="listbox"]');
+        if (scroller) scroller.scrollTop = 600;
+      });
+      await expect(page.getByRole('option', { name: 'Person 00018' })).toBeAttached();
+      await expect(page.locator(`[id="${activeId}"]`)).toBeAttached();
+      await expect(input).toHaveAttribute('aria-activedescendant', activeId);
+    });
+
+    test('keeps the loading row inside a short popup', async ({ page }) => {
+      await page.setViewportSize({ width: 1000, height: 300 });
+      await openList(page);
+      const loading = page.locator('[data-slot="multi-select-loading-more"]');
+      await expect(async () => {
+        await scrollToEnd(page);
+        await expect(loading).toBeVisible({ timeout: 500 });
+      }).toPass({ timeout: 15_000 });
+      const clipped = await loading.evaluate((row) => {
+        const popup = row.closest('[data-slot="multi-select-content"]')!;
+        return row.getBoundingClientRect().bottom - popup.getBoundingClientRect().bottom;
+      });
+      expect(clipped).toBeLessThanOrEqual(1);
+    });
+
+    for (const spacing of ['0.25rem', '4px']) {
+      test(`follows a larger default text size while open (spacing ${spacing})`, async ({
+        page,
+      }) => {
+        await openList(page);
+        await page.evaluate((unit) => {
+          document.documentElement.style.setProperty('--spacing', unit);
+          document.documentElement.style.fontSize = '32px';
+        }, spacing);
+        // Two neighbouring rows are one scaled row apart: 32px at 16px text, 64px at 32px.
+        await expect
+          .poll(
+            () =>
+              page.getByRole('option').evaluateAll((rows) => {
+                const [first, second] = rows.map((row) => row.getBoundingClientRect().top);
+                return Math.round(second! - first!);
+              }),
+            { timeout: 10_000 }
+          )
+          .toBe(64);
+      });
+    }
+
+    test('leaves no focusable control inside the hidden field while the list is open', async ({
+      page,
+    }) => {
+      const { example, input } = await openList(page);
+      await page.getByRole('option', { name: 'Select all' }).click();
+      await expect(removeButtons(example)).toHaveCount(3);
+      // The field is hidden while the list is open, so nothing focusable may sit under aria-hidden.
+      // React Aria applies aria-hidden in an effect after the list opens, so poll for it.
+      await expect
+        .poll(() =>
+          removeButtons(example)
+            .first()
+            .evaluate((button) => button.closest('[aria-hidden="true"]') !== null)
+        )
+        .toBe(true);
+      // The rule axe calls aria-hidden-focus: nothing tabbable under aria-hidden content.
+      const offenders = await example.evaluate((root) =>
+        [
+          ...root.querySelectorAll<HTMLElement>(
+            '[data-slot^="multi-select-"] *, [aria-hidden="true"] *'
+          ),
+        ]
+          .filter(
+            (element) =>
+              element.closest('[aria-hidden="true"]') !== null &&
+              (element.closest('[data-slot^="multi-select-"]') !== null ||
+                element.dataset.slot === 'combobox-chip-remove') &&
+              element.matches('button, input, select, textarea, a[href], [tabindex]') &&
+              element.tabIndex >= 0 &&
+              !(element as HTMLButtonElement).disabled
+          )
+          .map((element) => element.getAttribute('data-slot') ?? element.tagName)
+      );
+      expect(offenders).toEqual([]);
+      // After the list closes the chips are reachable and removable again.
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('listbox')).toBeHidden();
+      const remove = removeButtons(example).first();
+      const name = (await remove.getAttribute('aria-label'))!;
+      await expect(remove).not.toHaveAttribute('tabindex', '-1');
+      await remove.click();
+      await expect(example.getByRole('button', { name, includeHidden: true })).toHaveCount(0);
+      await expect(input).toBeVisible();
+    });
+
+    test('removes a chip by its name after Select all and keeps focus where it belongs', async ({
+      page,
+    }) => {
+      const { example, input } = await openList(page, true);
+      await page.getByRole('option', { name: 'Select all' }).click();
+      // Only three chips show, so removing one moves the next value in: check by name and badge.
+      await expect(example.getByText('+47', { exact: true })).toBeVisible();
+      await removeButtons(example).first().click();
+      await expect(
+        example.getByRole('button', { name: 'Remove Person 00001', includeHidden: true })
+      ).toHaveCount(0);
+      await expect(example.getByText('+46', { exact: true })).toBeVisible();
+      const { focused, expanded } = afterRemove(example, input);
+      await expect(focused).toBeFocused();
+      await expect(input).toHaveAttribute('aria-expanded', expanded);
+      expect(await focused.evaluate((el) => el.closest('[aria-hidden="true"]') === null)).toBe(
+        true
+      );
+    });
+
+    test('the popup honors reduced motion without the site override', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/components/${base.id}/multi-select`);
+      const example = await waitForExample(page, 'example-infinite-virtual');
+      // Drop every reduced-motion rule the docs site adds: only the installed item remains.
+      await page.evaluate(() => {
+        for (const sheet of document.styleSheets) {
+          for (let index = sheet.cssRules.length - 1; index >= 0; index -= 1) {
+            const rule = sheet.cssRules[index];
+            if (
+              rule instanceof CSSMediaRule &&
+              rule.conditionText.includes('prefers-reduced-motion')
+            )
+              sheet.deleteRule(index);
+          }
+        }
+      });
+      const input = example.getByRole('combobox', { name: 'People' });
+      await input.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+      await input.click();
+      await input.press('ArrowDown');
+      const popup = page.locator('[data-slot="multi-select-content"]');
+      await expect(popup).toBeVisible();
+      await expect(popup).toHaveCSS('animation-name', 'none');
+      await expect(popup).toHaveCSS('transition-property', 'none');
+    });
+
+    test('keeps the list open on PageDown and End', async ({ page }) => {
+      const { input } = await openList(page);
+      for (let step = 0; step < 12; step += 1) await input.press('ArrowDown');
+      await input.press('PageDown');
+      await input.press('End');
+      await expect(input).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByRole('listbox')).toBeVisible();
+      expect(await optionCount(page)).toBeLessThan(100);
+    });
+
+    test('reaches Retry with the keyboard after a failed page and loads it again', async ({
+      page,
+    }) => {
+      const { input } = await openList(page);
+      // The third page fails once: keep pressing ArrowDown until the Retry row is active.
+      await expect
+        .poll(
+          async () => {
+            await input.press('ArrowDown');
+            return activeLabel(input).then((label) => label?.trim());
+          },
+          { timeout: 90_000, intervals: [30] }
+        )
+        .toBe('Retry');
+      await input.press('Enter');
+      await expect(page.getByRole('option', { name: 'Retry' })).toBeHidden();
+      await expect
+        .poll(
+          async () => {
+            await input.press('ArrowDown');
+            return activeLabel(input).then((label) => label?.trim());
+          },
+          { timeout: 60_000, intervals: [30] }
+        )
+        .toBe('Person 00120');
+      expect(await optionCount(page)).toBeLessThan(100);
+    });
+
+    test('selects options, Select all counts loaded ones, and chips keep their labels', async ({
+      page,
+    }) => {
+      const { example, input } = await openList(page);
+      await page.getByRole('option', { name: 'Select all' }).click();
+      // Only the first page is loaded: 50 options, none of the other 9,950.
+      await expect(example.locator('[data-slot="multi-select-live-region"]')).toHaveText(
+        '50 selected'
+      );
+      await expect(removeButtons(example)).toHaveCount(3);
+      await page.keyboard.press('Escape');
+      await example.getByRole('button', { name: 'Clear selection' }).click();
+      await expect(removeButtons(example)).toHaveCount(0);
+      // Pick one option from a search, then search for something else: the chip keeps its label.
+      await input.click();
+      await input.fill('Person 00900');
+      await expect(page.getByRole('option', { name: 'Person 00900' })).toBeVisible();
+      await page.getByRole('option', { name: 'Person 00900' }).click();
+      await expect(
+        example.getByRole('button', { name: 'Remove Person 00900', includeHidden: true })
+      ).toBeAttached();
+      await input.fill('Person 0123');
+      await expect(page.getByRole('option', { name: 'Person 01230' })).toBeVisible();
+      await expect(
+        example.getByRole('button', { name: 'Remove Person 00900', includeHidden: true })
+      ).toBeAttached();
+    });
+  });
+}
+
+for (const base of bases) {
+  for (const list of ['plain', 'virtual'] as const) {
+    test.describe(`${base.label} paged trigger select, ${list} list`, () => {
+      const listScroller = (page: Page) =>
+        page.evaluate(() => {
+          const scroller =
+            document.querySelector('[data-slot="multi-select-virtual-scroller"]') ??
+            document.querySelector('[role="listbox"]');
+          if (scroller) scroller.scrollTop = scroller.scrollHeight;
+        });
+      // Feedback is useless when the popup clips it: it must end inside the popup.
+      const insidePopup = (row: Locator) =>
+        row.evaluate((element) => {
+          const popup = element
+            .closest('[data-slot="multi-select-content"]')!
+            .getBoundingClientRect();
+          const box = element.getBoundingClientRect();
+          return box.top >= popup.top - 1 && box.bottom <= popup.bottom + 1;
+        });
+
+      test('keeps loading, the failure and a keyboard Retry inside a short popup', async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 640, height: 260 });
+        await page.goto('/e2e/multi-select-paging');
+        await waitForHydration(page);
+        await page.locator(`#${base.id}-${list} [data-slot="multi-select-trigger"]`).click();
+        const search = page.getByLabel('Search options', { exact: true });
+        await expect(search).toBeVisible();
+        const loading = page.locator('[data-slot="multi-select-loading-more"]');
+        await expect(async () => {
+          await listScroller(page);
+          await expect(loading).toBeVisible({ timeout: 500 });
+        }).toPass({ timeout: 15_000 });
+        await expect.poll(() => insidePopup(loading)).toBe(true);
+        // The first continuation fails.
+        const failure = page.locator('[data-slot="multi-select-load-error"]');
+        await expect(failure).toBeVisible();
+        await expect.poll(() => insidePopup(failure)).toBe(true);
+        // The keyboard reaches Retry: the row exists and becomes the active one.
+        await search.focus();
+        await expect
+          .poll(
+            async () => {
+              await search.press('ArrowDown');
+              const id = await search.getAttribute('aria-activedescendant');
+              return (await page.locator(`[id="${id}"]`).textContent({ timeout: 1000 }))?.trim();
+            },
+            { timeout: 30_000, intervals: [30] }
+          )
+          .toBe('Retry');
+        await search.press('Enter');
+        await expect(page.getByRole('option', { name: 'Retry' })).toBeHidden();
+        await expect(loading).toBeVisible();
+        await expect.poll(() => insidePopup(loading)).toBe(true);
+        await expect(page.getByRole('option', { name: 'Option 21' })).toBeAttached({
+          timeout: 15_000,
+        });
+      });
+    });
+  }
 }
