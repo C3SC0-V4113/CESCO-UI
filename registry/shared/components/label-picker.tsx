@@ -399,6 +399,7 @@ export function useLabelPickerInternals() {
 export function LabelSwatch({
   color,
   className,
+  ref,
   ...props
 }: Omit<ComponentProps<typeof BaseSwatch>, 'palette'>) {
   const palette = useContext(LabelPickerContext)?.palette;
@@ -406,7 +407,7 @@ export function LabelSwatch({
   return (
     <span
       {...props}
-      ref={fill ? undefined : cssColorRef(value)}
+      ref={cssColorRef(fill ? undefined : value, ref)}
       role="presentation"
       aria-hidden="true"
       data-slot="label-picker-swatch"

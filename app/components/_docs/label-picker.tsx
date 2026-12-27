@@ -171,10 +171,12 @@ export function LabelPickerDocsPage({ base }: { base: ComponentBase }) {
           entries a <code>className</code> too, written as a literal so Tailwind sees it. A hex
           color, and a palette entry without a <code>className</code>, is applied to the swatch from
           JavaScript with the CSSOM (<code>style.setProperty</code>), which a strict policy allows,
-          so it shows after hydration. The server <code>LabelBadge</code> cannot do that: for a hex
-          color it still writes an inline style, which a strict policy blocks, so the dot stays
-          transparent until your policy allows it. Use palette tokens for labels you render on the
-          server under a strict policy.
+          so it shows after hydration (the picker&apos;s <code>LabelSwatch</code> removes it again
+          when the color changes). The server <code>LabelBadge</code> cannot do that: for a hex
+          color, or a custom token without a <code>className</code>, it still writes an inline
+          style, which a strict policy blocks, so the dot stays transparent until your policy allows
+          it. Under a strict policy, render labels on the server only with palette tokens whose
+          entries have a static fill class.
         </p>
       </section>
       <section id="colors" aria-labelledby="colors-heading" className="min-w-0 space-y-3">

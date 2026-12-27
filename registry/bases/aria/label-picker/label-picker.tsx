@@ -75,7 +75,7 @@ import {
   type LabelPickerRootProps,
 } from '@/registry/shared/components/label-picker';
 import { IconPlaceholder } from '@/registry/shared/lib/icon-placeholder';
-import { cssColorRef } from '@/registry/shared/lib/label-color';
+import { cssColorRef, paletteFill } from '@/registry/shared/lib/label-color';
 import {
   type Label,
   type LabelColor,
@@ -308,8 +308,8 @@ export function LabelColorPicker({
               value={entry.token}
               aria-label={name}
               data-slot="label-picker-color-option"
-              ref={entry.className ? undefined : cssColorRef(entry.color)}
-              className={cn(optionClass, entry.className ?? 'bg-(--label-color)')}
+              ref={cssColorRef(paletteFill(entry.className) ? undefined : entry.color)}
+              className={cn(optionClass, paletteFill(entry.className) ?? 'bg-(--label-color)')}
             >
               <span aria-hidden="true" data-slot="label-picker-color-check" className={checkClass}>
                 <IconPlaceholder

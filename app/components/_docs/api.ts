@@ -1287,7 +1287,14 @@ export const labelPickerApi: ApiProp[] = [
     type: 'readonly PaletteEntry[]',
     defaultValue: 'chart-1 to chart-5, primary, destructive (named Color 1 to Color 7)',
     description:
-      'The colors a token resolves to, and the colors new labels cycle through: the first one no label uses, then round-robin. Give an entry a className (a literal Tailwind fill class such as bg-chart-1) so its swatch needs no inline style under a strict CSP; without one the color is set from JavaScript.',
+      'The colors a token resolves to, and the colors new labels cycle through: the first one no label uses, then round-robin. Each entry is { token, name, color, className?, foreground? }.',
+  },
+  {
+    name: 'PaletteEntry className',
+    type: 'string | undefined',
+    defaultValue: 'bg-chart-1 to bg-chart-5, bg-primary, bg-destructive on the default entries',
+    description:
+      'A literal Tailwind fill class (write it as a whole string so Tailwind sees it). With it the swatch needs no inline style, in the client picker and in the server LabelBadge, so it works under a strict CSP. An empty or blank value counts as no class: the swatch then uses the color through --label-color.',
   },
   {
     name: 'labels',
@@ -1344,14 +1351,14 @@ export const labelPickerApi: ApiProp[] = [
     type: '{ name: string; color: LabelColor }',
     defaultValue: 'required',
     description:
-      'A read-only swatch and name, from components/label-picker/label-badge. A server component: no root, context or JavaScript. Takes an optional palette.',
+      'A read-only swatch and name, from components/label-picker/label-badge. A server component: no root, context or JavaScript. Takes an optional palette. Under a strict CSP it is colored only for entries with a static fill class; a hex or a classless custom token also writes an inline style, which that policy blocks.',
   },
   {
     name: 'LabelSwatch color',
     type: 'LabelColor',
     defaultValue: 'required',
     description:
-      'A decorative dot (aria-hidden) for { token } or { hex }. A palette color is a static class; a hex reaches it through the --label-color custom property (set from JavaScript in the picker, an inline style in the server LabelBadge, which a strict CSP blocks).',
+      'A decorative dot (aria-hidden) for { token } or { hex }. The client swatch (from the picker module) uses a static class for a palette entry with a className, and sets --label-color from JavaScript otherwise, removing it again when the color changes. It forwards ref. The server swatch (from label-badge) writes an inline style for a hex or classless entry.',
   },
   {
     name: 'LabelPickerCreateDialog onOpenChange',

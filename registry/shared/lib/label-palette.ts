@@ -1,4 +1,8 @@
-import { getReadableForeground, normalizeHex } from '@/registry/shared/lib/label-color';
+import {
+  getReadableForeground,
+  normalizeHex,
+  paletteFill,
+} from '@/registry/shared/lib/label-color';
 
 /** A label id: a string or a number. The picker value is an array of ids. */
 export type LabelId = string | number;
@@ -99,7 +103,11 @@ export function resolveLabelColor(
   if ('token' in color) {
     const entry = palette.find((item) => item.token === color.token);
     return entry
-      ? { color: entry.color, foreground: entry.foreground, className: entry.className }
+      ? {
+          color: entry.color,
+          foreground: entry.foreground,
+          className: paletteFill(entry.className),
+        }
       : FALLBACK_COLOR;
   }
   const hex = normalizeHex(color.hex);

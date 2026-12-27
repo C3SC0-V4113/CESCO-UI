@@ -1,5 +1,5 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { type ComponentProps, type ReactNode } from 'react';
+import { createRef, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup as toMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -554,5 +554,60 @@ describe.each([
     expect(markup).toContain('--label-color: rebeccapurple');
     expect(markup).not.toContain('--label-color: red');
     expect(markup).toContain('bg-red-500');
+  });
+
+  it('leaves no stale --label-color when a swatch changes color or gains a class', () => {
+    const { rerender } = render(<api.LabelSwatch color={{ hex: '#123456' }} />);
+    const dot = () => swatches()[0]!;
+    expect(dot().style.getPropertyValue('--label-color')).toBe('#123456');
+    rerender(<api.LabelSwatch color={{ hex: '#abcdef' }} />);
+    expect(dot().style.getPropertyValue('--label-color')).toBe('#abcdef');
+    rerender(<api.LabelSwatch color={{ token: 'chart-1' }} />);
+    expect(dot().className).toContain('bg-chart-1');
+    expect(dot().style.getPropertyValue('--label-color')).toBe('');
+    expect(dot().getAttribute('style')).toBeNull();
+  });
+
+  it('leaves no stale --label-color when a classless palette entry gains a class', () => {
+    const classless = [{ token: 'mine', name: 'Mine', color: 'rebeccapurple' }];
+    const classed = [{ ...classless[0]!, className: 'bg-red-500' }];
+    const { rerender } = render(
+      <api.LabelColorPicker defaultValue={{ token: 'mine' }} palette={classless} />
+    );
+    const group = () => screen.getByRole('radiogroup').innerHTML;
+    expect(group()).toContain('--label-color: rebeccapurple');
+    rerender(<api.LabelColorPicker defaultValue={{ token: 'mine' }} palette={classed} />);
+    expect(group()).toContain('bg-red-500');
+    expect(group()).not.toContain('--label-color');
+  });
+
+  it('treats an empty className as no class in the swatch, the radios and the badge', () => {
+    render(
+      <api.LabelColorPicker
+        defaultValue={{ token: 'mine' }}
+        palette={[{ token: 'mine', name: 'Mine', color: 'green', className: '  ' }]}
+      />
+    );
+    expect(screen.getByRole('radiogroup').innerHTML).toContain('--label-color: green');
+    expect(screen.getByRole('radiogroup').innerHTML).toContain('bg-(--label-color)');
+    const html = toMarkup(
+      <api.LabelBadge
+        label={{ name: 'M', color: { token: 'mine' } }}
+        palette={[{ token: 'mine', name: 'Mine', color: 'green', className: '' }]}
+      />
+    );
+    expect(html).toContain('--label-color:green');
+    expect(html).toContain('bg-(--label-color)');
+  });
+
+  it('forwards the ref of a swatch and clears it on unmount', () => {
+    const ref = createRef<HTMLSpanElement>();
+    const { unmount } = render(<api.LabelSwatch ref={ref} color={{ token: 'chart-1' }} />);
+    expect(ref.current).toBe(swatches()[0]);
+    const hexRef = createRef<HTMLSpanElement>();
+    render(<api.LabelSwatch ref={hexRef} color={{ hex: '#00aa00' }} />);
+    expect(hexRef.current?.style.getPropertyValue('--label-color')).toBe('#00aa00');
+    unmount();
+    expect(ref.current).toBeNull();
   });
 });
