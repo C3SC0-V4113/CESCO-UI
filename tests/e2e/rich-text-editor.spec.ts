@@ -738,9 +738,13 @@ for (const base of bases) {
     );
     const textbox = preview.getByRole('textbox', { name: 'Notes' });
     await textbox.click();
+    // The example starts empty and shows its placeholder.
+    await expect(textbox).toHaveAttribute('aria-placeholder', 'Write something');
+    await expect(textbox).toHaveText('');
+    await page.keyboard.type('Hello');
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('ControlOrMeta+b');
-    await expect(textbox.locator('strong')).toHaveCount(1);
+    await expect(textbox.locator('strong')).toHaveText('Hello');
   });
 }
 

@@ -395,6 +395,8 @@ for (const base of ['base', 'radix', 'aria'] as const) {
       locator.evaluate((element) => getComputedStyle(element).borderTopColor);
     const idle = await border(bold);
     await preview.getByRole('textbox', { name: 'Notes' }).click();
+    // The example starts empty, so give the bold something to apply to.
+    await page.keyboard.type('Hello');
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('ControlOrMeta+b');
     await expect(bold).toHaveAttribute('aria-pressed', 'true');
