@@ -80,17 +80,44 @@ node -e '
   const postcss = require("postcss");
   const tailwind = require("@tailwindcss/postcss");
   const from = "app/globals.css";
-  postcss([tailwind({ base: process.cwd() })])
-    .process(fs.readFileSync(from, "utf8"), { from })
-    .then((result) => fs.writeFileSync("marquee-built.css", result.css));
+  const css = fs.readFileSync(from, "utf8");
+  // Pretty-printed, as in development, and optimized and minified, as `next build` emits it.
+  const builds = [["marquee-built.css", false], ["marquee-built.min.css", { minify: true }]];
+  Promise.all(
+    builds.map(([file, optimize]) =>
+      postcss([tailwind({ base: process.cwd(), optimize })])
+        .process(css, { from })
+        .then((result) => fs.writeFileSync(file, result.css))
+    )
+  );
 '
-node "$ROOT/scripts/check-marquee-css.mjs" marquee-built.css
-# The check must notice a dropped class: without the block-end padding the vertical tiles lose their gap.
-sed 's/padding-block-end/padding-block-start/g' marquee-built.css > marquee-broken.css
-if node "$ROOT/scripts/check-marquee-css.mjs" marquee-broken.css 2>/dev/null; then
-  echo "The marquee CSS check passed on a stylesheet without the block-end padding" >&2
-  exit 1
-fi
+CHECK="$ROOT/scripts/check-marquee-css.mjs"
+for BUILT in marquee-built.css marquee-built.min.css; do
+  node "$CHECK" "$BUILT"
+  # Each control drops one kind of declaration and must report exactly the rule that went missing.
+  for CONTROL in \
+    "animation:horizontal animation" \
+    "animation-direction:reverse direction" \
+    "justify-content:rtl anchor" \
+    "animation-play-state:hover pause" \
+    "mask-image:vertical fade" \
+    "padding-inline-end:inline gap" \
+    "padding-block-end:block gap" \
+    "display:enhanced child display" \
+    "contain:viewport containment" \
+    "inline-size:track inline size"; do
+    PROPERTY="${CONTROL%%:*}"
+    EXPECTED="${CONTROL#*:}"
+    if node "$CHECK" "$BUILT" --without "$PROPERTY" 2> marquee-control.txt; then
+      echo "The marquee CSS check passed in $BUILT without $PROPERTY" >&2
+      exit 1
+    fi
+    if ! grep -q "$EXPECTED" marquee-control.txt; then
+      echo "Dropping $PROPERTY from $BUILT did not report \"$EXPECTED\": $(cat marquee-control.txt)" >&2
+      exit 1
+    fi
+  done
+done
 echo "::endgroup::"
 
 # A standalone marquee with a hooks alias that is not the default: the hook it depends on must be

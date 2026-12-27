@@ -1020,4 +1020,24 @@ test.describe('layout details of the moving marquee', () => {
     const moved = await seek(section, 10_000);
     expect(moved.x).toBeGreaterThan(0);
   });
+
+  test('follows a direction change made on the track itself', async ({ page }) => {
+    const section = await open(page, 'default');
+    const content = track(section);
+    await expect(content).toHaveAttribute('data-inline-direction', 'ltr');
+    await content.evaluate((element) => element.setAttribute('dir', 'rtl'));
+    await expect(content).toHaveAttribute('data-inline-direction', 'rtl');
+    expect((await seek(section, 10_000)).x).toBeGreaterThan(0);
+    await content.evaluate((element) => element.removeAttribute('dir'));
+    await expect(content).toHaveAttribute('data-inline-direction', 'ltr');
+    // A style on the track is watched too, next to the tile count the component writes there.
+    await content.evaluate((element) => element.style.setProperty('direction', 'rtl'));
+    await expect(content).toHaveAttribute('data-inline-direction', 'rtl');
+    await page.setViewportSize({ width: 700, height: 900 });
+    await frames(page, 6);
+    await expect(content).toHaveAttribute('data-inline-direction', 'rtl');
+    expect(
+      await content.evaluate((element) => element.style.getPropertyValue('--cesco-marquee-tiles'))
+    ).toBe(String((await section.locator('[data-slot="marquee-clone"]').count()) + 1));
+  });
 });

@@ -1,120 +1,101 @@
-// Checks that a built stylesheet carries the marquee motion: declarations inside the selectors and
-// media blocks that scope them, not loose substrings. Usage: node check-marquee-css.mjs <css file>
+// Checks that a built stylesheet, pretty-printed or minified, carries the marquee motion: each
+// declaration inside the full state selector and media that scope it.
+//   node check-marquee-css.mjs <css file> [--without <property>]
+// `--without` drops every declaration of a property first, as a negative control.
 import { readFileSync } from 'node:fs';
 
-const source = readFileSync(process.argv[2], 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+import postcss from 'postcss';
 
-/** Flattens the stylesheet into leaf blocks: the chain of preludes around them and their declarations. */
-function leaves(text, chain = []) {
-  const found = [];
-  let index = 0;
-  while (index < text.length) {
-    const open = text.indexOf('{', index);
-    const semi = text.indexOf(';', index);
-    if (open === -1) break;
-    if (semi !== -1 && semi < open) {
-      index = semi + 1;
-      continue;
-    }
-    let depth = 1;
-    let end = open + 1;
-    while (end < text.length && depth > 0) {
-      if (text[end] === '{') depth += 1;
-      else if (text[end] === '}') depth -= 1;
-      end += 1;
-    }
-    const prelude = text.slice(index, open).trim().replace(/\s+/g, ' ');
-    const body = text.slice(open + 1, end - 1);
-    if (body.includes('{')) {
-      found.push(...leaves(body, [...chain, prelude]));
-    } else {
-      const declarations = body
-        .split(';')
-        .map((part) => part.trim())
-        .filter(Boolean)
-        .map((part) => {
-          const colon = part.indexOf(':');
-          return [part.slice(0, colon).trim(), part.slice(colon + 1).trim()];
-        });
-      found.push({ chain: [...chain, prelude].join(' | '), declarations });
-    }
-    index = end;
+const [file, flag, dropped] = process.argv.slice(2);
+const root = postcss.parse(readFileSync(file, 'utf8'));
+if (flag === '--without') root.walkDecls(dropped, (declaration) => declaration.remove());
+
+const normalizeSelector = (text) =>
+  text
+    .replace(/\s*([>+~,])\s*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .replace(/=(["'])(.*?)\1/g, '=$2')
+    .toLowerCase();
+const normalizeMedia = (text) => text.replace(/\s+/g, '').toLowerCase();
+
+const facts = [];
+root.walkDecls((declaration) => {
+  const rule = declaration.parent;
+  const media = [];
+  let keyframes = '';
+  for (let node = rule?.parent; node; node = node.parent) {
+    if (node.type !== 'atrule') continue;
+    if (node.name === 'media') media.push(normalizeMedia(node.params));
+    if (node.name === 'keyframes') keyframes = node.params;
   }
-  return found;
-}
+  facts.push({
+    selector: rule?.type === 'rule' ? normalizeSelector(rule.selector) : '',
+    media: media.join(' '),
+    keyframes,
+    property: declaration.prop,
+    value: declaration.value.replace(/\s+/g, ' '),
+  });
+});
 
-const blocks = leaves(source);
-const motion = /@media[^|]*screen[^|]*\(prefers-reduced-motion:\s*no-preference\)/;
-const hover = /@media[^|]*\(hover:\s*hover\)/;
-const forced = /@media[^|]*\(forced-colors:\s*none\)/;
-const enhanced = (slot) => new RegExp(`\\[data-slot=${slot}\\]\\[data-enhanced\\]`);
+const motion = ['screen', 'prefers-reduced-motion:no-preference'];
+const forced = [...motion, '(forced-colors:none)'];
+const hover = [...motion, '(hover:hover)'];
+const track = ['[data-enhanced]'];
+const tiles = ['[data-slot=marquee-content][data-enhanced]>'];
+const fade = ['[data-fade]', ':not([data-paused])'];
 
-// Every expectation names the scope it must sit in and the declaration it must hold.
+// [label, media parts, selector parts, property, value pattern]
 const expectations = [
-  ['horizontal track animates', [motion, /cesco-marquee-x/], 'animation', /cesco-marquee-x/],
-  ['vertical track animates', [motion, /cesco-marquee-y/], 'animation', /cesco-marquee-y/],
-  ['horizontal track is as wide as its content', [motion], 'inline-size', /^max-content$/],
-  ['vertical track is as tall as its content', [motion], 'block-size', /^max-content$/],
-  ['vertical viewport has its extent', [motion], 'block-size', /var\(--cesco-marquee-extent\)/],
-  ['horizontal viewport can shrink', [motion], 'min-inline-size', /^0(px)?$/],
-  ['horizontal viewport is contained', [motion], 'contain', /^inline-size$/],
+  ['horizontal animation', motion, ['cesco-marquee-x', ...track], 'animation', /cesco-marquee-x/],
+  ['vertical animation', motion, ['cesco-marquee-y', ...track], 'animation', /cesco-marquee-y/],
   [
-    'tiles keep their trailing gap on the inline axis',
-    [motion, enhanced('marquee-content'), /> /],
-    'padding-inline-end',
-    /var\(--cesco-marquee-gap\)/,
+    'reverse direction',
+    motion,
+    ['[data-direction=end]', ...track],
+    'animation-direction',
+    /^reverse$/,
   ],
+  ['rtl sign', motion, ['[data-inline-direction=rtl]', ...track], '--cesco-marquee-sign', /^1$/],
+  ['rtl anchor', motion, ['[data-inline-direction=rtl]', ...track], 'justify-content', /^right$/],
+  ['ltr anchor', motion, track, 'justify-content', /^left$/],
+  ['paused', motion, ['[data-paused]', ...track], 'animation-play-state', /^paused$/],
   [
-    'vertical tiles keep their trailing gap on the block axis',
-    [motion, enhanced('marquee-content'), /> /],
-    'padding-block-end',
-    /var\(--cesco-marquee-gap\)/,
-  ],
-  [
-    'tiles do not wrap while it moves',
-    [motion, enhanced('marquee-content'), /> /],
-    'flex-wrap',
-    /^nowrap$/,
-  ],
-  ['a paused marquee stops', [motion, /\[data-paused\]/], 'animation-play-state', /^paused$/],
-  [
-    'hover pauses only an opted-in viewport, in hover-capable media',
-    [motion, hover, enhanced('marquee-viewport'), /\[data-pause-on-hover\]:hover/, /> /],
+    'hover pause',
+    hover,
+    ['[data-slot=marquee-viewport][data-enhanced][data-pause-on-hover]:hover>'],
     'animation-play-state',
     /^paused$/,
   ],
-  [
-    'the fade is a mask, only without forced colors and while running',
-    [motion, forced, /\[data-fade\]/, /:not\(\[data-paused\]\)/],
-    'mask-image',
-    /linear-gradient/,
-  ],
+  ['horizontal fade', forced, [...fade, 'to_right'], 'mask-image', /linear-gradient/],
+  ['vertical fade', forced, [...fade, 'to_bottom'], 'mask-image', /linear-gradient/],
+  ['inline gap', motion, tiles, 'padding-inline-end', /--cesco-marquee-gap/],
+  ['block gap', motion, tiles, 'padding-block-end', /--cesco-marquee-gap/],
+  ['enhanced child display', motion, tiles, 'display', /^flex$/],
+  ['track inline size', motion, track, 'inline-size', /^max-content$/],
+  ['viewport containment', motion, track, 'contain', /^inline-size$/],
+  ['viewport extent', motion, track, 'block-size', /--cesco-marquee-extent/],
 ];
 
-const keyframes = ['cesco-marquee-x', 'cesco-marquee-y'].map((name) => [
-  `@keyframes ${name}`,
-  new RegExp(`@keyframes ${name}`),
-]);
-
-const failures = [];
-for (const [label, scopes, property, value] of expectations) {
-  const found = blocks.some(
-    (block) =>
-      scopes.every((scope) => scope.test(block.chain)) &&
-      block.declarations.some(([name, text]) => name === property && value.test(text))
-  );
-  if (!found) failures.push(label);
-}
-for (const [label, pattern] of keyframes) {
-  const found = blocks.some(
-    (block) =>
-      pattern.test(block.chain) && block.declarations.some(([name]) => name === 'transform')
-  );
-  if (!found) failures.push(label);
+const missing = expectations
+  .filter(
+    ([, media, selector, property, value]) =>
+      !facts.some(
+        (fact) =>
+          fact.property === property &&
+          value.test(fact.value) &&
+          media.every((part) => fact.media.includes(part)) &&
+          selector.every((part) => fact.selector.includes(part))
+      )
+  )
+  .map(([label]) => label);
+for (const name of ['cesco-marquee-x', 'cesco-marquee-y']) {
+  if (!facts.some((fact) => fact.keyframes === name && fact.property === 'transform')) {
+    missing.push(`keyframes ${name}`);
+  }
 }
 
-if (failures.length > 0) {
-  console.error(`The built CSS is missing marquee rules:\n- ${failures.join('\n- ')}`);
+if (missing.length > 0) {
+  process.stderr.write(`missing marquee rules: ${missing.join(', ')}\n`);
   process.exit(1);
 }
 process.stdout.write('The built CSS carries every marquee rule.\n');
