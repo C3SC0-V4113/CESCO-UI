@@ -2,6 +2,7 @@ import { Schema } from '@tiptap/pm/model';
 import { describe, expect, it } from 'vitest';
 
 import {
+  RICH_TEXT_FEATURES,
   isAllowedRichTextUri,
   isRichTextDocEmpty,
   normalizeRichTextFeatures,
@@ -34,7 +35,8 @@ describe('rich text feature policy', () => {
   it('orders, deduplicates and drops unknown features', () => {
     expect(normalizeRichTextFeatures(['italic', 'bold', 'italic'])).toEqual(['bold', 'italic']);
     expect(normalizeRichTextFeatures(['history', 'bold'])).toEqual(['bold', 'history']);
-    expect(normalizeRichTextFeatures(undefined)).toEqual([]);
+    expect(normalizeRichTextFeatures(undefined)).toEqual([...RICH_TEXT_FEATURES]);
+    expect(normalizeRichTextFeatures([])).toEqual([]);
     expect(normalizeRichTextFeatures(['bold', 'table'])).toEqual(['bold']);
     expect(unknownRichTextFeatures(['bold', 'table', 'image'])).toEqual(['table', 'image']);
     expect(normalizeRichTextFeatures(['link', 'heading', 'bulletList', 'bold'])).toEqual([

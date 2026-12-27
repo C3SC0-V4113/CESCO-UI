@@ -282,6 +282,27 @@ describe.each(bases)('rich text editor blocks and link (%s)', (_name, parts) => 
     for (const text of ['js', 'data', 'rel']) expect(html).toContain(text);
   });
 
+  it('supports every format without a features list and does not warn', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <Harness
+        parts={parts}
+        name="notes"
+        features={undefined}
+        defaultValue='<h2>T</h2><ul><li>a</li></ul><ol><li>b</li></ol><blockquote><p>q</p></blockquote><p><strong>s</strong> <a href="https://example.com">l</a></p>'
+      />
+    );
+    await textbox();
+    for (const name of ['Bulleted list', 'Numbered list', 'Quote', 'Heading 1', 'Link']) {
+      expect(screen.getByRole('button', { name })).toBeTruthy();
+    }
+    await waitFor(() => expect(mirror().value).toContain('<h2>T</h2>'));
+    for (const tag of ['<ul>', '<ol>', '<blockquote>', '<strong>', 'href="https://example.com"']) {
+      expect(mirror().value).toContain(tag);
+    }
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('feature'));
+  });
+
   it('drops blocks and links from loaded HTML when their features are off', async () => {
     render(
       <Harness

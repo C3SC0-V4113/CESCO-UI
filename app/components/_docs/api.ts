@@ -1043,9 +1043,9 @@ export const richTextEditorApi: ApiProp[] = [
   {
     name: 'features',
     type: "('bold' | 'italic' | 'underline' | 'strike' | 'code' | 'history' | 'bulletList' | 'orderedList' | 'blockquote' | 'heading' | 'link')[]",
-    defaultValue: '[]',
+    defaultValue: 'all features',
     description:
-      'The formats and blocks the document supports, and whether it keeps an undo history. They are fixed when the editor is created, because Tiptap builds the schema and the shortcuts once. A new array with the same features, in any order, changes nothing; a different set remounts the editor and resets the selection and the history. A format that is off is dropped from pasted and loaded HTML, and its toolbar button renders nothing. heading allows levels 1 to 3. Lists do not nest and a link must use http, https or mailto.',
+      'The formats and blocks the document supports, and whether it keeps an undo history. Every feature is on by default, like a starter kit, and the toolbar parts only choose which buttons show. Pass a list to restrict the schema, for example a comments field with bold and italic only. They are fixed when the editor is created, because Tiptap builds the schema and the shortcuts once. A new array with the same features, in any order, changes nothing; a different set remounts the editor and resets the selection and the history. With a list, a format that is off is dropped from pasted and loaded HTML, and its toolbar button renders nothing (a warning is logged in development). heading allows levels 1 to 3. Lists do not nest and a link must use http, https or mailto.',
   },
   {
     name: 'disabled',

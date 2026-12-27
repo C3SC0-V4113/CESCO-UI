@@ -73,9 +73,12 @@ export type RichTextEditorRootProps = {
   /** Called with the HTML after every edit, and after a reset that changes it. */
   onValueChange?: (value: string) => void;
   /**
-   * The formats and behaviors the document supports. Fixed while the editor lives: a new array
-   * with the same features, in any order, changes nothing, and a different set remounts the
-   * editor, which resets the selection and the undo history.
+   * The formats and behaviors the document supports. Every supported feature by default, like a
+   * starter kit: the toolbar parts only decide which buttons show. Pass a list to restrict the
+   * schema, for example `['bold', 'italic']` for a comments field, and pasted or loaded HTML
+   * outside it is cleaned. Fixed while the editor lives: a new array with the same features, in
+   * any order, changes nothing, and a different set remounts the editor, which resets the
+   * selection and the undo history.
    */
   features?: readonly RichTextFeature[];
   disabled?: BooleanProp;
@@ -756,7 +759,7 @@ export function useRichTextAction(action: RichTextAction, ariaLabel?: string): R
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production' && !supported) {
       console.warn(
-        `The ${action} action needs the "${feature}" feature. Add it to the features of RichTextEditorRoot.`
+        `The ${action} action needs the "${feature}" feature. Add it to the features of RichTextEditorRoot, or omit the list to enable all.`
       );
     }
   }, [supported, action, feature]);
@@ -855,7 +858,7 @@ export function useRichTextLink(ariaLabel?: string): RichTextLinkState {
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production' && !supported) {
       console.warn(
-        'The link action needs the "link" feature. Add it to the features of RichTextEditorRoot.'
+        'The link action needs the "link" feature. Add it to the features of RichTextEditorRoot, or omit the list to enable all.'
       );
     }
   }, [supported]);

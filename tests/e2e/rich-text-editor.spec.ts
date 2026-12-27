@@ -625,6 +625,27 @@ for (const base of bases) {
       await expect(textbox.locator('h2, ul, ol, li, blockquote, a')).toHaveCount(0);
     });
 
+    test('keeps every pasted format when no features are passed', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const defaults = section(page, 'Defaults');
+      const textbox = defaults.getByRole('textbox', { name: 'Defaults' });
+      await textbox.click();
+      await paste(textbox, {
+        'text/html':
+          '<h2>head</h2><ul><li>item</li></ul><ol><li>num</li></ol><blockquote>quote</blockquote><p><a href="https://example.com">link</a> <em>it</em> <u>un</u></p>',
+        'text/plain': 'head item num quote link it un',
+      });
+      await expect(textbox.locator('h2')).toHaveCount(1);
+      await expect(textbox.locator('ul > li')).toHaveCount(1);
+      await expect(textbox.locator('ol > li')).toHaveCount(1);
+      await expect(textbox.locator('blockquote')).toHaveCount(1);
+      await expect(textbox.locator('a')).toHaveAttribute('href', 'https://example.com');
+      await expect(textbox.locator('em')).toHaveCount(1);
+      await expect(textbox.locator('u')).toHaveCount(1);
+      // The toolbar only shows what it was given.
+      await expect(defaults.getByRole('button')).toHaveCount(1);
+    });
+
     test('reports blur only when focus leaves the whole widget', async ({ page }) => {
       await openScenarios(page, base.id);
       const blur = section(page, 'Blur');

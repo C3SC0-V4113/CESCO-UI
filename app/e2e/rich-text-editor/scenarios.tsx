@@ -310,6 +310,25 @@ function Paste({ parts }: { parts: Parts }) {
   );
 }
 
+function Defaults({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent, RichTextEditorToolbar, RichTextEditorBold } =
+    parts;
+  return (
+    <section aria-label="Defaults" className="space-y-1">
+      <Field>
+        <FieldLabel id="defaults-label">Defaults</FieldLabel>
+        <RichTextEditorRoot>
+          <RichTextEditorToolbar>
+            <RichTextEditorBold />
+          </RichTextEditorToolbar>
+          <RichTextEditorContent aria-labelledby="defaults-label" />
+          <Value parts={parts} id="defaults" />
+        </RichTextEditorRoot>
+      </Field>
+    </section>
+  );
+}
+
 function Blur({ parts }: { parts: Parts }) {
   const { RichTextEditorRoot, RichTextEditorContent } = parts;
   const [blurs, setBlurs] = useState(0);
@@ -338,6 +357,7 @@ export function Scenarios({ parts }: { parts: Parts }) {
       <States parts={parts} />
       <Blocks parts={parts} />
       <Paste parts={parts} />
+      <Defaults parts={parts} />
       <Blur parts={parts} />
     </main>
   );

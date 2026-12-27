@@ -113,10 +113,12 @@ const featureSet = new Set<string>(RICH_TEXT_FEATURES);
 
 /**
  * The supported features in a fixed order with duplicates and unknown names removed. A new array
- * with the same features, in any order, gives the same list.
+ * with the same features, in any order, gives the same list. Without a list, every feature.
  */
 export function normalizeRichTextFeatures(features: readonly string[] | undefined) {
-  const selected = new Set(features ?? []);
+  // No list means every supported feature, like a starter kit.
+  if (features === undefined) return [...RICH_TEXT_FEATURES];
+  const selected = new Set(features);
   return RICH_TEXT_FEATURES.filter((feature) => selected.has(feature));
 }
 

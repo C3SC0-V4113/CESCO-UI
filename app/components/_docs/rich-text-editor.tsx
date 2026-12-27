@@ -109,11 +109,13 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             meaningful spaces are never trimmed.
           </li>
           <li>
-            A part decides what the user can press; the <code>features</code> list decides what the
-            document can hold. That list is the one exception to parts deciding capability: Tiptap
-            builds its schema and shortcuts when the editor is created, and hiding a toolbar must
-            not strip formatting from the value. A format that is off is dropped from loaded and
-            pasted HTML.
+            Every feature is on by default, like a starter kit: a part only decides which button the
+            user sees and in what order, and the document can hold, paste and shortcut every format.
+            Pass <code>features</code> to restrict it, for example{' '}
+            <code>{"['bold', 'italic']"}</code> for a comments field, and anything else is dropped
+            from loaded and pasted HTML. The list is the one exception to parts deciding capability:
+            Tiptap builds its schema and shortcuts when the editor is created. A part whose feature
+            is not in a passed list renders nothing and warns in development.
           </li>
           <li>
             The editor is created in the browser after hydration. The server and the first client
