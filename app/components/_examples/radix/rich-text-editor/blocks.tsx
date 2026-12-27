@@ -20,8 +20,11 @@ export default function RichTextEditorBlocksExample() {
     <Field className="max-w-xl">
       <FieldLabel id="rte-blocks-label">Article</FieldLabel>
       <RichTextEditorRoot
-        features={['bold', 'italic', 'heading', 'bulletList', 'orderedList', 'blockquote', 'link']}
-        defaultValue="<h2>Release notes</h2><p>Select text and press the link button, or Mod+K.</p><ul><li>First change</li><li>Second change</li></ul>"
+        defaultValue={[
+          '<h2>Release notes</h2>',
+          '<p>Select text and press the link button, or Mod+K.</p>',
+          '<ul><li>First change</li><li>Second change</li></ul>',
+        ].join('')}
       >
         <RichTextEditorToolbar>
           <RichTextEditorHeading level={1} />

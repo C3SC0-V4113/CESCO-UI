@@ -103,10 +103,14 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
         </h2>
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
           <li>
-            The value is an HTML string, and <code>&quot;&quot;</code> when the document has no
-            visible content, so <code>required</code> and a schema&apos;s <code>min(1)</code> work.
-            The document is read, not the markup, so several empty paragraphs are empty and
-            meaningful spaces are never trimmed.
+            The value is an HTML string, so sanitize it on the server before you render it (see{' '}
+            <a href="#html-output" className="underline underline-offset-4">
+              HTML output
+            </a>
+            ). It is <code>&quot;&quot;</code> when the document has no visible content, so{' '}
+            <code>required</code> and a schema&apos;s <code>min(1)</code> work. The document is
+            read, not the markup, so several empty paragraphs are empty and meaningful spaces are
+            never trimmed.
           </li>
           <li>
             Every feature is on by default, like a starter kit: a part only decides which button the
