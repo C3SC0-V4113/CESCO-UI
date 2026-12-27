@@ -94,7 +94,7 @@ describe('rich-text-editor engine dependencies', () => {
   const tiptap = (item?.dependencies ?? []).filter((name) => name.startsWith('@tiptap/'));
 
   it('pins every direct Tiptap package to one exact version', () => {
-    expect(tiptap.length).toBe(15);
+    expect(tiptap.length).toBe(17);
     const versions = new Set(tiptap.map((name) => name.slice(name.lastIndexOf('@') + 1)));
     expect(versions.size).toBe(1);
     expect([...versions][0]).toMatch(/^\d+\.\d+\.\d+$/);
@@ -116,6 +116,21 @@ describe('rich-text-editor engine dependencies', () => {
     for (const required of ['popover', 'input', 'field']) {
       expect(item?.registryDependencies).toContain(required);
     }
+  });
+
+  it('pins the bubble menu and character count packages, public and MIT, never a pro package', () => {
+    for (const required of ['@tiptap/extension-bubble-menu', '@tiptap/extension-character-count']) {
+      expect(tiptap.filter((name) => name.startsWith(`${required}@`))).toHaveLength(1);
+      const manifestEntry = JSON.parse(
+        readFileSync(path.join(root, 'node_modules', required, 'package.json'), 'utf8')
+      ) as { license: string; name: string };
+      expect(manifestEntry.license).toBe('MIT');
+    }
+    expect(
+      [...tiptap, ...Object.keys(manifest.dependencies)].some((name) =>
+        name.startsWith('@tiptap-pro')
+      )
+    ).toBe(false);
   });
 
   it('matches the versions the app installs, with no range', () => {
