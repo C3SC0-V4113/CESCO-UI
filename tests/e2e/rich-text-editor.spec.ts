@@ -1142,6 +1142,9 @@ for (const base of bases) {
         await expect(boldButton).toHaveAttribute('aria-pressed', 'true');
         await expect(bubble.getByTestId('bubble-value')).toContainText('<strong>alpha beta gamma');
         await expect(menu).toBeVisible();
+        // The menu repositions once the debounce after an edit has passed. A press during the move
+        // would land on a button that is not there any more.
+        await settle(page, 300);
         const italicButton = menu.getByRole('button', { name: 'Italic' });
         await italicButton.click();
         await expect(italicButton).toHaveAttribute('aria-pressed', 'true');
