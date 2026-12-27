@@ -19,13 +19,7 @@ export default function RichTextEditorBlocksExample() {
   return (
     <Field className="max-w-xl">
       <FieldLabel id="rte-blocks-label">Article</FieldLabel>
-      <RichTextEditorRoot
-        defaultValue={[
-          '<h2>Release notes</h2>',
-          '<p>Select text and press the link button, or Mod+K.</p>',
-          '<ul><li>First change</li><li>Second change</li></ul>',
-        ].join('')}
-      >
+      <RichTextEditorRoot>
         <RichTextEditorToolbar>
           <RichTextEditorHeading level={1} />
           <RichTextEditorHeading level={2} />
@@ -44,6 +38,7 @@ export default function RichTextEditorBlocksExample() {
           id="rte-blocks"
           aria-labelledby="rte-blocks-label"
           aria-describedby="rte-blocks-help"
+          placeholder="Write a heading, a list or a quote…"
         />
       </RichTextEditorRoot>
       <FieldDescription id="rte-blocks-help">

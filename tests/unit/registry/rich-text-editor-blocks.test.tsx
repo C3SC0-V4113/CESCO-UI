@@ -1,3 +1,5 @@
+// HTML input on purpose: jsdom has no real typing, so these tests seed the document with
+// defaultValue or value to check the schema filter, the HTML value and form reset. Typing is covered by the e2e specs.
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { type ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
