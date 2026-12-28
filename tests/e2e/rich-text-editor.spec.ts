@@ -1413,6 +1413,29 @@ for (const base of bases) {
         await expect(textbox).toHaveText(`${'a'.repeat(19)}\u304B\u306A`);
       });
 
+      test('can be shortened a key at a time after an IME commit over the limit by several', async ({
+        page,
+        browserName,
+      }) => {
+        test.fixme(browserName !== 'chromium', 'The composition is driven through CDP.');
+        await openScenarios(page, base.id);
+        const box = field(page, 'Characters');
+        const textbox = box.getByRole('textbox');
+        await textbox.click();
+        await page.keyboard.type('a'.repeat(19));
+        await compose(page, ['\u304B'], '\u304B\u306A\u306B\u307B');
+        await frames(page, 24);
+        await expect(countOf(box)).toHaveText('23 / 20 characters');
+        await page.keyboard.press('Backspace');
+        await expect(countOf(box)).toHaveText('22 / 20 characters');
+        await page.keyboard.press('Backspace');
+        await expect(countOf(box)).toHaveText('21 / 20 characters');
+        // Typing is still refused while the text is over the limit.
+        await page.keyboard.type('x');
+        await frames(page, 6);
+        await expect(countOf(box)).toHaveText('21 / 20 characters');
+      });
+
       test('never leaves half of an emoji after an IME commit at the limit', async ({
         page,
         browserName,

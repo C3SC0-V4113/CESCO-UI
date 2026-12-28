@@ -297,6 +297,74 @@ describe.each(bases)('%s character count', (_name, parts) => {
     expect(editable.textContent).toBe('ab\u304B');
   });
 
+  async function composeOver(editable: HTMLElement, editor: NonNullable<Editor>) {
+    await type(editable, 'ab');
+    await act(async () => {
+      editable.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    });
+    await act(async () => {
+      editor.commands.insertContent('\u304B\u306A\u306B\u307B');
+    });
+    await act(async () => {
+      editable.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      await wait(100);
+    });
+    expect(editable.textContent).toBe('ab\u304B\u306A\u306B\u307B');
+  }
+
+  it('can be shortened one key at a time after a composition went over by several', async () => {
+    render(<CountHarness parts={parts} limit={3} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await composeOver(editable, editor);
+    expect(countText().textContent).toBe('6 / 3 characters');
+    await backspace(editable, 1);
+    expect(editable.textContent).toBe('ab\u304B\u306A\u306B');
+    await backspace(editable, 2);
+    expect(editable.textContent).toBe('ab\u304B');
+    expect(countText().textContent).toBe('3 / 3 characters');
+  });
+
+  it('keeps refusing typing and pasting, and loses nothing, over the limit by several', async () => {
+    render(<CountHarness parts={parts} limit={3} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await composeOver(editable, editor);
+    await type(editable, 'x');
+    expect(editable.textContent).toBe('ab\u304B\u306A\u306B\u307B');
+    await paste(editable, 'XYZ');
+    expect(editable.textContent).toBe('ab\u304B\u306A\u306B\u307B');
+  });
+
+  it('offers an undo that shortens a document over the limit by several', async () => {
+    render(<CountHarness parts={parts} limit={3} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await composeOver(editable, editor);
+    expect(editor.can().undo()).toBe(true);
+    await act(async () => {
+      editor.commands.undo();
+    });
+    // The typing and the composition are one history group, so both are undone.
+    expect(editable.textContent).toBe('');
+    // Redo would bring the text back over the limit, so it is not offered.
+    expect(editor.can().redo()).toBe(false);
+  });
+
+  it('cuts a paste that arrives while the view is composing', async () => {
+    render(<CountHarness parts={parts} limit={3} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await type(editable, 'ab');
+    await act(async () => {
+      editable.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    });
+    await act(async () => {
+      editor.view.dispatch(editor.state.tr.insertText('XYZW', 3, 3).setMeta('paste', true));
+    });
+    expect(editable.textContent).toBe('abX');
+  });
+
   it('admits the last change the view reads after the composition has ended', async () => {
     render(<CountHarness parts={parts} limit={3} />);
     const editable = await textbox();
