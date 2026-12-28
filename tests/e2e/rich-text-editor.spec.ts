@@ -43,6 +43,12 @@ function positionRevision(page: Page) {
   );
 }
 
+// Fills an empty editor by typing and selects everything, the way a person starts the menu.
+async function selectAllText(page: Page, textbox: Locator, text = 'alpha beta gamma') {
+  if ((await textbox.innerText()).trim() === '') await page.keyboard.type(text);
+  await page.keyboard.press('ControlOrMeta+a');
+}
+
 function section(page: Page, name: string) {
   return page.getByRole('region', { name, exact: true });
 }
@@ -1042,7 +1048,7 @@ for (const base of bases) {
         const only = section(page, 'Bubble only');
         const textbox = only.getByRole('textbox', { name: 'Bubble only' });
         await textbox.click();
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, textbox);
         // The default name is a label of the root.
         const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
         await expect(menu).toBeVisible();
@@ -1074,7 +1080,7 @@ for (const base of bases) {
         await expect(menu).toHaveCount(0);
 
         // Right after selecting, before the menu has had time to show.
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, textbox);
         await page.keyboard.press('Alt+F10');
         await expect(menu).toBeVisible();
         await expect(menu.getByRole('button', { name: 'Bold' })).toBeFocused();
@@ -1109,7 +1115,7 @@ for (const base of bases) {
         const menu = page.getByRole('toolbar', { name: 'Bubble bubble' });
         const blurs = bubble.getByTestId('bubble-blur-count');
         await textbox.click();
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, textbox);
         await page.keyboard.press('Alt+F10');
         await expect(menu.getByRole('button', { name: 'Bold' })).toBeFocused();
         await page.keyboard.press('Escape');
@@ -1129,7 +1135,7 @@ for (const base of bases) {
         // A click outside while the menu has focus: one more blur, and the menu goes away.
         await bubble.getByRole('button', { name: 'Before bubble' }).focus();
         await textbox.click();
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, textbox);
         await page.keyboard.press('Alt+F10');
         await expect(menu.getByRole('button', { name: 'Bold' })).toBeFocused();
         await page.locator('body').click({ position: { x: 1, y: 1 } });
@@ -1147,7 +1153,7 @@ for (const base of bases) {
         const bubble = section(page, 'Bubble');
         const textbox = bubble.getByRole('textbox', { name: 'Bubble' });
         await textbox.click();
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, textbox);
         await page.keyboard.press('Alt+F10');
         await expect(
           page.getByRole('toolbar', { name: 'Bubble bubble' }).getByRole('button', { name: 'Bold' })
@@ -1163,7 +1169,7 @@ for (const base of bases) {
         const textbox = bubble.getByRole('textbox', { name: 'Bubble' });
         const menu = page.getByRole('toolbar', { name: 'Bubble bubble' });
         await textbox.click();
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, textbox);
         await expect(menu).toBeVisible();
         const boldButton = menu.getByRole('button', { name: 'Bold' });
         await expect.poll(() => positionRevision(page)).toBeGreaterThan(0);
@@ -1192,11 +1198,11 @@ for (const base of bases) {
         const a = pair.getByRole('textbox', { name: 'Pair A' });
         const b = pair.getByRole('textbox', { name: 'Pair B' });
         await a.click();
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, a);
         await expect(page.getByRole('toolbar', { name: 'Pair A bubble' })).toBeVisible();
         await expect(page.getByRole('toolbar', { name: 'Pair B bubble' })).toHaveCount(0);
         await b.click();
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, b);
         await expect(page.getByRole('toolbar', { name: 'Pair B bubble' })).toBeVisible();
         await expect(page.getByRole('toolbar', { name: 'Pair A bubble' })).toHaveCount(0);
         // An action in one menu changes that editor only.
@@ -1212,7 +1218,7 @@ for (const base of bases) {
           page.getByRole('toolbar', { name: 'Pair B bubble' }).getByRole('button', { name: 'Bold' })
         ).toBeFocused();
         await a.click();
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, a);
         await expect(page.getByRole('toolbar', { name: 'Pair A bubble' })).toBeVisible();
         await expect(page.getByRole('toolbar', { name: 'Pair B bubble' })).toHaveCount(0);
       });
@@ -1225,7 +1231,7 @@ for (const base of bases) {
         const textbox = only.getByRole('textbox', { name: 'Bubble only' });
         const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
         await textbox.click();
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, textbox);
         await page.keyboard.press('Alt+F10');
         await expect(menu.getByRole('button', { name: 'Bold' })).toBeFocused();
         await page.keyboard.press('ArrowRight');
@@ -1256,7 +1262,7 @@ for (const base of bases) {
         const textbox = only.getByRole('textbox', { name: 'Bubble only' });
         const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
         await textbox.click();
-        await page.keyboard.press('ControlOrMeta+a');
+        await selectAllText(page, textbox);
         await expect(menu).toBeVisible();
         await page.keyboard.press('ControlOrMeta+k');
         const field = page.getByRole('textbox', { name: 'Link URL' });
@@ -1300,8 +1306,9 @@ for (const base of bases) {
           page.evaluate(() => (window as unknown as { violations: string[] }).violations.length);
         const before = await violations();
         const only = section(page, 'Bubble only');
-        await only.getByRole('textbox', { name: 'Bubble only' }).click();
-        await page.keyboard.press('ControlOrMeta+a');
+        const textbox = only.getByRole('textbox', { name: 'Bubble only' });
+        await textbox.click();
+        await selectAllText(page, textbox);
         const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
         await expect(menu).toBeVisible();
         // It was positioned by script: the frame has a position and offsets.
@@ -1456,9 +1463,11 @@ for (const base of bases) {
         await openScenarios(page, base.id);
         const box = field(page, 'No limit');
         const textbox = box.getByRole('textbox');
-        await expect(countOf(box)).toHaveText('3 words');
+        await expect(countOf(box)).toHaveText('0 words');
         await recordStatus(box);
         await textbox.click();
+        await page.keyboard.type('one two three');
+        await expect(countOf(box)).toHaveText('3 words');
         await page.keyboard.press('ControlOrMeta+a');
         await page.keyboard.type('solo');
         await expect(countOf(box)).toHaveText('1 word');

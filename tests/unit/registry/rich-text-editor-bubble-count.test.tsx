@@ -1,3 +1,6 @@
+// HTML input on purpose: jsdom has no real typing, so the bubble menu tests seed the document with
+// defaultValue or value, and the limit tests hand text to the editor as transactions. Typing is
+// covered by the e2e specs.
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { useEffect } from 'react';
@@ -321,6 +324,7 @@ describe.each(bases)('%s character count', (_name, parts) => {
   });
 
   it('does not announce what is over a threshold at start and never trims it', async () => {
+    // HTML input on purpose: a document that is over the limit when it is loaded
     render(<CountHarness parts={parts} limit={5} defaultValue="<p>far over the limit</p>" />);
     const editable = await textbox();
     await waitFor(() => expect(countText().textContent).toBe('18 / 5 characters'));

@@ -700,6 +700,7 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     const only = page.getByRole('region', { name: 'Bubble only', exact: true });
     const textbox = only.getByRole('textbox', { name: 'Bubble only' });
     await textbox.click();
+    await page.keyboard.type('select these words');
     await page.keyboard.press('ControlOrMeta+a');
     const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
     await expect(menu).toBeVisible();

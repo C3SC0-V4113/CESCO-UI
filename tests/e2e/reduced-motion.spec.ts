@@ -470,6 +470,7 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     await expect(page.getByTestId('native-ready')).toHaveText('true');
     const only = page.getByRole('region', { name: 'Bubble only', exact: true });
     await only.getByRole('textbox', { name: 'Bubble only' }).click();
+    await page.keyboard.type('select these words');
     await page.keyboard.press('ControlOrMeta+a');
     const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
     await expect(menu).toBeVisible();
@@ -484,6 +485,7 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     await expect(page.getByTestId('native-ready')).toHaveText('true');
     const only = page.getByRole('region', { name: 'Bubble only', exact: true });
     await only.getByRole('textbox', { name: 'Bubble only' }).click();
+    await page.keyboard.type('select these words');
     await page.keyboard.press('ControlOrMeta+a');
     const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
     await expect(menu).toBeVisible();

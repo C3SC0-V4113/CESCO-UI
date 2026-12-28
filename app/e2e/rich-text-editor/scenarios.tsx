@@ -476,7 +476,7 @@ function BubbleEditor({
   return (
     <Field>
       <FieldLabel id={`${id}-label`}>{title}</FieldLabel>
-      <RichTextEditorRoot onBlur={onBlur} defaultValue="<p>alpha beta gamma</p><p>second line</p>">
+      <RichTextEditorRoot onBlur={onBlur}>
         <RichTextEditorToolbar aria-label={`${title} toolbar`}>
           <RichTextEditorBold />
           <RichTextEditorItalic />
@@ -533,7 +533,7 @@ function BubbleOnly({ parts }: { parts: Parts }) {
     <section aria-label="Bubble only" className="space-y-1">
       <Field>
         <FieldLabel id="bubble-only-label">Bubble only</FieldLabel>
-        <RichTextEditorRoot defaultValue="<p>select some words here</p>">
+        <RichTextEditorRoot>
           <RichTextEditorContent aria-labelledby="bubble-only-label" />
           <RichTextEditorBubbleMenu>
             <RichTextEditorBold />
@@ -569,7 +569,7 @@ function Count({ parts }: { parts: Parts }) {
       </Field>
       <Field>
         <FieldLabel id="count-free-label">No limit</FieldLabel>
-        <RichTextEditorRoot defaultValue="<p>one two three</p>">
+        <RichTextEditorRoot>
           <RichTextEditorContent aria-labelledby="count-free-label" />
           <RichTextEditorCharacterCount mode="words" />
         </RichTextEditorRoot>
@@ -585,6 +585,7 @@ function Count({ parts }: { parts: Parts }) {
       </Field>
       <Field>
         <FieldLabel id="count-over-label">Over the limit</FieldLabel>
+        {/* HTML input on purpose: a document that is over the limit when it is loaded */}
         <RichTextEditorRoot defaultValue="<p>this starts over the limit</p>">
           <RichTextEditorContent aria-labelledby="count-over-label" />
           <RichTextEditorCharacterCount limit={10} />
