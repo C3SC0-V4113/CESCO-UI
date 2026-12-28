@@ -224,11 +224,14 @@
   /* Groups draw the ring, so their rest colour is set directly: a custom property here would
      leak to a focused neighbour inside the group. */
   .group\/input-group:has(:is(input, textarea)[aria-invalid='true']):not(
-      :has(.group\/input-group :is(input, textarea)[aria-invalid='true'])
+      :has(.group\/input-group :is(input, textarea)[aria-invalid='true']),
+      :has(:is(input, textarea):focus-visible)
     ),
   :is([data-slot='combobox-chips'], [data-slot='multi-select-chips']):has(
-    :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input'])[aria-invalid='true']
-  ) {
+      :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input'])[aria-invalid='true']
+    ):not(
+      :has(:is([data-slot='combobox-chip-input'], [data-slot='multi-select-input']):focus-visible)
+    ) {
     outline-color: var(--destructive);
   }
 
@@ -262,8 +265,10 @@
 
   /* Tailwind's outline-hidden leaves `2px solid transparent` here, which the system repaints
      with a visible colour at rest. Nothing is drawn unless the control is :focus-visible, and
-     the rest values equal the focused ones so leaving focus interpolates nothing. */
-  :where(:not(:focus-visible)) {
+     the rest values equal the focused ones so leaving focus interpolates nothing. Scoped to
+     outline-hidden on purpose: an unlayered rule on every unfocused element would also erase
+     outlines that are not focus rings, such as the file dropzone drag outline. */
+  :where(.outline-hidden:not(:focus-visible)) {
     outline: 2px none Highlight;
     outline-offset: 2px;
   }
