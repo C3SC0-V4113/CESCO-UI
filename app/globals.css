@@ -211,6 +211,8 @@
   outline-offset: 2px;
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
+  /* The frame is not :focus-visible itself, so the global rule does not reach it. */
+  transition: none;
 }
 
 /* A focused remove button or tag keeps only its own outline, with no container halo. */
@@ -243,7 +245,10 @@
       :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input'])[aria-invalid='true']
     ):not(
       :has(:is([data-slot='combobox-chip-input'], [data-slot='multi-select-input']):focus-visible)
-    ) {
+    ),
+  [data-slot='rich-text-editor']:has(
+      [data-slot='rich-text-editor-textbox'][aria-invalid='true']
+    ):not(:has([data-slot='rich-text-editor-textbox']:focus-visible)) {
     outline-color: var(--destructive);
   }
 
