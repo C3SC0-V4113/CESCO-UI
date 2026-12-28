@@ -8,5 +8,5 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS",
   },
-  // TODO: configure ui.cescovalle.com as a custom domain when ready.
+  "routes": [{ "pattern": "ui.cescovalle.com", "custom_domain": true }],
 }

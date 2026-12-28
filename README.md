@@ -30,7 +30,7 @@ The canonical site URL is defined in `app/_lib/site.ts` and used by metadata, `r
 
 - Caching: the site uses the read-only static assets incremental cache. Pages are prerendered at build time and served as assets; there is no revalidation, which is fine because the site is static per deploy.
 - Unknown component routes: on workerd, rendering a non-prerendered `/components/<base>/<name>` with Cache Components hangs the Worker and returns 500 ([opennextjs-cloudflare#1518](https://github.com/opennextjs/opennextjs-cloudflare/issues/1518)). `next.config.ts` therefore has a `beforeFiles` rewrite that sends any pair not in `app/components/_docs/route-lists.ts` to a path matching no route, so both runtimes return the normal 404. The page keeps its own `notFound()` checks. Remove the rewrite once OpenNext fixes the issue.
-- TODO: add `ui.cescovalle.com` as a custom domain (`routes` with `custom_domain: true`) in `wrangler.jsonc` when it is ready.
+- Custom domain: `wrangler.jsonc` routes `ui.cescovalle.com` to the Worker (`custom_domain: true`). Wrangler creates the DNS record and certificate on deploy; the `cescovalle.com` zone must be in the same Cloudflare account.
 
 ## Quality
 
