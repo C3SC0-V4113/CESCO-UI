@@ -141,10 +141,26 @@
 }
 
 /* The ring must be complete on the first frame; leaving the state can still animate.
-   The toast lists its own transition properties (transform, opacity, height), so it
-   never fades the ring and must keep its exit while focused. */
-:focus-visible:not([data-slot='toast']) {
+   Surfaces that animate themselves while focused (their own transform/opacity enter and
+   exit) are excluded, so a focused panel keeps its exit. The toast lists its own properties;
+   the sheet and mobile sidebar are limited to motion below. Navigation menu content lists
+   motion properties only. `navigation-menu-popup` has no data-slot, and the site does not
+   use it. */
+:focus-visible:not(
+  [data-slot='toast'],
+  [data-slot='sheet-content'],
+  [data-slot='sidebar'][data-mobile='true'],
+  [data-slot='navigation-menu-content']
+) {
   transition: none;
+}
+
+/* The vendored sheet uses Tailwind's `transition`, which also lists outline-color and
+   box-shadow and would fade the focus ring. Keep its 200 ms, easing and exit, motion only.
+   Before the reduced-motion block so that one still wins. */
+[data-slot='sheet-content'],
+[data-slot='sidebar'][data-mobile='true'] {
+  transition-property: opacity, translate;
 }
 
 /* Composite inputs: the indicator lives on the group, not on the inner input. */
