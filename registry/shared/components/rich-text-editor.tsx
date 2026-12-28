@@ -338,10 +338,19 @@ const PasteWithinLimit = Extension.create({
       new Plugin({
         key: new PluginKey('richTextPasteWithinLimit'),
         filterTransaction: (tr, state) => {
+          // An admission lasts for the filter pass of its own transaction and no longer.
+          admittedByComposition.delete(editor);
           // Text from an IME composition is admitted whole, so no preedit letter is left behind
           // when the converted text is refused. The final change that the view reads after the
-          // composition has ended still carries the composition tag.
-          if (tr.docChanged && (editor.view.composing || tr.getMeta('composition') !== undefined)) {
+          // composition has ended still carries the composition tag. A paste or a drop that
+          // arrives while the view is composing is still a paste.
+          const uiEvent = tr.getMeta('uiEvent');
+          const inserted = tr.getMeta('paste') || uiEvent === 'paste' || uiEvent === 'drop';
+          if (
+            tr.docChanged &&
+            !inserted &&
+            (editor.view.composing || tr.getMeta('composition') !== undefined)
+          ) {
             admittedByComposition.set(editor, tr.doc);
             return true;
           }
@@ -354,6 +363,27 @@ const PasteWithinLimit = Extension.create({
           if (countModes.get(storage) === 'words') return false;
           cutPastedText(tr, size - COUNT_BASELINE);
           return storage.characters({ node: tr.doc }) <= COUNT_BASELINE;
+        },
+      }),
+    ];
+  },
+});
+
+/**
+ * Ends the admission once the count extension has judged the transaction. Its plugin runs after
+ * the extension's, so a later transaction never reads a document that was admitted before.
+ */
+const ClearCompositionAdmission = Extension.create({
+  name: 'clearCompositionAdmission',
+  priority: 1,
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [
+      new Plugin({
+        key: new PluginKey('richTextClearCompositionAdmission'),
+        filterTransaction: () => {
+          admittedByComposition.delete(editor);
+          return true;
         },
       }),
     ];
@@ -429,6 +459,7 @@ function createExtensions(features: readonly RichTextFeature[]): Extensions {
   if (features.includes('characterCount')) {
     extensions.push(
       PasteWithinLimit,
+      ClearCompositionAdmission,
       CharacterCount.configure({
         limit: COUNT_BASELINE,
         autoTrim: false,
