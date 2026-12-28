@@ -16,7 +16,7 @@ export default function RichTextEditorBubbleExample() {
   return (
     <Field className="max-w-xl">
       <FieldLabel id="rte-bubble-label">Comment</FieldLabel>
-      <RichTextEditorRoot defaultValue="<p>Select some of this text to format it in place.</p>">
+      <RichTextEditorRoot>
         {/* The bubble menu only repeats actions: the toolbar stays the way in for the keyboard. */}
         <RichTextEditorToolbar>
           <RichTextEditorBold />
@@ -28,6 +28,7 @@ export default function RichTextEditorBubbleExample() {
           id="rte-bubble"
           aria-labelledby="rte-bubble-label"
           aria-describedby="rte-bubble-help"
+          placeholder="Type a sentence, then select part of it to format it in place"
         />
         <RichTextEditorBubbleMenu>
           <RichTextEditorBold />

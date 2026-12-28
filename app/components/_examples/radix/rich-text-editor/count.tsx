@@ -24,7 +24,7 @@ export default function RichTextEditorCountExample() {
         <RichTextEditorContent
           id="rte-count"
           aria-labelledby="rte-count-label"
-          placeholder="Tell us about yourself"
+          placeholder="Type here and watch the count, up to 160 characters"
         />
         <RichTextEditorCharacterCount limit={160} />
       </RichTextEditorRoot>
