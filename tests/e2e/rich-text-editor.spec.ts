@@ -1019,7 +1019,7 @@ for (const base of bases) {
         const textbox = bubble.getByRole('textbox', { name: 'Bubble' });
         const menu = page.getByRole('toolbar', { name: 'Bubble bubble' });
         await textbox.click();
-        await page.keyboard.press('ControlOrMeta+End');
+        await page.keyboard.type('alpha beta gamma second line');
         await expect(menu).toHaveCount(0);
         await trackFocus(page);
         await page.keyboard.press('Shift+ArrowLeft');
