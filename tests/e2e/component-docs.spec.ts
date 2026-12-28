@@ -119,6 +119,24 @@ const pages = [
       'Native form',
     ],
   },
+  {
+    name: 'rich-text-editor',
+    title: 'Rich Text Editor',
+    input: '#preview [data-slot="rich-text-editor"]',
+    example: '#example-form',
+    codeMarker: '@/components/rich-text-editor',
+    apiRow: 'RichTextEditorInput',
+    examples: ['Native form'],
+  },
+  {
+    name: 'file-dropzone',
+    title: 'File Dropzone',
+    input: '#preview [data-slot="file-dropzone-trigger"]',
+    example: '#example-limits',
+    codeMarker: '@/components/file-dropzone',
+    apiRow: 'FileDropzoneArea',
+    examples: ['Types, size and count', 'Upload progress', 'Native form', 'Spanish labels'],
+  },
 ] as const;
 
 for (const component of pages) {

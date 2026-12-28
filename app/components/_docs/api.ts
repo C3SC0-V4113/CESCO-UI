@@ -1403,3 +1403,345 @@ export const labelPickerApi: ApiProp[] = [
       'State for custom parts. resolveColor(label) returns the CSS color and a foreground. createDialog.openDialog(name?) opens the Create dialog from anywhere. useMultiSelect() stays available for search and selection state.',
   },
 ];
+
+export const richTextEditorApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Controlled HTML. A new value that differs from the document replaces it. The editor does not roll back an edit the owner ignores, so update it in the same event as onValueChange; the hidden input and the hook report the document. An empty document is the empty string, never "<p></p>". Treat the HTML as untrusted.',
+  },
+  {
+    name: 'defaultValue',
+    type: 'string',
+    defaultValue: '""',
+    description: 'Initial HTML of an uncontrolled editor. A form reset restores it.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: string) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the canonical HTML after every edit and after a reset that changes it. An external value you pass in is not reported back.',
+  },
+  {
+    name: 'features',
+    type: "('bold' | 'italic' | 'underline' | 'strike' | 'code' | 'history' | 'bulletList' | 'orderedList' | 'blockquote' | 'heading' | 'link' | 'characterCount')[]",
+    defaultValue: 'all features',
+    description:
+      "The formats and blocks the document supports, and whether it keeps an undo history. Every feature is on by default, like a starter kit, and the toolbar parts only choose which buttons show. Pass a list to restrict the schema, for example a comments field with bold and italic only. They are fixed when the editor is created, because Tiptap builds the schema and the shortcuts once. A new array with the same features, in any order, changes nothing; a different set remounts the editor and resets the selection and the history. With a list, a format that is off is dropped from pasted and loaded HTML, and its toolbar button renders nothing (a warning is logged in development). heading allows levels 1 to 3. Lists do not nest and a link must use http, https or mailto. characterCount creates Tiptap's character count extension, which RichTextEditorCharacterCount needs to enforce its limit. The bubble menu needs no feature: it is registered when its part mounts.",
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Removes editing, the editor from the Tab order and the value from a native submit. The toolbar is disabled. Disabling it while the link dialog is open closes the dialog and moves focus to the text through a temporary tab stop.',
+  },
+  {
+    name: 'readOnly',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'The text stays readable, selectable and submittable, and every action that changes it is blocked.',
+  },
+  {
+    name: 'invalid',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Sets aria-invalid on the editable area and the destructive border.',
+  },
+  {
+    name: 'required',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Sets aria-required on the editable area. The hidden input has no native validation, so validate required in your schema, with an empty string as empty.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<RichTextEditorLabels>',
+    defaultValue: 'English',
+    description:
+      'Strings no part renders from its children: toolbar, editor (the fallback name of the editable area), loading, bold, italic, underline, strike, code, undo, redo, bulletList, orderedList, blockquote, heading1 to heading3, link, linkUrl, linkApply, linkRemove and linkInvalid, bubbleMenu (the name of the bubble menu), bubbleMenuHint (the description of the text while a bubble menu is mounted) and three functions that receive { count, limit, remaining, mode } and return text: count (the visible text, for example "12 / 100 characters"), countNearLimit and countAtLimit (the two announcements). A part can also take its own aria-label.',
+  },
+  {
+    name: 'onReadyChange',
+    type: '(ready: boolean) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with true once the editor exists in the browser. Hold back a form submit until then.',
+  },
+  {
+    name: 'onBlur',
+    type: '(event: FocusEvent<HTMLDivElement>) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called when focus leaves the whole widget, the toolbar included. It does not fire when focus moves between the toolbar and the text. Use it as the touched signal of a form library.',
+  },
+];
+
+export const richTextEditorPartsApi: ApiProp[] = [
+  {
+    name: 'RichTextEditorRoot',
+    type: 'component',
+    defaultValue: '—',
+    description:
+      'Owns the editor, the value and the state, and renders the frame with the border, the focus ring and the invalid and disabled states.',
+  },
+  {
+    name: 'RichTextEditorToolbar',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'The base toolbar. It has one tab stop and the left and right arrows move between its buttons. Escape moves focus to the text. Give it three or more buttons.',
+  },
+  {
+    name: 'RichTextEditorToolbarGroup',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description: 'A named group of buttons. It is not a tab stop.',
+  },
+  {
+    name: 'RichTextEditorSeparator',
+    type: 'className',
+    defaultValue: '—',
+    description: 'A vertical divider between groups. It is not a tab stop.',
+  },
+  {
+    name: 'RichTextEditorBold, RichTextEditorItalic, RichTextEditorUnderline, RichTextEditorStrike, RichTextEditorCode',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'Toggle buttons with aria-pressed. Their name is the label, never the state. Children replace the icon. A button whose feature is off renders nothing and warns in development.',
+  },
+  {
+    name: 'RichTextEditorUndo, RichTextEditorRedo',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'Plain buttons that need the history feature. They are disabled while there is nothing to undo or redo.',
+  },
+  {
+    name: 'RichTextEditorBulletList, RichTextEditorOrderedList, RichTextEditorBlockquote',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'Toggle buttons with aria-pressed that need the bulletList, orderedList or blockquote feature. A list holds one paragraph per item and does not nest, so Tab always leaves the editor; Enter on an empty item leaves the list.',
+  },
+  {
+    name: 'RichTextEditorHeading',
+    type: 'level, aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'A toggle button with aria-pressed for one heading level, 1, 2 or 3, that needs the heading feature. Render one per level you offer. A pressed level turns back into a paragraph when pressed again.',
+  },
+  {
+    name: 'RichTextEditorLink',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'A button that needs the link feature and opens a popover with an address field. Enter or Apply sets the link on the selection, or inserts the address as a new link when nothing is selected; Remove appears inside a link. A plain domain gets https://. Only http, https and mailto are accepted, in the field and in loaded and pasted HTML; anything else, including javascript: and data:, is refused or stripped. Escape and Apply return focus to the text. Links never open when clicked in the editor while it is editable. Mod+K opens it from the text.',
+  },
+  {
+    name: 'RichTextEditorBubbleMenu',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'A toolbar (role="toolbar", named by labels.bubbleMenu or aria-label) that floats over a non-empty text selection and repeats actions the main toolbar already has. Children are the same parts as the toolbar: Bold, Italic, Link and so on. It never takes focus on its own, so typing and selecting are never interrupted. Alt+F10 moves focus to its first button while it is shown, the arrows move between buttons, and Escape returns to the text with the selection kept. Tab leaves the widget. It is positioned by script (the plugin writes left and top through the CSSOM, never a style attribute), is not in the server HTML, and is part of the widget, so the root onBlur does not fire between the text, the menu and its link popover. It is removed from the page when nothing is selected and only mounts its children while shown.',
+  },
+  {
+    name: 'RichTextEditorCharacterCount',
+    type: 'limit, mode, children, className',
+    defaultValue: '—',
+    description:
+      'The count of characters (default) or words, rendered inside the root. limit is enforced when typing and pasting through Tiptap\'s character count extension: input over it is refused, and pasted text is cut at the limit in characters mode, between whole characters, and refused whole in words mode. Undo and redo entries that a lowered limit would refuse are not offered. A value you set is never cut and can only be shortened. Characters are UTF-16 code units, like maxlength. mode is "characters" or "words". children is a function that receives { count, limit, remaining, mode, characters, words, level } and returns the visible text. The visible text is plain; a separate role="status" region announces once when the count reaches 90% of the limit and once at the limit, after a half-second pause, never per keystroke, and is emptied below 90%. What is already over a threshold at start is not announced. The strings come from labels. The server renders an empty slot; the count appears when the editor is ready. Use one per root.',
+  },
+  {
+    name: 'RichTextEditorContent',
+    type: 'id, placeholder, aria-label, aria-labelledby, aria-describedby, ref, className',
+    defaultValue: '—',
+    description:
+      'The editable area. The element with role="textbox" carries the id, the name, the description, aria-multiline, aria-invalid, aria-required, aria-readonly and aria-disabled, and receives the ref. A label with htmlFor does not name a contenteditable element, so use aria-labelledby. The placeholder is a visual hint, not a name. Until the editor is ready it shows a shell of the same height.',
+  },
+  {
+    name: 'RichTextEditorInput',
+    type: 'name, form',
+    defaultValue: '—',
+    description:
+      'A hidden input that submits the HTML under name and restores defaultValue when its form is reset, as a history boundary. The form is the closest ancestor or the one named by form, read when the event arrives. It does not exist until the editor is ready.',
+  },
+  {
+    name: 'useRichTextEditor',
+    type: '() => RichTextEditorState',
+    defaultValue: '—',
+    description:
+      'ready, value, isEmpty, isFocused, disabled, readOnly, invalid, required, features, isActive(action), canRun(action), run(action), focus() and getText(). Actions are the marks, undo, redo, bulletList, orderedList, blockquote and heading1 to heading3; the link is set through its part. It never returns the Tiptap editor, and run is a no-op while disabled, read-only or when the feature is off.',
+  },
+];
+
+export const fileDropzoneApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'readonly File[]',
+    defaultValue: 'undefined',
+    description:
+      'Controlled files. Pass onValueChange to receive changes. The File array is the source of truth, so it works as a form field value.',
+  },
+  {
+    name: 'defaultValue',
+    type: 'readonly File[]',
+    defaultValue: '[]',
+    description: 'Initial files of an uncontrolled dropzone. A form reset restores them.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(files: File[]) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the complete next value after files were added, removed, cleared or reset. Rejected files never enter the value. A controlled parent that ignores the change keeps the old files.',
+  },
+  {
+    name: 'accept',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Comma-separated tokens, as in the HTML accept attribute: an extension (.pdf), a MIME type (image/png) or a wildcard (image/*), compared case-insensitively. It is a chooser hint and also validates drops, because a drop ignores the chooser.',
+  },
+  {
+    name: 'multiple',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Hold several files. Without it, the first valid file replaces the current one and the others are rejected. If no candidate is valid, the current file stays.',
+  },
+  {
+    name: 'maxSize',
+    type: 'number',
+    defaultValue: 'undefined',
+    description: 'Largest size of one file in bytes. A file of exactly maxSize is accepted.',
+  },
+  {
+    name: 'maxFiles',
+    type: 'number',
+    defaultValue: 'undefined',
+    description:
+      'Largest number of files in the value, counting the current ones. Only used with multiple. Valid files beyond the remaining capacity are rejected in order.',
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Disables Browse, Remove and drops, and leaves the hidden input out of a native submit. A file dropped on a disabled area is ignored and does not navigate the page.',
+  },
+  {
+    name: 'onReject',
+    type: '(rejections: FileRejection[]) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the rejections of a batch. Each has the file and its reasons: file-invalid-type, file-too-large or too-many-files. A file can have several.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<FileDropzoneLabels>',
+    defaultValue: 'English strings',
+    description:
+      'Overrides for generated text: area, drop, dropActive, browse, list, remove(name), progress(name), formatSize(bytes), hint(constraints), added(count, names), removed(name, remaining), rejected(name, reasons) and reasons.tooMany, tooLarge and invalidType. The default size uses decimal units (1 MB is 1,000,000 bytes).',
+  },
+];
+
+export const fileDropzonePartsApi: ApiProp[] = [
+  {
+    name: 'FileDropzone',
+    type: 'div props',
+    defaultValue: '—',
+    description:
+      'Root. Owns the value, the rejections, the drag state and the announcements. It renders a div and no picker, so a part decides each capability.',
+  },
+  {
+    name: 'FileDropzoneArea',
+    type: 'div props',
+    defaultValue: 'aria-label "File upload"',
+    description:
+      'Enables dropping. A named group with a dashed border that turns solid while files are dragged over it (data-dragging). Only file drags count, so text and links do not light it up. On React Aria it is the DropZone, which adds its own labelled hidden button as the first tab stop; that button never opens a chooser. Give the area a name with aria-label or aria-labelledby.',
+  },
+  {
+    name: 'FileDropzonePrompt',
+    type: 'p props',
+    defaultValue: '"Drag files here, or"',
+    description:
+      'Visible instructions with an icon. Children replace the idle text, and the active text replaces it while dragging. It is hidden on touch screens, where files cannot be dragged.',
+  },
+  {
+    name: 'FileDropzoneTrigger',
+    type: 'Button props',
+    defaultValue: '"Browse files"',
+    description:
+      'Enables the Browse button, the keyboard and touch path that satisfies the dragging alternative. It works without an Area. Pass ref and onBlur to a form library; pass aria-invalid and aria-describedby, which are merged with the hint and rejection ids. On React Aria it takes isDisabled and onPress.',
+  },
+  {
+    name: 'FileDropzoneInput',
+    type: '{ name: string; form?: string; ref? }',
+    defaultValue: '—',
+    description:
+      'Optional native-submit bridge: a hidden file input that mirrors the files so a plain form posts them under name. It opens no chooser, is not focusable and never carries required. A named empty file input posts one empty File, as the browser does natively. Without DataTransfer assignment support it gets data-unsupported and posts nothing; build the FormData from the File array instead.',
+  },
+  {
+    name: 'FileDropzoneHint',
+    type: 'p props',
+    defaultValue: 'generated from the limits',
+    description:
+      'Visible limits such as "Accepted: image/*. Up to 2 MB each." Children replace the text. The Browse button is described by it.',
+  },
+  {
+    name: 'FileDropzoneErrors',
+    type: 'ul props',
+    defaultValue: '—',
+    description:
+      'Persistent visible text for the rejections of the last batch, with what to do next. It renders nothing without rejections and is linked to the Browse button. Add it with the Status part.',
+  },
+  {
+    name: 'FileDropzoneStatus',
+    type: 'div props',
+    defaultValue: '—',
+    description:
+      'A stable polite live region, always mounted. It speaks once per batch: files added and rejected together, a removal with the files left. Custom compositions must provide an equivalent.',
+  },
+  {
+    name: 'FileDropzoneList',
+    type: 'AttachmentGroup props',
+    defaultValue: 'aria-label "Selected files"',
+    description:
+      'Renders the files as a list of shadcn attachments, and nothing while empty. Children is a function of the entry that returns FileDropzoneItem; without it each row has a Remove button.',
+  },
+  {
+    name: 'FileDropzoneItem',
+    type: '{ entry: FileEntry; state?; description? } & div props',
+    defaultValue: 'state "done"',
+    description:
+      'One row, wrapping Attachment in a list item. state is the attachment state (idle, uploading, processing, error or done) and description replaces the size under the name. Both belong to your app. Children are the Remove and Progress parts.',
+  },
+  {
+    name: 'FileDropzoneRemove',
+    type: 'AttachmentAction props',
+    defaultValue: 'aria-label "Remove {name}"',
+    description:
+      'Removes the file of its row. After a removal that was accepted, focus moves to the next Remove, then the previous one, then Browse. Nothing moves if a controlled parent refuses.',
+  },
+  {
+    name: 'FileDropzoneProgress',
+    type: '{ value: number } & Progress props',
+    defaultValue: 'aria-label "Upload progress for {name}"',
+    description:
+      'Display-only progress for the row, from 0 to 100. Other numbers render nothing. Your app owns the upload and the number; its transition is removed under reduced motion.',
+  },
+  {
+    name: 'useFileDropzone',
+    type: '() => FileDropzoneState',
+    defaultValue: '—',
+    description:
+      'Returns files, entries ({ id, file }), rejections, isDragging, add(files), remove(id) and clear(). Entry ids are stable per occurrence, so key your own upload state by id. The same file can be added twice and gets two ids.',
+  },
+];

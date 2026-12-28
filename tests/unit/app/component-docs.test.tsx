@@ -8,9 +8,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   copyButtonApi,
   datePickerApi,
+  fileDropzoneApi,
+  fileDropzonePartsApi,
   dateRangePickerApi,
   passwordInputApi,
   phoneInputApi,
+  richTextEditorApi,
+  richTextEditorPartsApi,
   toggletipApi,
   truncatedTextApi,
 } from '@/app/components/_docs/api';
@@ -206,6 +210,7 @@ describe('per-base example imports', () => {
       'two-months.tsx',
       'with-field.tsx',
     ],
+    'file-dropzone': ['default.tsx', 'form.tsx', 'limits.tsx', 'spanish.tsx', 'upload.tsx'],
     'money-field': ['default.tsx', 'minor-units.tsx', 'whole-amounts.tsx', 'with-field.tsx'],
     'number-field': [
       'currency-es.tsx',
@@ -217,6 +222,7 @@ describe('per-base example imports', () => {
       'units.tsx',
       'with-field.tsx',
     ],
+    'rich-text-editor': ['blocks.tsx', 'bubble.tsx', 'count.tsx', 'default.tsx', 'form.tsx'],
     'password-input': [
       'custom-labels.tsx',
       'default.tsx',
@@ -376,6 +382,66 @@ describe('date range picker docs', () => {
   });
 });
 
+describe('rich text editor docs', () => {
+  it('documents every root prop of the shared source', () => {
+    const rows = richTextEditorApi.map(({ name }) => name);
+    const props = declaredProps(
+      'registry/shared/components/rich-text-editor.tsx',
+      'RichTextEditorRootProps'
+    ).filter((name) => name !== 'className' && name !== 'children');
+    expect(props.length).toBeGreaterThan(8);
+    expect(props.filter((name) => !rows.includes(name))).toEqual([]);
+  });
+
+  it('documents the parts and the hook', () => {
+    const rows = richTextEditorPartsApi.map(({ name }) => name).join(' ');
+    for (const part of [
+      'RichTextEditorRoot',
+      'RichTextEditorToolbar',
+      'RichTextEditorToolbarGroup',
+      'RichTextEditorSeparator',
+      'RichTextEditorBold',
+      'RichTextEditorUndo',
+      'RichTextEditorRedo',
+      'RichTextEditorContent',
+      'RichTextEditorInput',
+      'useRichTextEditor',
+    ]) {
+      expect(rows).toContain(part);
+    }
+  });
+});
+
+describe('file dropzone docs', () => {
+  it('documents every root prop and part of the shared source', () => {
+    const rows = fileDropzoneApi.flatMap(({ name }) => name.split(', '));
+    const props = declaredProps(
+      'registry/shared/components/file-dropzone.tsx',
+      'FileDropzoneProps'
+    );
+    expect(props.length).toBeGreaterThan(8);
+    expect(props.filter((name) => !rows.includes(name))).toEqual([]);
+    const parts = new Set(fileDropzonePartsApi.map(({ name }) => name));
+    for (const name of [
+      'FileDropzone',
+      'FileDropzoneArea',
+      'FileDropzonePrompt',
+      'FileDropzoneTrigger',
+      'FileDropzoneInput',
+      'FileDropzoneHint',
+      'FileDropzoneErrors',
+      'FileDropzoneStatus',
+      'FileDropzoneList',
+      'FileDropzoneItem',
+      'FileDropzoneRemove',
+      'FileDropzoneProgress',
+      'useFileDropzone',
+    ]) {
+      expect(parts.has(name)).toBe(true);
+    }
+  });
+});
+
 describe('form guide examples', () => {
   const forms = (['react-hook-form', 'tanstack-form', 'formisch'] as const).flatMap((library) =>
     (
@@ -387,6 +453,7 @@ describe('form guide examples', () => {
         'number-field',
         'money-field',
         'date-picker',
+        'file-dropzone',
         'date-range-picker',
       ] as const
     ).map((name) => [library, name] as const)

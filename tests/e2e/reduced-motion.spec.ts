@@ -1,5 +1,33 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+// Dispatches a drag event whose DataTransfer keeps effectAllowed, which React Aria needs and
+// Playwright's own dataTransfer serialization drops.
+async function dragEvent(area: Locator, type: string, kind: 'file' | 'text' = 'file') {
+  await area.evaluate(
+    (element, [eventType, dataKind]) => {
+      const data = new DataTransfer();
+      if (dataKind === 'file') data.items.add(new File(['x'], 'a.txt'));
+      else data.setData('text/plain', 'just text');
+      // Chromium keeps effectAllowed at none on a constructed DataTransfer, unlike a real drag.
+      Object.defineProperty(data, 'effectAllowed', { value: 'all' });
+      element.dispatchEvent(
+        new DragEvent(eventType, { bubbles: true, cancelable: true, dataTransfer: data })
+      );
+    },
+    [type, kind]
+  );
+}
+
+async function expectUploadMotion(isReduced: boolean, title: Locator, indicator: Locator) {
+  if (isReduced) {
+    await expect(title).toHaveCSS('animation-name', 'none');
+    await expect(indicator).toHaveCSS('transition-property', 'none');
+    return;
+  }
+  await expect(title).not.toHaveCSS('animation-name', 'none');
+  await expect(indicator).not.toHaveCSS('transition-property', 'none');
+}
+
 async function expectNoMovement(locator: Locator) {
   await expect(locator).toHaveCount(1);
   await expect(locator).toHaveCSS('animation-name', 'none');
@@ -125,6 +153,21 @@ test.describe('reduced motion', () => {
     await expectNoMovement(sidebar);
     await expect(sidebar).toHaveCSS('translate', 'none');
     await expectNoMovement(page.locator('[data-slot="sheet-overlay"]'));
+  });
+
+  test('a focused mobile sidebar panel stays still', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+    const sidebar = page.locator('[data-slot="sidebar"][data-mobile="true"]');
+    await expect(sidebar).toBeVisible();
+    await page.keyboard.press('Tab');
+    await sidebar.evaluate((element) => (element as HTMLElement).focus());
+    await expect(sidebar).toBeFocused();
+    await expect(sidebar).toHaveCSS('transition-property', 'none');
+    await expect(sidebar).toHaveCSS('translate', 'none');
+    await page.keyboard.press('Escape');
+    await expect(sidebar).toBeHidden();
   });
 
   for (const base of ['base', 'radix', 'aria'] as const) {
@@ -303,5 +346,174 @@ for (const base of ['base', 'radix', 'aria'] as const) {
       )
     );
     expect(longest).toBeLessThanOrEqual(200);
+  });
+}
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`${base} rich text editor tooltip does not move with reduced motion and the toolbar has no motion`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/components/${base}/rich-text-editor`);
+    const preview = page.locator('#preview');
+    await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    const textbox = preview.getByRole('textbox', { name: 'Notes' });
+    await textbox.focus();
+    await page.keyboard.press('Shift+Tab');
+    const tooltip = page.locator('[data-slot="tooltip-content"]');
+    await expect(tooltip).toBeVisible();
+    await expectNoMovement(tooltip);
+    await expectAnchored(page.locator(':focus'), tooltip);
+    await expect(preview.locator('[data-slot="rich-text-editor-shell"]')).toHaveCount(0);
+  });
+
+  test(`${base} rich text editor tooltip keeps a short entrance when motion is allowed`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(`/components/${base}/rich-text-editor`);
+    const preview = page.locator('#preview');
+    await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    await preview.getByRole('textbox', { name: 'Notes' }).focus();
+    await page.keyboard.press('Shift+Tab');
+    const tooltip = page.locator('[data-slot="tooltip-content"]');
+    await expect(tooltip).toBeVisible();
+    const longest = await tooltip.evaluate((element) =>
+      Math.max(
+        ...getComputedStyle(element)
+          .animationDuration.split(',')
+          .map((value) => Number.parseFloat(value) * (value.trim().endsWith('ms') ? 1 : 1000))
+      )
+    );
+    expect(longest).toBeLessThanOrEqual(200);
+  });
+
+  for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+    test(`${base} file dropzone ${reducedMotion === 'reduce' ? 'does not animate' : 'keeps the upload shimmer'} with ${reducedMotion}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(`/components/${base}/file-dropzone`);
+      const section = page.locator('#example-upload');
+      await expect(section.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      const area = section.locator('[data-slot="file-dropzone-area"]');
+      // The drag state and the list never animate, whatever the preference.
+      await dragEvent(area, 'dragenter');
+      await expect(area).toHaveAttribute('data-dragging', '');
+      await expect(area).toHaveCSS('transition-duration', '0s');
+      await expect(area).toHaveCSS('animation-name', 'none');
+      await dragEvent(area, 'dragleave');
+
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        section.getByRole('button', { name: 'Browse files' }).click(),
+      ]);
+      await chooser.setFiles([
+        { name: 'slow.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10, 'a') },
+      ]);
+      const item = section.locator('[data-slot="file-dropzone-item"]');
+      await expect(item).toHaveCount(1);
+      await expect(item.locator('[data-slot="attachment"]')).toHaveAttribute(
+        'data-state',
+        'uploading'
+      );
+      const title = item.locator('[data-slot="attachment-title"]');
+      const indicator = item.locator('[data-slot="progress-indicator"]');
+      await expectUploadMotion(reducedMotion === 'reduce', title, indicator);
+    });
+  }
+}
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`${base} rich text editor link popover does not move with reduced motion and stays anchored`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const blocks = page.getByRole('region', { name: 'Blocks', exact: true });
+    await blocks.getByRole('textbox', { name: 'Blocks' }).click();
+    const trigger = blocks.getByRole('button', { name: 'Link' });
+    await trigger.click();
+    const popup = page.locator('[data-slot="popover-content"]');
+    await expect(popup).toBeVisible();
+    await expectNoMovement(popup);
+    // A modal popover hides the rest of the page from the accessibility tree, so find it by slot.
+    await expectAnchored(blocks.locator('[data-slot="rich-text-editor-link"]'), popup);
+  });
+
+  test(`${base} rich text editor link popover keeps a short entrance when motion is allowed`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const blocks = page.getByRole('region', { name: 'Blocks', exact: true });
+    await blocks.getByRole('textbox', { name: 'Blocks' }).click();
+    await blocks.getByRole('button', { name: 'Link' }).click();
+    const popup = page.locator('[data-slot="popover-content"]');
+    await expect(popup).toBeVisible();
+    const longest = await popup.evaluate((element) =>
+      Math.max(
+        ...getComputedStyle(element)
+          .animationDuration.split(',')
+          .map((value) => Number.parseFloat(value) * (value.trim().endsWith('ms') ? 1 : 1000))
+      )
+    );
+    expect(longest).toBeLessThanOrEqual(200);
+    // The toolbar buttons and the block toggles never animate their state.
+    const heading = blocks.getByRole('button', { name: 'Heading 1' });
+    await expect(heading).toHaveCSS('animation-name', 'none');
+  });
+}
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`${base} rich text editor bubble menu does not move with reduced motion`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const only = page.getByRole('region', { name: 'Bubble only', exact: true });
+    await only.getByRole('textbox', { name: 'Bubble only' }).click();
+    await page.keyboard.type('select these words');
+    await page.keyboard.press('ControlOrMeta+a');
+    const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
+    await expect(menu).toBeVisible();
+    await expectNoMovement(menu);
+  });
+
+  test(`${base} rich text editor bubble menu keeps a short entrance when motion is allowed`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const only = page.getByRole('region', { name: 'Bubble only', exact: true });
+    await only.getByRole('textbox', { name: 'Bubble only' }).click();
+    await page.keyboard.type('select these words');
+    await page.keyboard.press('ControlOrMeta+a');
+    const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
+    await expect(menu).toBeVisible();
+    const longest = await menu.evaluate((element) =>
+      Math.max(
+        ...getComputedStyle(element)
+          .animationDuration.split(',')
+          .map((value) => Number.parseFloat(value) * (value.trim().endsWith('ms') ? 1 : 1000))
+      )
+    );
+    expect(longest).toBeGreaterThan(0);
+    expect(longest).toBeLessThanOrEqual(200);
+    // Typing never animates the menu: it is not re-created while the selection changes.
+    await expect(menu.getByRole('button', { name: 'Bold' })).toHaveCSS('animation-name', 'none');
   });
 }

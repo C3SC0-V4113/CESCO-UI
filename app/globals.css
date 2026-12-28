@@ -120,7 +120,17 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+    /* Same outline values as the focused state (the style flips instantly), so leaving focus
+       has no outline-width, outline-offset or outline-color to interpolate, whatever
+       transition list the component ships. Component utilities still win at rest. */
+    outline-color: var(--focus-ring-color, var(--ring));
+    outline-width: 2px;
+    outline-offset: 2px;
+  }
+  [role='menuitem'],
+  [role='option'] {
+    outline-offset: -2px;
   }
   body {
     @apply bg-background text-foreground;
@@ -140,12 +150,35 @@
   --tw-ring-offset-shadow: 0 0 #0000;
 }
 
+/* The ring must be complete on the first frame; leaving the state can still animate.
+   Surfaces that animate themselves while focused (their own transform/opacity enter and
+   exit) are excluded, so a focused panel keeps its exit. The toast lists its own properties;
+   the sheet and mobile sidebar are limited to motion below. Navigation menu content lists
+   motion properties only. `navigation-menu-popup` has no data-slot, and the site does not
+   use it. */
+:focus-visible:not(
+  [data-slot='toast'],
+  [data-slot='sheet-content'],
+  [data-slot='sidebar'][data-mobile='true'],
+  [data-slot='navigation-menu-content']
+) {
+  transition: none;
+}
+
+/* The vendored sheet uses Tailwind's `transition`, which also lists outline-color and
+   box-shadow and would fade the focus ring. Keep its 200 ms, easing and exit, motion only.
+   Before the reduced-motion block so that one still wins. */
+[data-slot='sheet-content'],
+[data-slot='sidebar'][data-mobile='true'] {
+  transition-property: opacity, translate;
+}
+
 /* Composite inputs: the indicator lives on the group, not on the inner input. */
 .group\/input-group :is(input, textarea):focus-visible,
 [data-slot='command-input']:focus-visible,
 :is([data-slot='combobox-chips'], [data-slot='multi-select-chips'])
   :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input']):focus-visible {
-  outline: none;
+  outline-style: none;
 }
 
 .group\/input-group:has(:is(input, textarea):focus-visible):not(
@@ -155,6 +188,7 @@
   outline-offset: 2px;
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
+  transition: none;
 }
 
 :is([data-slot='combobox-chips'], [data-slot='multi-select-chips']):has(
@@ -164,6 +198,21 @@
   outline-offset: 2px;
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
+  transition: none;
+}
+
+/* The rich text editor: the frame carries the indicator, not the editable area inside it. */
+[data-slot='rich-text-editor-textbox']:focus-visible {
+  outline: none;
+}
+
+[data-slot='rich-text-editor']:has([data-slot='rich-text-editor-textbox']:focus-visible) {
+  outline: 2px solid var(--focus-ring-color, var(--ring));
+  outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  /* The frame is not :focus-visible itself, so the global rule does not reach it. */
+  transition: none;
 }
 
 /* A focused remove button or tag keeps only its own outline, with no container halo. */
@@ -180,7 +229,33 @@
 
 /* Invalid fields and groups containing one keep a destructive indicator. */
 @media not (forced-colors: active) {
+  /* Also at rest, so leaving focus keeps the same outline colour and nothing interpolates. */
+  [aria-invalid='true'],
+  [data-slot='multi-select-trigger'][data-invalid] {
+    --focus-ring-color: var(--destructive);
+  }
+
+  /* Groups draw the ring, so their rest colour is set directly: a custom property here would
+     leak to a focused neighbour inside the group. */
+  .group\/input-group:has(:is(input, textarea)[aria-invalid='true']):not(
+      :has(.group\/input-group :is(input, textarea)[aria-invalid='true']),
+      :has(:is(input, textarea):focus-visible)
+    ),
+  :is([data-slot='combobox-chips'], [data-slot='multi-select-chips']):has(
+      :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input'])[aria-invalid='true']
+    ):not(
+      :has(:is([data-slot='combobox-chip-input'], [data-slot='multi-select-input']):focus-visible)
+    ),
+  [data-slot='rich-text-editor']:has(
+      [data-slot='rich-text-editor-textbox'][aria-invalid='true']
+    ):not(:has([data-slot='rich-text-editor-textbox']:focus-visible)) {
+    outline-color: var(--destructive);
+  }
+
   [aria-invalid='true']:focus-visible,
+  [data-slot='rich-text-editor']:has(
+    [data-slot='rich-text-editor-textbox'][aria-invalid='true']:focus-visible
+  ),
   [data-slot='multi-select-trigger'][data-invalid]:focus-visible,
   .group\/input-group:has(:is(input, textarea)[aria-invalid='true']:focus-visible):not(
       :has(.group\/input-group :is(input, textarea):focus-visible)
@@ -206,6 +281,20 @@
     :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input']):focus-visible
   ) {
     outline-color: Highlight;
+  }
+
+  /* Tailwind's outline-hidden leaves `2px solid transparent` here, which the system repaints
+     with a visible colour at rest. Nothing is drawn unless the control is :focus-visible, and
+     the rest values equal the focused ones so leaving focus interpolates nothing. Scoped to
+     outline-hidden on purpose: an unlayered rule on every unfocused element would also erase
+     outlines that are not focus rings, such as the file dropzone drag outline. */
+  :where(.outline-hidden:not(:focus-visible)) {
+    outline: 2px none Highlight;
+    outline-offset: 2px;
+  }
+
+  :where([role='menuitem'], [role='option']):not(:focus-visible) {
+    outline-offset: -2px;
   }
 }
 
