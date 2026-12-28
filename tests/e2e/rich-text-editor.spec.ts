@@ -39,37 +39,38 @@ const bubbleFrame = (page: Page) =>
 
 // The menu has settled when its frame has the same box, within half a pixel, on consecutive
 // animation frames. The component carries no test-only marker, so this reads the layout itself.
-// Two frames is enough once the menu is placed; after an edit the plugin repositions once its
-// 100 ms debounce has passed, so that wait counts frames for longer than the debounce lasts.
-const BUBBLE_DEBOUNCE_FRAMES = 14;
-async function expectBubbleSettled(page: Page, frames = 2) {
+// Two frames is enough once the menu is placed. After an edit the plugin repositions once its
+// 100 ms debounce has passed, so that wait also holds the box for 150 ms, whatever the refresh rate.
+const BUBBLE_DEBOUNCE_MS = 150;
+async function expectBubbleSettled(page: Page, minimumMs = 0) {
   await expect
     .poll(
       () =>
         bubbleFrame(page).evaluate(
-          (element, count) =>
+          (element, minimum) =>
             new Promise<boolean>((resolve) => {
               const read = () => {
                 const { x, y, width, height } = element.getBoundingClientRect();
                 return [x, y, width, height];
               };
               const first = read();
-              const step = (left: number) =>
+              const started = performance.now();
+              const step = (frames: number) =>
                 requestAnimationFrame(() => {
                   const now = read();
                   if (!first.every((value, index) => Math.abs(value - now[index]!) <= 0.5)) {
                     resolve(false);
-                  } else if (left === 1) {
+                  } else if (frames <= 1 && performance.now() - started >= minimum) {
                     resolve(true);
                   } else {
-                    step(left - 1);
+                    step(frames - 1);
                   }
                 });
-              step(count);
+              step(2);
             }),
-          frames
+          minimumMs
         ),
-      { message: `the bubble frame keeps one position across ${frames} animation frames` }
+      { message: 'the bubble frame keeps one position across consecutive animation frames' }
     )
     .toBe(true);
 }
@@ -1210,7 +1211,7 @@ for (const base of bases) {
         await expect(menu).toBeVisible();
         // The menu repositions once the debounce after an edit has passed. A press during the move
         // would land on a button that is not there any more, so wait for the frame to settle.
-        await expectBubbleSettled(page, BUBBLE_DEBOUNCE_FRAMES);
+        await expectBubbleSettled(page, BUBBLE_DEBOUNCE_MS);
         const italicButton = menu.getByRole('button', { name: 'Italic' });
         await italicButton.click();
         await expect(italicButton).toHaveAttribute('aria-pressed', 'true');
