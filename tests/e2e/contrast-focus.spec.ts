@@ -272,7 +272,12 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
 
 // Focuses `control` right after a keyboard press and reads `measured`'s outline in the same
 // frame and in the next one, so a fading ring shows up as a partial value or a transition.
-async function firstFrame(page: Page, control: Locator, measured: Locator) {
+async function firstFrame(
+  page: Page,
+  control: Locator,
+  measured: Locator,
+  colorVariable = '--ring'
+) {
   // Keyboard modality first, so the programmatic focus below is :focus-visible.
   await page.keyboard.press('Tab');
   await control.evaluate((element) => (element as HTMLElement).blur());
@@ -310,14 +315,14 @@ async function firstFrame(page: Page, control: Locator, measured: Locator) {
       }),
     handle
   );
-  const ring = await page.evaluate(() => {
+  const ring = await page.evaluate((variable) => {
     const probe = document.createElement('div');
-    probe.style.color = 'var(--ring)';
+    probe.style.color = `var(${variable})`;
     document.body.append(probe);
     const value = getComputedStyle(probe).color;
     probe.remove();
     return value;
-  });
+  }, colorVariable);
   expect(result.now.style).toBe('solid');
   expect(result.now.width).toBe('2px');
   expect(result.now.offset).toBe('2px');
@@ -421,6 +426,37 @@ test('the ring is gone on the first frame after Tab moves focus away', async ({ 
     expect(frame.running.filter((property) => property.startsWith('outline'))).toEqual([]);
   }
 });
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    for (const invalid of [false, true]) {
+      test(`the ${invalid ? 'invalid ' : ''}rich text editor frame ring is instant on ${base} with ${reducedMotion}`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion });
+        await page.goto(`/e2e/rich-text-editor/${base}`, { waitUntil: 'load' });
+        await expect(page.getByText('Loading editor…')).toHaveCount(0);
+        const frame = page.locator('[data-slot="rich-text-editor"]').first();
+        const textbox = frame.locator('[data-slot="rich-text-editor-textbox"]');
+        await expect(textbox).toBeVisible();
+        await textbox.evaluate(
+          (element, flag) => element.setAttribute('aria-invalid', String(flag)),
+          invalid
+        );
+        await firstFrame(page, textbox, frame, invalid ? '--destructive' : '--ring');
+        // Leaving: the frame keeps the focused colour and nothing interpolates.
+        const focused = await frame.evaluate((element) => getComputedStyle(element).outlineColor);
+        await textbox.focus();
+        await recordAfter(frame, 'focusout');
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        const exit = await readFrame(page);
+        expect(exit.outlineStyle).toBe('none');
+        expect(exit.outlineColor).toBe(focused);
+        expect(exit.running.filter((property) => property.startsWith('outline'))).toEqual([]);
+      });
+    }
+  }
+}
 
 for (const base of ['base', 'radix', 'aria'] as const) {
   test(`an invalid group keeps its destructive ring colour when focus leaves on ${base}`, async ({
