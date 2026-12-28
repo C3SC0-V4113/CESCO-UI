@@ -246,6 +246,52 @@ describe.each(bases)('%s character count', (_name, parts) => {
     expect(editable.textContent).toBe('abc');
   });
 
+  it('keeps a cluster whole when its parts have different marks', async () => {
+    render(<CountHarness parts={parts} limit={4} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await type(editable, 'ab');
+    await act(async () => {
+      const { schema } = editor;
+      const bold = schema.marks.bold!.create();
+      // A bold thumb and its plain skin tone are one character: 2 + 2 + 2 is over 4 by two.
+      const line = schema.nodes.paragraph!.create(null, [
+        schema.text('\u{1F44D}', [bold]),
+        schema.text('\u{1F3FD}'),
+      ]);
+      editor.view.dispatch(
+        editor.state.tr
+          .replaceSelection(new Slice(Fragment.from(line), 1, 1))
+          .setMeta('paste', true)
+      );
+    });
+    expect(editable.textContent).toBe('ab');
+  });
+
+  it('applies the limit when an IME composition ends, not step by step', async () => {
+    render(<CountHarness parts={parts} limit={3} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await type(editable, 'ab');
+    await act(async () => {
+      editable.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    });
+    // The preedit letter is replaced by the converted text, which is over the limit by one.
+    await act(async () => {
+      editor.commands.insertContent('k');
+    });
+    await act(async () => {
+      editor.chain().deleteRange({ from: 3, to: 4 }).insertContent('\u304B\u306A').run();
+    });
+    expect(editable.textContent).toBe('ab\u304B\u306A');
+    await act(async () => {
+      editable.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      await wait(150);
+    });
+    // The end is cut to the limit, so no Latin letter is left behind.
+    expect(editable.textContent).toBe('ab\u304B');
+  });
+
   it('cuts a pasted block selection by its text, not by positions', async () => {
     render(<CountHarness parts={parts} limit={1} />);
     const editable = await textbox();

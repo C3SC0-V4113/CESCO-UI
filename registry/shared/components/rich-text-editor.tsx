@@ -267,16 +267,18 @@ function exceedsLimit(editor: Editor, before: ProseMirrorNode, after: ProseMirro
 }
 
 /**
- * Cuts the end of a pasted range by `over` units of text, never inside a grapheme cluster. The
- * extension cuts by document position instead, which splits a surrogate pair and, across blocks,
- * counts the block boundaries as text.
+ * Cuts the end of a pasted range by `over` units of text, never inside a grapheme cluster, also
+ * when the cluster spans text nodes with different marks. The extension cuts by document position
+ * instead, which splits a surrogate pair and, across blocks, counts the block boundaries as text.
+ * Blocks that start before `origin` are never removed whole.
  */
-function cutPastedText(tr: Transaction, over: number) {
+function cutPastedText(tr: Transaction, over: number, origin?: number) {
   const end = tr.selection.$head.pos;
   const texts: { pos: number; text: string }[] = [];
   tr.doc.nodesBetween(0, end, (node, pos) => {
     if (node.isText) texts.push({ pos, text: (node.text ?? '').slice(0, Math.max(0, end - pos)) });
   });
+  const first = origin ?? (tr.steps[0] as { from?: number } | undefined)?.from ?? 0;
   let remaining = over;
   let from = end;
   for (let index = texts.length - 1; index >= 0 && remaining > 0; index -= 1) {
@@ -285,19 +287,34 @@ function cutPastedText(tr: Transaction, over: number) {
       from = pos;
       remaining -= text.length;
     } else {
-      from = pos + richTextGraphemeBoundary(text, text.length - remaining);
+      from = pos + text.length - remaining;
       remaining = 0;
     }
   }
   if (from >= end) return;
+  // The cut lands on a boundary of the text of the whole block, so a cluster made of nodes with
+  // different marks (a bold emoji and its plain skin tone) stays whole. It never reaches back into
+  // text that was there before the paste.
+  const $cut = tr.doc.resolve(from);
+  if ($cut.parent.isTextblock) {
+    const before = $cut.parent.textBetween(0, $cut.parentOffset, undefined, '\ufffc');
+    const after = $cut.parent.textBetween(
+      $cut.parentOffset,
+      $cut.parent.content.size,
+      undefined,
+      '\ufffc'
+    );
+    const boundary = richTextGraphemeBoundary(before + after, before.length);
+    const moved = from - (before.length - boundary);
+    if (boundary < before.length && moved >= first) from = moved;
+  }
   // Blocks the paste created are removed whole: a range that ends inside one leaves it empty. A
   // block that was already there (the paragraph the paste started in) keeps its place.
-  const origin = (tr.steps[0] as { from?: number } | undefined)?.from ?? 0;
   const $from = tr.doc.resolve(from);
   const $end = tr.doc.resolve(end);
-  const start = $from.parentOffset === 0 && $from.depth > 0 && $from.before() >= origin;
+  const start = $from.parentOffset === 0 && $from.depth > 0 && $from.before() >= first;
   const stop =
-    $end.parentOffset === $end.parent.content.size && $end.depth > 0 && $end.before() >= origin;
+    $end.parentOffset === $end.parent.content.size && $end.depth > 0 && $end.before() >= first;
   tr.deleteRange(start ? $from.before() : from, stop ? $end.after() : end);
 }
 
@@ -329,9 +346,58 @@ const PasteWithinLimit = Extension.create({
           return storage.characters({ node: tr.doc }) <= COUNT_BASELINE;
         },
       }),
+      compositionWithinLimit(editor),
     ];
   },
 });
+
+/**
+ * An IME composition is not cut step by step: every preedit step would be refused at the limit and
+ * the letter typed before the conversion (the Latin `k` of か) would stay. The limit is applied
+ * once the composition has ended, to the text it produced: in characters the end is cut, in words
+ * the composed text is dropped. A document that was already over the limit is left alone.
+ */
+function compositionWithinLimit(editor: Editor) {
+  let startedAt: number | null = null;
+  return new Plugin({
+    key: new PluginKey('richTextCompositionWithinLimit'),
+    props: {
+      handleDOMEvents: {
+        compositionstart: (view) => {
+          const storage = countStorage(editor);
+          const over = storage
+            ? storage.characters({ node: view.state.doc }) > COUNT_BASELINE
+            : true;
+          startedAt = over ? null : view.state.selection.from;
+          return false;
+        },
+        compositionend: (view) => {
+          const from = startedAt;
+          startedAt = null;
+          if (from === null) return false;
+          // The view reads the composed text a moment after the event, once it has settled.
+          setTimeout(() => {
+            if (editor.isDestroyed || view.composing) return;
+            const storage = countStorage(editor);
+            if (!storage) return;
+            const size = storage.characters({ node: view.state.doc });
+            if (size <= COUNT_BASELINE) return;
+            const tr = view.state.tr;
+            const head = tr.selection.$head.pos;
+            if (countModes.get(storage) !== 'words') {
+              cutPastedText(tr, size - COUNT_BASELINE, Number.POSITIVE_INFINITY);
+            }
+            if (storage.characters({ node: tr.doc }) > COUNT_BASELINE && from < head) {
+              tr.delete(from, head);
+            }
+            if (tr.docChanged) view.dispatch(tr);
+          }, 50);
+          return false;
+        },
+      },
+    },
+  });
+}
 
 const refusedByLimit = new WeakSet<Editor>();
 
@@ -425,8 +491,13 @@ function applyCountConfig(editor: Editor, config: CountConfig) {
   countModes.set(storage, config.mode);
   const limit = config.limit !== null && config.limit > 0 ? config.limit : null;
   const shift = limit === null ? 0 : COUNT_BASELINE - limit;
-  storage.characters = (options) =>
-    (config.mode === 'words' ? storage.words(options) : original(options)) + shift;
+  storage.characters = (options) => {
+    const measure = config.mode === 'words' ? storage.words(options) : original(options);
+    // The extension asks about a candidate document when it filters a transaction. During an IME
+    // composition it is told the document fits, and the limit is applied when the composition ends.
+    const composing = !!options?.node && !editor.isDestroyed && editor.view.composing;
+    return composing ? measure : measure + shift;
+  };
 }
 
 /** The canonical value: `''` for a document without content, otherwise the editor's HTML. */
