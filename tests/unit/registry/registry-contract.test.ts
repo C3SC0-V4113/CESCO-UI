@@ -11,6 +11,7 @@ const ICON_LIBRARIES = ['lucide', 'tabler', 'hugeicons', 'phosphor', 'remixicon'
 type RegistryItem = {
   name: string;
   type: string;
+  dependencies?: string[];
   files?: { path: string; type: string; target?: string }[];
 };
 const registry = JSON.parse(readFileSync(path.join(root, 'registry.json'), 'utf8')) as {
@@ -81,5 +82,42 @@ describe.each(registry.items)('registry item $name', (item) => {
       )
     );
     expect(withRawColors).toEqual([]);
+  });
+});
+
+describe('rich-text-editor engine dependencies', () => {
+  const item = registry.items.find(({ name }) => name === 'rich-text-editor');
+  const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as {
+    dependencies: Record<string, string>;
+  };
+  const tiptap = (item?.dependencies ?? []).filter((name) => name.startsWith('@tiptap/'));
+
+  it('pins every direct Tiptap package to one exact version', () => {
+    expect(tiptap.length).toBeGreaterThanOrEqual(12);
+    const versions = new Set(tiptap.map((name) => name.slice(name.lastIndexOf('@') + 1)));
+    expect(versions.size).toBe(1);
+    expect([...versions][0]).toMatch(/^\d+\.\d+\.\d+$/);
+    // Tiptap pins its own packages to each other, so core and pm are direct dependencies too.
+    for (const required of ['@tiptap/core', '@tiptap/pm', '@tiptap/react', '@tiptap/extensions']) {
+      expect(tiptap.some((name) => name.startsWith(`${required}@`))).toBe(true);
+    }
+  });
+
+  it('matches the versions the app installs, with no range', () => {
+    for (const entry of tiptap) {
+      const name = entry.slice(0, entry.lastIndexOf('@'));
+      expect(manifest.dependencies[name]).toBe(entry.slice(entry.lastIndexOf('@') + 1));
+    }
+  });
+
+  it('ships no starter kit, private, collaboration, markdown or client sanitizer package', () => {
+    const all = [...(item?.dependencies ?? []), ...Object.keys(manifest.dependencies)];
+    expect(
+      all.filter((name) =>
+        /starter-kit|@tiptap-pro|collaboration|extension-markdown|@tiptap\/markdown|sanitize|dompurify/i.test(
+          name
+        )
+      )
+    ).toEqual([]);
   });
 });

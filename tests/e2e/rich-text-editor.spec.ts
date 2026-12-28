@@ -1,0 +1,453 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const bases = [
+  { id: 'base', label: 'Base UI' },
+  { id: 'radix', label: 'Radix' },
+  { id: 'aria', label: 'React Aria' },
+] as const;
+
+async function openScenarios(page: Page, base: string) {
+  await page.goto(`/e2e/rich-text-editor/${base}`, { waitUntil: 'load' });
+  // Every editor is ready once its shell has been replaced by the editable area.
+  await expect(page.getByText('Loading editor…')).toHaveCount(0);
+  await expect(page.getByTestId('native-ready')).toHaveText('true');
+}
+
+function section(page: Page, name: string) {
+  return page.getByRole('region', { name, exact: true });
+}
+
+async function paste(target: Locator, data: Record<string, string>) {
+  await target.evaluate((element, entries) => {
+    const transfer = new DataTransfer();
+    for (const [type, value] of Object.entries(entries)) transfer.setData(type, value);
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: transfer });
+    element.dispatchEvent(event);
+  }, data);
+}
+
+for (const base of bases) {
+  test.describe(`rich text editor on ${base.label}`, () => {
+    test('types, applies formats with shortcuts and reports pressed state', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const basic = section(page, 'Basic');
+      const textbox = basic.getByRole('textbox', { name: 'Basic' });
+      await expect(textbox).toHaveAttribute('aria-multiline', 'true');
+      await textbox.click();
+      await page.keyboard.type('Hello world');
+      await expect(textbox).toHaveText('Hello world');
+      await expect(basic.getByTestId('basic-value')).toHaveText('<p>Hello world</p>');
+
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('ControlOrMeta+b');
+      await expect(textbox.locator('strong')).toHaveText('Hello world');
+      await expect(basic.getByRole('button', { name: 'Bold' })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+      await expect(basic.getByRole('button', { name: 'Italic' })).toHaveAttribute(
+        'aria-pressed',
+        'false'
+      );
+      await page.keyboard.press('ControlOrMeta+i');
+      await page.keyboard.press('ControlOrMeta+u');
+      await page.keyboard.press('ControlOrMeta+Shift+s');
+      for (const tag of ['strong', 'em', 'u', 's']) {
+        await expect(textbox.locator(tag)).toHaveText('Hello world');
+      }
+      for (const name of ['Bold', 'Italic', 'Underline', 'Strikethrough']) {
+        await expect(basic.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+      }
+      await page.keyboard.press('ControlOrMeta+b');
+      await expect(textbox.locator('strong')).toHaveCount(0);
+      await expect(basic.getByRole('button', { name: 'Bold' })).toHaveAttribute(
+        'aria-pressed',
+        'false'
+      );
+      // Code excludes the other formats, so it replaces them instead of stacking.
+      await page.keyboard.press('ControlOrMeta+e');
+      await expect(textbox.locator('code')).toHaveText('Hello world');
+      await expect(basic.getByRole('button', { name: 'Code' })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+
+    test('moves through the toolbar with one tab stop and arrow keys', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const basic = section(page, 'Basic');
+      const toolbar = basic.getByRole('toolbar', { name: 'Text formatting' });
+      const textbox = basic.getByRole('textbox', { name: 'Basic' });
+      await basic.getByRole('button', { name: 'Before basic' }).focus();
+      await page.keyboard.press('Tab');
+      await expect(toolbar.getByRole('button', { name: 'Bold' })).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(toolbar.getByRole('button', { name: 'Italic' })).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(toolbar.getByRole('button', { name: 'Underline' })).toBeFocused();
+      await page.keyboard.press('ArrowLeft');
+      await expect(toolbar.getByRole('button', { name: 'Italic' })).toBeFocused();
+      // A single tab stop: Tab leaves the toolbar for the text, not the next button.
+      await page.keyboard.press('Tab');
+      await expect(textbox).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(basic.getByRole('button', { name: 'After basic' })).toBeFocused();
+      // Undo and Redo have nothing to do, so the arrows skip them.
+      await toolbar.getByRole('button', { name: 'Code' }).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(toolbar.getByRole('button', { name: /^(Undo|Redo)$/ })).toHaveCount(2);
+      await expect(toolbar.locator(':focus')).toHaveCount(1);
+      await expect(toolbar.locator(':focus')).not.toHaveAccessibleName(/^(Undo|Redo)$/);
+    });
+
+    test('keeps focus and selection on the toolbar, and Escape returns to the text', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const basic = section(page, 'Basic');
+      const textbox = basic.getByRole('textbox', { name: 'Basic' });
+      await textbox.click();
+      await page.keyboard.type('Select me');
+      await page.keyboard.press('ControlOrMeta+a');
+      const bold = basic.getByRole('button', { name: 'Bold' });
+      await bold.focus();
+      await page.keyboard.press('Enter');
+      await expect(bold).toBeFocused();
+      await expect(textbox.locator('strong')).toHaveText('Select me');
+      await expect(bold).toHaveAttribute('aria-pressed', 'true');
+      // The same selection is still there for the next action.
+      await page.keyboard.press('Space');
+      await expect(textbox.locator('strong')).toHaveCount(0);
+      await expect(bold).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(textbox.locator('strong')).toHaveText('Select me');
+      await page.keyboard.press('Escape');
+      await expect(textbox).toBeFocused();
+      await page.keyboard.type('!');
+      await expect(textbox).toHaveText('!');
+    });
+
+    test('undoes and redoes, and hands focus to the text when history runs out', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const basic = section(page, 'Basic');
+      const textbox = basic.getByRole('textbox', { name: 'Basic' });
+      const undo = basic.getByRole('button', { name: 'Undo' });
+      const redo = basic.getByRole('button', { name: 'Redo' });
+      await expect(undo).toBeDisabled();
+      await textbox.click();
+      await page.keyboard.type('abc');
+      await expect(undo).toBeEnabled();
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(basic.getByTestId('basic-value')).toHaveText('');
+      await expect(redo).toBeEnabled();
+      await page.keyboard.press('ControlOrMeta+Shift+z');
+      await expect(textbox).toHaveText('abc');
+      await undo.focus();
+      await page.keyboard.press('Enter');
+      await expect(textbox).toHaveText('');
+      await expect(undo).toBeDisabled();
+      await expect(textbox).toBeFocused();
+      await redo.click();
+      await expect(textbox).toHaveText('abc');
+    });
+
+    test('renders no button and ignores the shortcut for a feature that is off', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const paste = section(page, 'Paste');
+      await expect(paste.getByRole('button', { name: 'Bold' })).toHaveCount(1);
+      await expect(paste.getByRole('button', { name: 'Italic' })).toHaveCount(0);
+      const textbox = paste.getByRole('textbox', { name: 'Paste' });
+      await textbox.click();
+      await page.keyboard.type('ab');
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('ControlOrMeta+i');
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(textbox.locator('em')).toHaveCount(0);
+      await expect(textbox).toHaveText('ab');
+      await page.keyboard.press('ControlOrMeta+b');
+      await expect(textbox.locator('strong')).toHaveText('ab');
+    });
+
+    test('keeps the caret when a controlled value echoes and applies an external value', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const echo = section(page, 'Echo');
+      const textbox = echo.getByRole('textbox', { name: 'Echo' });
+      await expect(textbox).toHaveText('abcdef');
+      await textbox.click();
+      // Not Home: right after a focus ProseMirror treats a caret at the start as the browser's reset.
+      await page.keyboard.press('End');
+      for (let index = 0; index < 3; index += 1) await page.keyboard.press('ArrowLeft');
+      await page.keyboard.type('XY');
+      await expect(echo.getByTestId('echo-value')).toHaveText('<p>abcXYdef</p>');
+      await page.keyboard.type('Z');
+      await expect(echo.getByTestId('echo-value')).toHaveText('<p>abcXYZdef</p>');
+      await expect(echo.getByTestId('echo-calls')).toHaveText('3');
+      await echo.getByRole('button', { name: 'Set external value' }).click();
+      await expect(textbox).toHaveText('external');
+      // An external value is not an edit, so it is not reported back.
+      await expect(echo.getByTestId('echo-calls')).toHaveText('3');
+    });
+
+    test('submits and resets natively, and a reset starts a new history', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const form = section(page, 'Native form');
+      const textbox = form.getByRole('textbox', { name: 'Native' });
+      await form.getByRole('button', { name: 'Submit native' }).click();
+      await expect(form.getByTestId('native-submitted')).toHaveText(
+        JSON.stringify([['notes', '<p>default</p>']])
+      );
+      await textbox.click();
+      await page.keyboard.press('ControlOrMeta+End');
+      await page.keyboard.type(' more');
+      await form.getByRole('button', { name: 'Submit native' }).click();
+      await expect(form.getByTestId('native-submitted')).toHaveText(
+        JSON.stringify([['notes', '<p>default more</p>']])
+      );
+      await expect(form.getByRole('button', { name: 'Undo' })).toBeEnabled();
+      await form.getByRole('button', { name: 'Reset native' }).click();
+      await expect(textbox).toHaveText('default');
+      await expect(form.getByTestId('native-value')).toHaveText('<p>default</p>');
+      await expect(form.getByRole('button', { name: 'Undo' })).toBeDisabled();
+      await textbox.click();
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(textbox).toHaveText('default');
+    });
+
+    test('resets and submits through an external form, a replaced owner and a late one', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const external = section(page, 'External form');
+      const textbox = external.getByRole('textbox', { name: 'External' });
+      const submitted = external.getByTestId('external-submitted');
+      await external.getByRole('button', { name: 'Submit form A' }).click();
+      await expect(submitted).toHaveText('form-a:[["notes","<p>external default</p>"]]');
+      await textbox.click();
+      await page.keyboard.press('ControlOrMeta+End');
+      await page.keyboard.type(' edited');
+      await expect(textbox).toHaveText('external default edited');
+      await external.getByRole('button', { name: 'Reset form A' }).click();
+      await expect(textbox).toHaveText('external default');
+
+      // A replaced owner: only the new form resets the field.
+      await external.getByRole('button', { name: 'Use form B' }).click();
+      await textbox.click();
+      await page.keyboard.press('ControlOrMeta+End');
+      await page.keyboard.type(' again');
+      await external.getByRole('button', { name: 'Reset form A' }).click();
+      await expect(textbox).toHaveText('external default again');
+      await external.getByRole('button', { name: 'Submit form B' }).click();
+      await expect(submitted).toHaveText('form-b:[["notes","<p>external default again</p>"]]');
+      await external.getByRole('button', { name: 'Reset form B' }).click();
+      await expect(textbox).toHaveText('external default');
+
+      // A late owner: the id names no form until it is added.
+      await external.getByRole('button', { name: 'Use late form' }).click();
+      await external.getByRole('button', { name: 'Add late form' }).click();
+      await textbox.click();
+      await page.keyboard.press('ControlOrMeta+End');
+      await page.keyboard.type('!');
+      await external.getByRole('button', { name: 'Submit late form' }).click();
+      await expect(submitted).toHaveText('late-form:[["notes","<p>external default!</p>"]]');
+      await external.getByRole('button', { name: 'Reset late form' }).click();
+      await expect(textbox).toHaveText('external default');
+    });
+
+    test('omits a disabled editor from a submit and keeps a read-only one', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const states = page.getByRole('form', { name: 'States' });
+      const disabled = states.getByRole('textbox', { name: 'Disabled editor' });
+      const readOnly = states.getByRole('textbox', { name: 'Read-only editor' });
+      await expect(disabled).toHaveAttribute('aria-disabled', 'true');
+      await expect(disabled).toHaveAttribute('contenteditable', 'false');
+      await disabled.focus();
+      await expect(disabled).not.toBeFocused();
+      await expect(readOnly).toHaveAttribute('aria-readonly', 'true');
+      await readOnly.focus();
+      await expect(readOnly).toBeFocused();
+      await page.keyboard.type('zzz');
+      await expect(readOnly).toHaveText('read only text');
+      await readOnly.selectText();
+      expect((await page.evaluate(() => window.getSelection()?.toString()))?.trim()).toBe(
+        'read only text'
+      );
+      for (const button of await states.getByRole('button', { name: 'Bold' }).all()) {
+        await expect(button).toBeDisabled();
+      }
+      await states.getByRole('button', { name: 'Submit states' }).click();
+      await expect(states.getByTestId('states-submitted')).toHaveText(
+        JSON.stringify([['readonly-notes', '<p>read only text</p>']])
+      );
+    });
+
+    test('keeps only what the schema and the enabled features allow when pasting', async ({
+      page,
+    }) => {
+      await openScenarios(page, base.id);
+      const pasteSection = section(page, 'Paste');
+      const textbox = pasteSection.getByRole('textbox', { name: 'Paste' });
+      await textbox.click();
+      await paste(textbox, {
+        'text/html':
+          '<h1 onclick="x()">Title</h1><p style="color:red"><strong>bold</strong> <em>italic</em> <a href="javascript:alert(1)">link</a><img src="x" onerror="alert(1)"></p><script>alert(1)</script><table><tr><td>cell</td></tr></table>',
+        'text/plain': 'Title bold italic link cell',
+      });
+      const value = pasteSection.getByTestId('paste-value');
+      await expect(value).toContainText('<strong>bold</strong>');
+      await expect(textbox).toContainText('Title');
+      await expect(textbox).toContainText('italic');
+      await expect(textbox).toContainText('cell');
+      await expect(
+        textbox.locator('h1, em, a, img, script, table, [style], [onclick]')
+      ).toHaveCount(0);
+      const html = (await value.textContent()) ?? '';
+      expect(html).not.toMatch(/<(h1|em|a|img|script|table)\b|style=|onclick|javascript:/);
+      // Plain text pasted over a selection becomes paragraphs.
+      await page.keyboard.press('ControlOrMeta+a');
+      await paste(textbox, { 'text/plain': 'one\ntwo' });
+      await expect(textbox.locator('p')).toHaveCount(2);
+    });
+
+    test('reports blur only when focus leaves the whole widget', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const blur = section(page, 'Blur');
+      const textbox = blur.getByRole('textbox', { name: 'Blur' });
+      await textbox.click();
+      await page.keyboard.press('Shift+Tab');
+      // Which button gets focus is up to the toolbar. It must be one of its buttons.
+      await expect(blur.getByRole('toolbar').locator(':focus')).toHaveCount(1);
+      await expect(blur.getByTestId('blur-count')).toHaveText('0');
+      await page.keyboard.press('Tab');
+      await expect(textbox).toBeFocused();
+      await expect(blur.getByTestId('blur-count')).toHaveText('0');
+      await blur.getByRole('button', { name: 'Outside blur' }).click();
+      await expect(blur.getByTestId('blur-count')).toHaveText('1');
+    });
+
+    test('renders a shell before hydration and hydrates without warnings', async ({ page }) => {
+      const problems: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error' || message.type() === 'warning') {
+          problems.push(message.text());
+        }
+      });
+      page.on('pageerror', (error) => problems.push(error.message));
+      await page.route('**/_next/static/**/*.js', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        await route.continue();
+      });
+      await page.goto(`/e2e/rich-text-editor/${base.id}`, { waitUntil: 'commit' });
+      const shell = page.locator('[data-slot="rich-text-editor-shell"]').first();
+      await expect(shell).toBeVisible();
+      await expect(shell).toHaveText('Loading editor…');
+      // No editable-looking surface and no formatting state before the editor exists.
+      await expect(page.getByRole('textbox')).toHaveCount(0);
+      await expect(page.getByRole('textbox', { name: 'Basic' })).toBeVisible();
+      await expect(page.getByTestId('native-ready')).toHaveText('true');
+      expect(problems).toEqual([]);
+    });
+
+    test('shows a shortcut in the tooltip and names the button on its own', async ({ page }) => {
+      await openScenarios(page, base.id);
+      const basic = section(page, 'Basic');
+      const bold = basic.getByRole('button', { name: 'Bold' });
+      await expect(bold).toHaveAttribute('aria-keyshortcuts', /^(Control|Meta)\+B$/);
+      await basic.getByRole('button', { name: 'Before basic' }).focus();
+      await page.keyboard.press('Tab');
+      await expect(bold).toBeFocused();
+      const tooltip = page.locator('[data-slot="tooltip-content"]');
+      await expect(tooltip).toContainText('Bold');
+      await expect(tooltip).toContainText(/(Ctrl|⌘)\+B/);
+    });
+  });
+}
+
+test.describe('rich text editor with form libraries', () => {
+  for (const library of [
+    { id: 'rhf', name: 'RHF notes', form: 'React Hook Form', button: 'Submit RHF' },
+    { id: 'tanstack', name: 'TanStack notes', form: 'TanStack Form', button: 'Submit TanStack' },
+    { id: 'formisch', name: 'Formisch notes', form: 'Formisch', button: 'Submit Formisch' },
+  ] as const) {
+    test(`${library.form} gets a string, touched, an error and focus`, async ({ page }) => {
+      await page.goto('/e2e/rich-text-editor/forms', { waitUntil: 'load' });
+      const form = page.getByRole('form', { name: library.form });
+      const textbox = form.getByRole('textbox', { name: library.name });
+      await expect(textbox).toBeVisible();
+      const state = form.getByTestId(`${library.id}-state`);
+      await expect(state).toHaveText(/^untouched\|/);
+      await form.getByRole('button', { name: library.button }).click();
+      await expect(state).toContainText('Notes are required.');
+      await expect(textbox).toHaveAttribute('aria-invalid', 'true');
+      await expect(textbox).toBeFocused();
+      await page.keyboard.type('Hello');
+      await expect(state).not.toContainText('Notes are required.');
+      await form.getByRole('button', { name: library.button }).click();
+      await expect(form.getByTestId(`${library.id}-submitted`)).toHaveText('<p>Hello</p>');
+      // Touched needs a blur of the whole widget.
+      await page.locator('body').click({ position: { x: 1, y: 1 } });
+      await expect(state).toContainText('touched|');
+    });
+  }
+});
+
+for (const base of bases) {
+  test(`the ${base.label} docs example hydrates into a working editor`, async ({ page }) => {
+    await page.goto(`/components/${base.id}/rich-text-editor`, { waitUntil: 'domcontentloaded' });
+    const preview = page.locator('#preview');
+    await expect(preview.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    const textbox = preview.getByRole('textbox', { name: 'Notes' });
+    await textbox.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('ControlOrMeta+b');
+    await expect(textbox.locator('strong')).toHaveCount(1);
+  });
+}
+
+test.describe('the editor chunk', () => {
+  // Bodies of the scripts a page loads that contain the editor's engine.
+  async function engineScripts(page: Page, path: string, hasEditor: boolean) {
+    const found: string[] = [];
+    const pending: Promise<void>[] = [];
+    page.on('response', (response) => {
+      if (!/\/_next\/static\/.*\.js/.test(response.url())) return;
+      pending.push(
+        response
+          .text()
+          .then((body) => {
+            if (body.includes('ProseMirror')) found.push(response.url());
+          })
+          .catch(() => {})
+      );
+    });
+    await page.goto(path, { waitUntil: 'load' });
+    await expect(page.locator('#preview [data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    // The lazy chunk is requested while the preview renders, so wait for the editor itself.
+    if (hasEditor) await expect(page.locator('#preview').getByRole('textbox')).toBeVisible();
+    await Promise.all(pending);
+    return found;
+  }
+
+  test('loads on its own docs page', async ({ page }) => {
+    // The positive control: without it a renamed or minified chunk would pass the next test.
+    expect(
+      (await engineScripts(page, '/components/base/rich-text-editor', true)).length
+    ).toBeGreaterThan(0);
+  });
+
+  test('does not load on the docs page of another component', async ({ page }) => {
+    expect(await engineScripts(page, '/components/base/copy-button', false)).toEqual([]);
+  });
+});
