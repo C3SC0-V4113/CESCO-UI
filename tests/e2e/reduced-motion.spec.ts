@@ -417,3 +417,46 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     });
   }
 }
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`${base} rich text editor link popover does not move with reduced motion and stays anchored`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const blocks = page.getByRole('region', { name: 'Blocks', exact: true });
+    await blocks.getByRole('textbox', { name: 'Blocks' }).click();
+    const trigger = blocks.getByRole('button', { name: 'Link' });
+    await trigger.click();
+    const popup = page.locator('[data-slot="popover-content"]');
+    await expect(popup).toBeVisible();
+    await expectNoMovement(popup);
+    // A modal popover hides the rest of the page from the accessibility tree, so find it by slot.
+    await expectAnchored(blocks.locator('[data-slot="rich-text-editor-link"]'), popup);
+  });
+
+  test(`${base} rich text editor link popover keeps a short entrance when motion is allowed`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const blocks = page.getByRole('region', { name: 'Blocks', exact: true });
+    await blocks.getByRole('textbox', { name: 'Blocks' }).click();
+    await blocks.getByRole('button', { name: 'Link' }).click();
+    const popup = page.locator('[data-slot="popover-content"]');
+    await expect(popup).toBeVisible();
+    const longest = await popup.evaluate((element) =>
+      Math.max(
+        ...getComputedStyle(element)
+          .animationDuration.split(',')
+          .map((value) => Number.parseFloat(value) * (value.trim().endsWith('ms') ? 1 : 1000))
+      )
+    );
+    expect(longest).toBeLessThanOrEqual(200);
+    // The toolbar buttons and the block toggles never animate their state.
+    const heading = blocks.getByRole('button', { name: 'Heading 1' });
+    await expect(heading).toHaveCSS('animation-name', 'none');
+  });
+}

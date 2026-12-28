@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -10,6 +11,18 @@ import type * as BaseParts from '@/registry/bases/base/rich-text-editor/rich-tex
 export type Parts = typeof BaseParts;
 
 const ALL = ['bold', 'italic', 'underline', 'strike', 'code', 'history'] as const;
+
+const STATE_FEATURES = [...ALL, 'link'] as const;
+
+const BLOCK_FEATURES = [
+  'bold',
+  'history',
+  'heading',
+  'bulletList',
+  'orderedList',
+  'blockquote',
+  'link',
+] as const;
 
 function Value({ parts, id }: { parts: Parts; id: string }) {
   const state = parts.useRichTextEditor();
@@ -66,7 +79,7 @@ function Basic({ parts }: { parts: Parts }) {
 
 function Echo({ parts }: { parts: Parts }) {
   const { RichTextEditorRoot, RichTextEditorContent } = parts;
-  const [value, setValue] = useState('<p>abcdef</p>');
+  const [value, setValue] = useState('');
   const [calls, setCalls] = useState(0);
   return (
     <section aria-label="Echo" className="space-y-1">
@@ -87,6 +100,7 @@ function Echo({ parts }: { parts: Parts }) {
       <output data-testid="echo-value" className="block text-xs break-all">
         {value}
       </output>
+      {/* HTML input on purpose: an external value replaces the document without an echo */}
       <Button type="button" onClick={() => setValue('<p>external</p>')}>
         Set external value
       </Button>
@@ -107,6 +121,7 @@ function NativeForm({ parts }: { parts: Parts }) {
       <form onSubmit={handleSubmit} data-testid="native-form">
         <Field>
           <FieldLabel id="native-label">Native</FieldLabel>
+          {/* HTML input on purpose: reset must restore this defaultValue */}
           <RichTextEditorRoot features={ALL} defaultValue="<p>default</p>" onReadyChange={setReady}>
             <FullToolbar parts={parts} />
             <RichTextEditorContent aria-labelledby="native-label" />
@@ -144,6 +159,7 @@ function External({ parts }: { parts: Parts }) {
     <section aria-label="External form" className="space-y-1">
       <Field>
         <FieldLabel id="external-label">External</FieldLabel>
+        {/* HTML input on purpose: reset through an external form owner restores this defaultValue */}
         <RichTextEditorRoot features={['bold']} defaultValue="<p>external default</p>">
           <RichTextEditorContent aria-labelledby="external-label" />
           <RichTextEditorInput name="notes" form={owner} />
@@ -191,7 +207,13 @@ function States({ parts }: { parts: Parts }) {
   const sections: [string, ReactNode][] = [
     [
       'Disabled',
-      <RichTextEditorRoot key="d" features={ALL} disabled defaultValue="<p>disabled text</p>">
+      // HTML input on purpose: a disabled editor cannot be typed into
+      <RichTextEditorRoot
+        key="d"
+        features={STATE_FEATURES}
+        disabled
+        defaultValue='<p>disabled text <a href="https://example.com/disabled">disabled link</a></p>'
+      >
         <FullToolbar parts={parts} />
         <RichTextEditorContent aria-label="Disabled editor" />
         <RichTextEditorInput name="disabled-notes" />
@@ -199,7 +221,13 @@ function States({ parts }: { parts: Parts }) {
     ],
     [
       'Read-only',
-      <RichTextEditorRoot key="r" features={ALL} readOnly defaultValue="<p>read only text</p>">
+      <RichTextEditorRoot
+        key="r"
+        features={STATE_FEATURES}
+        readOnly
+        // HTML input on purpose: a read-only editor cannot be typed into
+        defaultValue="<p>read only text</p>"
+      >
         <FullToolbar parts={parts} />
         <RichTextEditorContent aria-label="Read-only editor" />
         <RichTextEditorInput name="readonly-notes" />
@@ -230,6 +258,51 @@ function States({ parts }: { parts: Parts }) {
   );
 }
 
+function Blocks({ parts }: { parts: Parts }) {
+  const {
+    RichTextEditorRoot,
+    RichTextEditorContent,
+    RichTextEditorToolbar,
+    RichTextEditorBold,
+    RichTextEditorHeading,
+    RichTextEditorBulletList,
+    RichTextEditorOrderedList,
+    RichTextEditorBlockquote,
+    RichTextEditorLink,
+    RichTextEditorSeparator,
+    RichTextEditorUndo,
+  } = parts;
+  const [blurs, setBlurs] = useState(0);
+  return (
+    <section aria-label="Blocks" className="space-y-1">
+      <Button type="button">Before blocks</Button>
+      <Field>
+        <FieldLabel id="blocks-label">Blocks</FieldLabel>
+        <RichTextEditorRoot features={BLOCK_FEATURES} onBlur={() => setBlurs((count) => count + 1)}>
+          <RichTextEditorToolbar>
+            <RichTextEditorBold />
+            <RichTextEditorSeparator />
+            <RichTextEditorHeading level={1} />
+            <RichTextEditorHeading level={2} />
+            <RichTextEditorHeading level={3} />
+            <RichTextEditorSeparator />
+            <RichTextEditorBulletList />
+            <RichTextEditorOrderedList />
+            <RichTextEditorBlockquote />
+            <RichTextEditorSeparator />
+            <RichTextEditorLink />
+            <RichTextEditorUndo />
+          </RichTextEditorToolbar>
+          <RichTextEditorContent aria-labelledby="blocks-label" />
+          <Value parts={parts} id="blocks" />
+        </RichTextEditorRoot>
+      </Field>
+      <output data-testid="blocks-blur-count">{blurs}</output>
+      <Button type="button">After blocks</Button>
+    </section>
+  );
+}
+
 function Paste({ parts }: { parts: Parts }) {
   const {
     RichTextEditorRoot,
@@ -249,6 +322,113 @@ function Paste({ parts }: { parts: Parts }) {
           </RichTextEditorToolbar>
           <RichTextEditorContent aria-labelledby="paste-label" />
           <Value parts={parts} id="paste" />
+        </RichTextEditorRoot>
+      </Field>
+    </section>
+  );
+}
+
+function Defaults({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent, RichTextEditorToolbar, RichTextEditorBold } =
+    parts;
+  return (
+    <section aria-label="Defaults" className="space-y-1">
+      <Field>
+        <FieldLabel id="defaults-label">Defaults</FieldLabel>
+        <RichTextEditorRoot>
+          <RichTextEditorToolbar>
+            <RichTextEditorBold />
+          </RichTextEditorToolbar>
+          <RichTextEditorContent aria-labelledby="defaults-label" />
+          <Value parts={parts} id="defaults" />
+        </RichTextEditorRoot>
+      </Field>
+    </section>
+  );
+}
+
+function Locks({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent, RichTextEditorToolbar, RichTextEditorLink } =
+    parts;
+  const [lock, setLock] = useState<'none' | 'disabled' | 'readOnly'>('none');
+  const [blurs, setBlurs] = useState(0);
+  return (
+    <section aria-label="Locks" className="space-y-1">
+      <Button type="button" data-testid="lock-before">
+        Before locks
+      </Button>
+      <Field>
+        <FieldLabel id="locks-label">Locks</FieldLabel>
+        <RichTextEditorRoot
+          features={BLOCK_FEATURES}
+          disabled={lock === 'disabled'}
+          readOnly={lock === 'readOnly'}
+          onBlur={() => setBlurs((count) => count + 1)}
+        >
+          <RichTextEditorToolbar>
+            <RichTextEditorLink />
+          </RichTextEditorToolbar>
+          <RichTextEditorContent aria-labelledby="locks-label" />
+        </RichTextEditorRoot>
+      </Field>
+      <Button type="button" data-testid="lock-disable" onClick={() => setLock('disabled')}>
+        Disable
+      </Button>
+      <Button type="button" data-testid="lock-readonly" onClick={() => setLock('readOnly')}>
+        Make read-only
+      </Button>
+      <Button
+        type="button"
+        data-testid="lock-readonly-then-other"
+        onClick={() => {
+          setLock('readOnly');
+          // The parent moves focus on after the lock, in a later frame.
+          requestAnimationFrame(() => document.getElementById('locks-other')?.focus());
+        }}
+      >
+        Make read-only and focus the field
+      </Button>
+      {(['readOnly', 'disabled'] as const).map((next) => (
+        <Button
+          key={next}
+          type="button"
+          data-testid={`lock-${next === 'readOnly' ? 'readonly' : 'disable'}-then-frame`}
+          onClick={() => {
+            // The lock commits, then focus moves to a control inside the frame, so the field blurs
+            // with no related target (focusing the frame element itself names it as the target).
+            flushSync(() => setLock(next));
+            document
+              .querySelector<HTMLIFrameElement>('#locks-frame')
+              ?.contentDocument?.querySelector<HTMLElement>('button')
+              ?.focus();
+          }}
+        >
+          Lock {next} and focus the frame
+        </Button>
+      ))}
+      <input id="locks-other" type="search" aria-label="Other field" className="border" />
+      <iframe
+        id="locks-frame"
+        data-testid="locks-iframe"
+        title="Locks frame"
+        srcDoc="<button>In frame</button>"
+        className="h-10 w-40"
+      />
+      <output data-testid="locks-blur-count">{blurs}</output>
+    </section>
+  );
+}
+
+function Both({ parts }: { parts: Parts }) {
+  const { RichTextEditorRoot, RichTextEditorContent } = parts;
+  return (
+    <section aria-label="Both locks" className="space-y-1">
+      <Button type="button">Before both</Button>
+      <Field>
+        <FieldLabel id="both-label">Both</FieldLabel>
+        {/* HTML input on purpose: a disabled read-only editor cannot be typed into */}
+        <RichTextEditorRoot features={BLOCK_FEATURES} disabled readOnly defaultValue="<p>both</p>">
+          <RichTextEditorContent aria-labelledby="both-label" />
         </RichTextEditorRoot>
       </Field>
     </section>
@@ -281,7 +461,11 @@ export function Scenarios({ parts }: { parts: Parts }) {
       <NativeForm parts={parts} />
       <External parts={parts} />
       <States parts={parts} />
+      <Blocks parts={parts} />
       <Paste parts={parts} />
+      <Defaults parts={parts} />
+      <Locks parts={parts} />
+      <Both parts={parts} />
       <Blur parts={parts} />
     </main>
   );

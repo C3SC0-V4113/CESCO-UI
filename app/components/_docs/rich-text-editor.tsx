@@ -32,14 +32,20 @@ export default function Page() {
   );
 }`;
 
+const LOAD_SNIPPET = `// Loading saved output: pass back the HTML string you stored earlier.
+// It goes through the same schema filter as pasted HTML.
+<RichTextEditorRoot defaultValue={savedHtml}>`;
+
 const SANITIZE_SNIPPET = `import sanitizeHtml from 'sanitize-html';
 
 // Run it on the server, before you store or render the HTML.
 // Keep the list in step with the features you enable: p is always on.
 export function cleanNotes(html: string) {
   return sanitizeHtml(html, {
-    allowedTags: ['p', 'strong', 'em', 'u', 's', 'code'],
-    allowedAttributes: {},
+    allowedTags: ['p', 'strong', 'em', 'u', 's', 'code', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'blockquote', 'a'],
+    allowedAttributes: { a: ['href', 'rel'], ol: ['start', 'type'] },
+    allowedSchemes: ['http', 'https', 'mailto'],
+    allowProtocolRelative: false,
   });
 }`;
 
@@ -48,14 +54,21 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
     default: {
       title: 'Default',
       description:
-        'A labelled field with a toolbar of three or more controls. Name the text with aria-labelledby, and enable only the features you show.',
+        'A labelled field with a toolbar of three or more controls. Name the text with aria-labelledby. Every feature works without a list; the toolbar shows the buttons you render.',
       source: readExampleSource(base, 'rich-text-editor', 'default.tsx'),
       preview: <RichTextEditorPreview base={base} example="default" />,
+    },
+    blocks: {
+      title: 'Blocks and link',
+      description:
+        'Lists, a quote, three heading levels and a link. Each is a feature and a toolbar button. The link opens a popover; Enter applies, Escape returns to the text.',
+      source: readExampleSource(base, 'rich-text-editor', 'blocks.tsx'),
+      preview: <RichTextEditorPreview base={base} example="blocks" />,
     },
     form: {
       title: 'Native form',
       description:
-        'Add RichTextEditorInput with a name to submit the HTML, and read the readiness to keep Submit disabled until the editor exists. Reset restores defaultValue and clears the undo history.',
+        'Add RichTextEditorInput with a name to submit the HTML, and read the readiness to keep Submit disabled until the editor exists. The field starts empty, so Reset clears it and the undo history. With a defaultValue, Reset restores it.',
       source: readExampleSource(base, 'rich-text-editor', 'form.tsx'),
       preview: <RichTextEditorPreview base={base} example="form" />,
     },
@@ -67,6 +80,7 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
     { id: 'behavior', title: 'Behavior' },
     { id: 'cache-components', title: 'Cache Components' },
     { id: 'html-output', title: 'HTML output' },
+    { id: 'blocks-link', title: 'Blocks and link' },
     { id: 'keyboard', title: 'Keyboard' },
     { id: 'examples', title: 'Examples' },
     ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
@@ -93,17 +107,23 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
         </h2>
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
           <li>
-            The value is an HTML string, and <code>&quot;&quot;</code> when the document has no
-            visible content, so <code>required</code> and a schema&apos;s <code>min(1)</code> work.
-            The document is read, not the markup, so several empty paragraphs are empty and
-            meaningful spaces are never trimmed.
+            The value is an HTML string, so sanitize it on the server before you render it (see{' '}
+            <a href="#html-output" className="underline underline-offset-4">
+              HTML output
+            </a>
+            ). It is <code>&quot;&quot;</code> when the document has no visible content, so{' '}
+            <code>min(1)</code> in a schema works. The <code>required</code> prop is only the
+            accessibility attribute, so enforce it in the schema. The document is read, not the
+            markup, so several empty paragraphs are empty and meaningful spaces are never trimmed.
           </li>
           <li>
-            A part decides what the user can press; the <code>features</code> list decides what the
-            document can hold. That list is the one exception to parts deciding capability: Tiptap
-            builds its schema and shortcuts when the editor is created, and hiding a toolbar must
-            not strip formatting from the value. A format that is off is dropped from loaded and
-            pasted HTML.
+            Every feature is on by default, like a starter kit: a part only decides which button the
+            user sees and in what order, and the document can hold, paste and shortcut every format.
+            Pass <code>features</code> to restrict it, for example{' '}
+            <code>{"['bold', 'italic']"}</code> for a comments field, and anything else is dropped
+            from loaded and pasted HTML. The list is the one exception to parts deciding capability:
+            Tiptap builds its schema and shortcuts when the editor is created. A part whose feature
+            is not in a passed list renders nothing and warns in development.
           </li>
           <li>
             The editor is created in the browser after hydration. The server and the first client
@@ -174,16 +194,64 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
           </li>
           <li>
             If you render the HTML, sanitize it on the server, at the point where you store or serve
-            it, with an allowlist that matches your features and no attributes. For{' '}
-            <code>bold</code>, <code>italic</code>, <code>underline</code>, <code>strike</code> and{' '}
-            <code>code</code> the editor writes <code>p</code>, <code>strong</code>, <code>em</code>
-            , <code>u</code>, <code>s</code> and <code>code</code>. Check that your server runtime
-            supports the parser you pick.
+            it, with an allowlist that matches your features and only the attributes listed here.
+            For <code>bold</code>, <code>italic</code>, <code>underline</code>, <code>strike</code>{' '}
+            and <code>code</code> the editor writes <code>p</code>, <code>strong</code>,{' '}
+            <code>em</code>, <code>u</code>, <code>s</code> and <code>code</code>; blocks add{' '}
+            <code>h1</code> to <code>h3</code>, <code>ul</code>, <code>ol</code>, <code>li</code>{' '}
+            and <code>blockquote</code>, and links add <code>a</code> with <code>href</code> and{' '}
+            <code>rel</code>. Allow only http, https and mailto schemes. Check that your server
+            runtime supports the parser you pick.
           </li>
         </ul>
+        <p className="text-sm text-muted-foreground">
+          To load previously saved output, pass the stored string back as <code>defaultValue</code>{' '}
+          or <code>value</code>.
+        </p>
+        <pre className="overflow-x-auto rounded-lg border bg-card p-4 text-xs">
+          <code>{LOAD_SNIPPET}</code>
+        </pre>
         <pre className="overflow-x-auto rounded-lg border bg-card p-4 text-xs">
           <code>{SANITIZE_SNIPPET}</code>
         </pre>
+      </section>
+      <section id="blocks-link" aria-labelledby="blocks-link-heading" className="min-w-0 space-y-4">
+        <h2 id="blocks-link-heading" className="text-xl font-semibold tracking-tight">
+          Blocks and link
+        </h2>
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <li>
+            <code>bulletList</code>, <code>orderedList</code>, <code>blockquote</code> and{' '}
+            <code>heading</code> (levels 1 to 3) are features like the marks. Each part is a toggle
+            with <code>aria-pressed</code>; one <code>RichTextEditorHeading</code> per level, so
+            each level is a button on the toolbar&apos;s single arrow-key path rather than a menu
+            inside it.
+          </li>
+          <li>
+            Lists hold one paragraph per item and do not nest, so <kbd>Tab</kbd> always leaves the
+            editor and never indents. <kbd>Enter</kbd> on an empty item leaves the list.
+          </li>
+          <li>
+            The link UI needs <code>RichTextEditorLink</code>; the schema and pasted or loaded HTML
+            links work without it. Its popover has a labelled address field, Apply and, inside a
+            link, Remove. A plain domain gets <code>https://</code>; only <code>http</code>,{' '}
+            <code>https</code> and <code>mailto</code> addresses are accepted.{' '}
+            <code>javascript:</code>, <code>data:</code> and every other scheme are refused with an
+            error in the field, and stripped from pasted or loaded HTML (the text stays). Links
+            never open when clicked in the editor while it is editable: a read-only editor keeps
+            them navigable, and a disabled one shows them as plain text. Plain-text URLs are not
+            autolinked, typed or pasted, and a pasted link keeps only its address. An address with a
+            port and no protocol, such as <code>example.com:8080</code>, reads as a protocol and is
+            refused: type <code>https://example.com:8080</code>.
+          </li>
+          <li>
+            Escape in the popover and Apply return focus to the text. The button has no{' '}
+            <code>aria-pressed</code>, because pressing it opens a popover rather than toggling; the
+            link under the cursor is shown with a border, and Remove appears in the popover. Links
+            are written with <code>rel=&quot;noopener noreferrer nofollow&quot;</code> and no{' '}
+            <code>target</code>.
+          </li>
+        </ul>
       </section>
       <section id="keyboard" aria-labelledby="keyboard-heading" className="min-w-0 space-y-4">
         <h2 id="keyboard-heading" className="text-xl font-semibold tracking-tight">
@@ -194,8 +262,18 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             In the text: <kbd>Mod</kbd>+<kbd>B</kbd> bold, <kbd>Mod</kbd>+<kbd>I</kbd> italic,{' '}
             <kbd>Mod</kbd>+<kbd>U</kbd> underline, <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>{' '}
             strikethrough, <kbd>Mod</kbd>+<kbd>E</kbd> code, <kbd>Mod</kbd>+<kbd>Z</kbd> undo and{' '}
-            <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo. Each needs its feature.{' '}
-            <kbd>Tab</kbd> leaves the editor.
+            <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo, <kbd>Mod</kbd>+<kbd>Shift</kbd>+
+            <kbd>8</kbd> bulleted list, <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>7</kbd> numbered list,{' '}
+            <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> quote, <kbd>Mod</kbd>+<kbd>Alt</kbd>+
+            <kbd>1</kbd> to <kbd>3</kbd> headings and <kbd>Mod</kbd>+<kbd>K</kbd> link. Each needs
+            its feature (on by default), <kbd>Mod</kbd>+<kbd>K</kbd> also needs{' '}
+            <code>RichTextEditorLink</code> in the toolbar, and it is left to the browser while the
+            editor is read-only or disabled. The markdown input rules are on: <code># </code>,{' '}
+            <code>## </code> and <code>### </code> start a heading, <code>- </code> or{' '}
+            <code>* </code> a bulleted list, <code>1. </code> a numbered list and <code>&gt; </code>{' '}
+            a quote. Where AltGr counts as Ctrl+Alt (Polish, German keyboards), <kbd>Mod</kbd>+
+            <kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>3</kbd> can collide with typing characters, so use
+            the toolbar buttons there. <kbd>Tab</kbd> leaves the editor.
           </li>
           <li>
             In the toolbar: <kbd>Tab</kbd> enters and leaves it, the left and right arrows move

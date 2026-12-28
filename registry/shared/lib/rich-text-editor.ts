@@ -11,12 +11,30 @@ export const RICH_TEXT_FEATURES = [
   'strike',
   'code',
   'history',
+  'bulletList',
+  'orderedList',
+  'blockquote',
+  'heading',
+  'link',
 ] as const;
 
 export type RichTextFeature = (typeof RICH_TEXT_FEATURES)[number];
 
-/** The actions a toolbar part can run. Each one needs a feature. */
-export type RichTextAction = 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'undo' | 'redo';
+/** The actions a toolbar part can run. Each one needs a feature. The link has its own part. */
+export type RichTextAction =
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strike'
+  | 'code'
+  | 'undo'
+  | 'redo'
+  | 'bulletList'
+  | 'orderedList'
+  | 'blockquote'
+  | 'heading1'
+  | 'heading2'
+  | 'heading3';
 
 export const RICH_TEXT_ACTION_FEATURE: Record<RichTextAction, RichTextFeature> = {
   bold: 'bold',
@@ -26,6 +44,12 @@ export const RICH_TEXT_ACTION_FEATURE: Record<RichTextAction, RichTextFeature> =
   code: 'code',
   undo: 'history',
   redo: 'history',
+  bulletList: 'bulletList',
+  orderedList: 'orderedList',
+  blockquote: 'blockquote',
+  heading1: 'heading',
+  heading2: 'heading',
+  heading3: 'heading',
 };
 
 /** Strings that no part renders from its own children. Every one can be replaced on the root. */
@@ -43,6 +67,22 @@ export type RichTextEditorLabels = {
   code: string;
   undo: string;
   redo: string;
+  bulletList: string;
+  orderedList: string;
+  blockquote: string;
+  heading1: string;
+  heading2: string;
+  heading3: string;
+  /** Name of the button that opens the link popover. */
+  link: string;
+  /** Name of the URL field in the link popover. */
+  linkUrl: string;
+  /** Visible text of the button that applies the address. */
+  linkApply: string;
+  /** Visible text of the button that removes the link. */
+  linkRemove: string;
+  /** Error shown when the address is empty or its protocol is not allowed. */
+  linkInvalid: string;
 };
 
 export const DEFAULT_RICH_TEXT_EDITOR_LABELS: RichTextEditorLabels = {
@@ -56,16 +96,29 @@ export const DEFAULT_RICH_TEXT_EDITOR_LABELS: RichTextEditorLabels = {
   code: 'Code',
   undo: 'Undo',
   redo: 'Redo',
+  bulletList: 'Bulleted list',
+  orderedList: 'Numbered list',
+  blockquote: 'Quote',
+  heading1: 'Heading 1',
+  heading2: 'Heading 2',
+  heading3: 'Heading 3',
+  link: 'Link',
+  linkUrl: 'Link URL',
+  linkApply: 'Apply',
+  linkRemove: 'Remove link',
+  linkInvalid: 'Enter an address that starts with http://, https:// or mailto:, or a plain domain.',
 };
 
 const featureSet = new Set<string>(RICH_TEXT_FEATURES);
 
 /**
  * The supported features in a fixed order with duplicates and unknown names removed. A new array
- * with the same features, in any order, gives the same list.
+ * with the same features, in any order, gives the same list. Without a list, every feature.
  */
 export function normalizeRichTextFeatures(features: readonly string[] | undefined) {
-  const selected = new Set(features ?? []);
+  // No list means every supported feature, like a starter kit.
+  if (features === undefined) return [...RICH_TEXT_FEATURES];
+  const selected = new Set(features);
   return RICH_TEXT_FEATURES.filter((feature) => selected.has(feature));
 }
 
@@ -92,10 +145,13 @@ export function isRichTextDocEmpty(doc: ProseMirrorNode) {
   return empty;
 }
 
-type Shortcut = { key: string; shift?: boolean };
+/** What has a keyboard shortcut: every action, plus the link popover. */
+export type RichTextShortcutId = RichTextAction | 'link';
+
+type Shortcut = { key: string; shift?: boolean; alt?: boolean };
 
 /** The binding each extension registers, as `Mod` plus these keys. */
-const SHORTCUTS: Record<RichTextAction, Shortcut> = {
+const SHORTCUTS: Record<RichTextShortcutId, Shortcut> = {
   bold: { key: 'B' },
   italic: { key: 'I' },
   underline: { key: 'U' },
@@ -103,16 +159,107 @@ const SHORTCUTS: Record<RichTextAction, Shortcut> = {
   code: { key: 'E' },
   undo: { key: 'Z' },
   redo: { key: 'Z', shift: true },
+  bulletList: { key: '8', shift: true },
+  orderedList: { key: '7', shift: true },
+  blockquote: { key: 'B', shift: true },
+  heading1: { key: '1', alt: true },
+  heading2: { key: '2', alt: true },
+  heading3: { key: '3', alt: true },
+  link: { key: 'K' },
 };
 
 /** The keys to show for an action, such as `['Ctrl', 'Shift', 'S']` or `['⌘', '⇧', 'S']`. */
-export function richTextShortcutKeys(action: RichTextAction, isMac: boolean) {
-  const { key, shift } = SHORTCUTS[action];
-  return isMac ? ['⌘', ...(shift ? ['⇧'] : []), key] : ['Ctrl', ...(shift ? ['Shift'] : []), key];
+export function richTextShortcutKeys(action: RichTextShortcutId, isMac: boolean) {
+  const { key, shift, alt } = SHORTCUTS[action];
+  return isMac
+    ? ['⌘', ...(shift ? ['⇧'] : []), ...(alt ? ['⌥'] : []), key]
+    : ['Ctrl', ...(shift ? ['Shift'] : []), ...(alt ? ['Alt'] : []), key];
 }
 
 /** The `aria-keyshortcuts` value for an action: `Control` or `Meta`, never `Mod`. */
-export function richTextAriaKeyShortcuts(action: RichTextAction, isMac: boolean) {
-  const { key, shift } = SHORTCUTS[action];
-  return [isMac ? 'Meta' : 'Control', ...(shift ? ['Shift'] : []), key].join('+');
+export function richTextAriaKeyShortcuts(action: RichTextShortcutId, isMac: boolean) {
+  const { key, shift, alt } = SHORTCUTS[action];
+  return [
+    isMac ? 'Meta' : 'Control',
+    ...(shift ? ['Shift'] : []),
+    ...(alt ? ['Alt'] : []),
+    key,
+  ].join('+');
+}
+
+/** The protocols a link may use. Everything else, including `javascript:` and `data:`, is refused. */
+export const RICH_TEXT_LINK_PROTOCOLS = ['http', 'https', 'mailto'] as const;
+
+// Browsers ignore tabs, newlines and other control characters, and leading spaces, inside a scheme.
+const IGNORED_IN_SCHEME = /[\u0000-\u0020\u007f-\u009f\u200b-\u200f\u2028\u2029\ufeff]/g;
+const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
+
+function schemeOf(url: string) {
+  return SCHEME.exec(url.replace(IGNORED_IN_SCHEME, ''))?.[1]?.toLowerCase() ?? null;
+}
+
+// Controls, format characters (zero-width, bidi marks, soft hyphen) and every kind of space.
+const INVISIBLE_OR_SPACE = /[\p{Cc}\p{Cf}\p{Z}]/u;
+
+/**
+ * True when `url` is an unambiguous absolute address with an allowed protocol, read from the raw
+ * text: `http://` or `https://` followed by a host, or `mailto:` followed by an address. A relative
+ * address (`https:example.test`), a protocol-relative one, any invisible or format character and
+ * any other scheme (`javascript:`, `data:`, `vbscript:`, `file:`) are not. Used for the link
+ * dialog, for loaded HTML and for pasted HTML.
+ */
+export function isAllowedRichTextUri(url: string | null | undefined) {
+  if (!url || INVISIBLE_OR_SPACE.test(url)) return false;
+  if (/^mailto:/i.test(url)) return url.length > 'mailto:'.length;
+  if (!/^https?:\/\//i.test(url)) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname !== '' && (parsed.protocol === 'http:' || parsed.protocol === 'https:');
+  } catch {
+    return false;
+  }
+}
+
+export type RichTextLinkInput = { ok: true; href: string } | { ok: false };
+
+/**
+ * Turns what the user typed into an address to store. A plain domain such as `example.com` gets
+ * `https://`; an address with an allowed protocol is kept; anything else is refused.
+ */
+export function normalizeRichTextLinkInput(input: string): RichTextLinkInput {
+  // Only ordinary spaces are trimmed. A control, format or separator character anywhere else,
+  // edges included, refuses the address through the guard below.
+  const text = input.replace(/^ +| +$/g, '');
+  if (!text) return { ok: false };
+  if (schemeOf(text) === null) {
+    // `//host`, `/path`, `#anchor` and `localhost:3000` are not a plain domain.
+    if (/^[/\\#?]/.test(text) || /\s/.test(text)) return { ok: false };
+    const href = `https://${text}`;
+    return isAllowedRichTextUri(href) ? { ok: true, href } : { ok: false };
+  }
+  // The address is stored as typed once the guard accepts it, so applying it again changes nothing.
+  return isAllowedRichTextUri(text) ? { ok: true, href: text } : { ok: false };
+}
+
+/** The levels `RichTextEditorHeading` supports. */
+export const RICH_TEXT_HEADING_LEVELS = [1, 2, 3] as const;
+export type RichTextHeadingLevel = (typeof RICH_TEXT_HEADING_LEVELS)[number];
+
+/** The data-slot of a toolbar action button. */
+export function richTextActionSlot(action: RichTextAction) {
+  switch (action) {
+    case 'undo':
+    case 'redo':
+      return 'rich-text-editor-history-button';
+    case 'bulletList':
+    case 'orderedList':
+    case 'blockquote':
+      return 'rich-text-editor-block-button';
+    case 'heading1':
+    case 'heading2':
+    case 'heading3':
+      return 'rich-text-editor-heading';
+    default:
+      return 'rich-text-editor-mark-button';
+  }
 }

@@ -4,7 +4,10 @@ import { cn } from 'cn';
 import { Toolbar as ToolbarPrimitive } from 'radix-ui';
 import { type ReactNode } from 'react';
 
-import { buttonVariants } from '@/registry/bases/radix/ui/button';
+import { Button, buttonVariants } from '@/registry/bases/radix/ui/button';
+import { Field, FieldError, FieldLabel } from '@/registry/bases/radix/ui/field';
+import { Input } from '@/registry/bases/radix/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/registry/bases/radix/ui/popover';
 import {
   Tooltip,
   TooltipContent,
@@ -14,14 +17,19 @@ import {
 import {
   RichTextActionHint,
   RichTextActionIcon,
+  RichTextLinkIcon,
   RichTextEditorContent,
   RichTextEditorInput,
   RichTextEditorRoot,
   useRichTextAction,
   useRichTextEditor,
+  useRichTextLink,
   useRichTextToolbar,
 } from '@/registry/shared/components/rich-text-editor';
-import { type RichTextAction } from '@/registry/shared/lib/rich-text-editor';
+import {
+  type RichTextAction,
+  type RichTextHeadingLevel,
+} from '@/registry/shared/lib/rich-text-editor';
 
 export { RichTextEditorContent, RichTextEditorInput, RichTextEditorRoot, useRichTextEditor };
 export type {
@@ -34,6 +42,7 @@ export type {
   RichTextAction,
   RichTextEditorLabels,
   RichTextFeature,
+  RichTextHeadingLevel,
 } from '@/registry/shared/lib/rich-text-editor';
 
 type RichTextEditorToolbarProps = {
@@ -120,9 +129,7 @@ function ActionButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <ToolbarPrimitive.Button
-          data-slot={
-            state.isToggle ? 'rich-text-editor-mark-button' : 'rich-text-editor-history-button'
-          }
+          data-slot={state.slot}
           data-action={action}
           aria-label={state.label}
           aria-pressed={state.isToggle ? state.pressed : undefined}
@@ -174,10 +181,120 @@ function RichTextEditorRedo(props: RichTextEditorActionProps) {
   return <ActionButton action="redo" {...props} />;
 }
 
+function RichTextEditorBulletList(props: RichTextEditorActionProps) {
+  return <ActionButton action="bulletList" {...props} />;
+}
+
+function RichTextEditorOrderedList(props: RichTextEditorActionProps) {
+  return <ActionButton action="orderedList" {...props} />;
+}
+
+function RichTextEditorBlockquote(props: RichTextEditorActionProps) {
+  return <ActionButton action="blockquote" {...props} />;
+}
+
+const HEADING_ACTIONS = { 1: 'heading1', 2: 'heading2', 3: 'heading3' } as const;
+
+type RichTextEditorHeadingProps = RichTextEditorActionProps & {
+  /** The heading level this button toggles. */
+  level: RichTextHeadingLevel;
+};
+
+function RichTextEditorHeading({ level, ...props }: RichTextEditorHeadingProps) {
+  return <ActionButton action={HEADING_ACTIONS[level]} {...props} />;
+}
+
+/**
+ * A button that opens a popover with an address field. Apply and Enter set the link on the
+ * selection, or insert the address as a new link when nothing is selected; Remove appears when the
+ * selection is in a link. Escape and Apply return focus to the text.
+ */
+function RichTextEditorLink({
+  'aria-label': ariaLabel,
+  className,
+  children,
+}: RichTextEditorActionProps) {
+  const link = useRichTextLink(ariaLabel);
+  if (!link.supported) return null;
+  return (
+    <Popover open={link.open} onOpenChange={link.onOpenChange}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <ToolbarPrimitive.Button
+              data-slot="rich-text-editor-link"
+              data-action="link"
+              data-active={link.active ? '' : undefined}
+              aria-label={link.label}
+              aria-keyshortcuts={link.ariaKeyShortcuts}
+              disabled={link.disabled}
+              className={cn(
+                buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+                // An active link adds a foreground border and a fill, so it does not rely on color alone (1.4.11).
+                'data-active:border-foreground data-active:bg-muted data-active:text-foreground',
+                className
+              )}
+            >
+              {children ?? <RichTextLinkIcon />}
+            </ToolbarPrimitive.Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>
+          <RichTextActionHint label={link.label} keys={link.shortcutKeys} />
+        </TooltipContent>
+      </Tooltip>
+      <PopoverContent
+        align="start"
+        aria-label={link.label}
+        data-rich-text-editor-popover={link.owner}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onKeyDown={link.onContentKeyDown}
+        className="motion-reduce:animate-none! motion-reduce:transition-none!"
+      >
+        <Field data-invalid={link.invalid || undefined}>
+          <FieldLabel htmlFor={link.inputId}>{link.labels.linkUrl}</FieldLabel>
+          <Input
+            id={link.inputId}
+            autoFocus
+            value={link.value}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            inputMode="url"
+            aria-invalid={link.invalid || undefined}
+            aria-describedby={link.invalid ? link.errorId : undefined}
+            onChange={(event) => link.onValueChange(event.target.value)}
+            onKeyDown={link.onInputKeyDown}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          {link.invalid ? (
+            <FieldError id={link.errorId}>{link.labels.linkInvalid}</FieldError>
+          ) : null}
+        </Field>
+        <div className="flex justify-end gap-2">
+          {link.canRemove ? (
+            <Button type="button" variant="outline" size="sm" onClick={link.remove}>
+              {link.labels.linkRemove}
+            </Button>
+          ) : null}
+          <Button type="button" size="sm" onClick={link.apply}>
+            {link.labels.linkApply}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export {
+  RichTextEditorBlockquote,
   RichTextEditorBold,
+  RichTextEditorBulletList,
   RichTextEditorCode,
+  RichTextEditorHeading,
   RichTextEditorItalic,
+  RichTextEditorLink,
+  RichTextEditorOrderedList,
   RichTextEditorRedo,
   RichTextEditorSeparator,
   RichTextEditorStrike,

@@ -19,10 +19,7 @@ export default function RichTextEditorDefaultExample() {
   return (
     <Field className="max-w-xl">
       <FieldLabel id="rte-notes-label">Notes</FieldLabel>
-      <RichTextEditorRoot
-        features={['bold', 'italic', 'underline', 'strike', 'code', 'history']}
-        defaultValue="<p>Select some text, then press a button or use its shortcut.</p>"
-      >
+      <RichTextEditorRoot>
         <RichTextEditorToolbar>
           <RichTextEditorBold />
           <RichTextEditorItalic />

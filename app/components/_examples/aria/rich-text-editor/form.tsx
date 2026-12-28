@@ -27,18 +27,17 @@ export default function RichTextEditorFormExample() {
       <FieldGroup>
         <Field>
           <FieldLabel id="rte-form-label">Notes</FieldLabel>
-          <RichTextEditorRoot
-            features={['bold', 'italic', 'history']}
-            defaultValue="<p>Reset restores this text.</p>"
-            onReadyChange={setReady}
-          >
+          <RichTextEditorRoot features={['bold', 'italic', 'history']} onReadyChange={setReady}>
             <RichTextEditorToolbar>
               <RichTextEditorBold />
               <RichTextEditorItalic />
               <RichTextEditorUndo />
               <RichTextEditorRedo />
             </RichTextEditorToolbar>
-            <RichTextEditorContent aria-labelledby="rte-form-label" />
+            <RichTextEditorContent
+              aria-labelledby="rte-form-label"
+              placeholder="Write a note, then submit or reset"
+            />
             {/* The hidden input named "notes" submits the HTML. It exists once the editor is ready. */}
             <RichTextEditorInput name="notes" />
           </RichTextEditorRoot>
