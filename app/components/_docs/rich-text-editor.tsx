@@ -89,11 +89,12 @@ function BubbleCountSection() {
           code units, like <code>maxlength</code>, and line breaks are not counted. Pasted text over
           the limit is cut in characters mode, never inside a character such as an emoji (also when
           its parts carry different marks), and refused whole in words mode. Text from an IME
-          composition is not cut while it runs: the limit is applied when the composition ends. A
-          value you set is never cut: it can only be shortened, and a controlled value or a form
-          reset is applied as it is, with the history started over. If the limit is lowered later,
-          an undo or redo that would bring the document over it is not offered (the button is
-          disabled and the shortcut does nothing). Use one count per editor.
+          composition is never cut or refused: it can take the document over the limit, the count
+          shows it, and from then on the text can only be shortened. A value you set is never cut:
+          it can only be shortened, and a controlled value or a form reset is applied as it is, with
+          the history started over. If the limit is lowered later, an undo or redo that would bring
+          the document over it is not offered (the button is disabled and the shortcut does
+          nothing). Use one count per editor.
         </li>
         <li>
           A separate <code>role=&quot;status&quot;</code> region announces once at 90% of the limit

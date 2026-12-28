@@ -268,7 +268,7 @@ describe.each(bases)('%s character count', (_name, parts) => {
     expect(editable.textContent).toBe('ab');
   });
 
-  it('applies the limit when an IME composition ends, not step by step', async () => {
+  it('lets an IME composition go over the limit and leaves no preedit letter', async () => {
     render(<CountHarness parts={parts} limit={3} />);
     const editable = await textbox();
     const editor = editorOf(editable);
@@ -283,13 +283,46 @@ describe.each(bases)('%s character count', (_name, parts) => {
     await act(async () => {
       editor.chain().deleteRange({ from: 3, to: 4 }).insertContent('\u304B\u306A').run();
     });
-    expect(editable.textContent).toBe('ab\u304B\u306A');
     await act(async () => {
       editable.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
-      await wait(150);
+      await wait(100);
     });
-    // The end is cut to the limit, so no Latin letter is left behind.
+    expect(editable.textContent).toBe('ab\u304B\u306A');
+    // The count shows the over state, and nothing is trimmed or left behind.
+    expect(countText().textContent).toBe('4 / 3 characters');
+    // Typing is refused again, and the text can only be shortened.
+    await type(editable, 'x');
+    expect(editable.textContent).toBe('ab\u304B\u306A');
+    await backspace(editable, 1);
     expect(editable.textContent).toBe('ab\u304B');
+  });
+
+  it('admits the last change the view reads after the composition has ended', async () => {
+    render(<CountHarness parts={parts} limit={3} />);
+    const editable = await textbox();
+    const editor = editorOf(editable);
+    await type(editable, 'ab');
+    // No composition is running, but the change carries the tag the view puts on it.
+    await act(async () => {
+      editor.view.dispatch(
+        editor.state.tr.insertText('\u304B\u306A', 3, 3).setMeta('composition', 1)
+      );
+    });
+    expect(editable.textContent).toBe('ab\u304B\u306A');
+    // Without the tag the same change is refused.
+    await act(async () => {
+      editor.view.dispatch(editor.state.tr.insertText('x', 6, 6));
+    });
+    expect(editable.textContent).toBe('ab\u304B\u306A');
+  });
+
+  it('drops the pasted part of a cluster that began before the paste', async () => {
+    render(<CountHarness parts={parts} limit={2} />);
+    const editable = await textbox();
+    await type(editable, 'a');
+    // Two combining marks fit as units but belong to the a: the whole pasted part goes.
+    await paste(editable, '\u0301\u0327');
+    expect(editable.textContent).toBe('a');
   });
 
   it('cuts a pasted block selection by its text, not by positions', async () => {

@@ -306,7 +306,8 @@ function cutPastedText(tr: Transaction, over: number, origin?: number) {
     );
     const boundary = richTextGraphemeBoundary(before + after, before.length);
     const moved = from - (before.length - boundary);
-    if (boundary < before.length && moved >= first) from = moved;
+    // A cluster that begins in text from before the paste is not split: its pasted part goes.
+    if (boundary < before.length) from = Math.max(moved, first);
   }
   // Blocks the paste created are removed whole: a range that ends inside one leaves it empty. A
   // block that was already there (the paragraph the paste started in) keeps its place.
@@ -317,6 +318,8 @@ function cutPastedText(tr: Transaction, over: number, origin?: number) {
     $end.parentOffset === $end.parent.content.size && $end.depth > 0 && $end.before() >= first;
   tr.deleteRange(start ? $from.before() : from, stop ? $end.after() : end);
 }
+
+const admittedByComposition = new WeakMap<Editor, ProseMirrorNode>();
 
 /**
  * Decides what a paste that crosses the limit becomes, before the count extension sees it. In
@@ -335,6 +338,13 @@ const PasteWithinLimit = Extension.create({
       new Plugin({
         key: new PluginKey('richTextPasteWithinLimit'),
         filterTransaction: (tr, state) => {
+          // Text from an IME composition is admitted whole, so no preedit letter is left behind
+          // when the converted text is refused. The final change that the view reads after the
+          // composition has ended still carries the composition tag.
+          if (tr.docChanged && (editor.view.composing || tr.getMeta('composition') !== undefined)) {
+            admittedByComposition.set(editor, tr.doc);
+            return true;
+          }
           if (!tr.docChanged || !tr.getMeta('paste')) return true;
           const storage = countStorage(editor);
           if (!storage) return true;
@@ -346,58 +356,9 @@ const PasteWithinLimit = Extension.create({
           return storage.characters({ node: tr.doc }) <= COUNT_BASELINE;
         },
       }),
-      compositionWithinLimit(editor),
     ];
   },
 });
-
-/**
- * An IME composition is not cut step by step: every preedit step would be refused at the limit and
- * the letter typed before the conversion (the Latin `k` of か) would stay. The limit is applied
- * once the composition has ended, to the text it produced: in characters the end is cut, in words
- * the composed text is dropped. A document that was already over the limit is left alone.
- */
-function compositionWithinLimit(editor: Editor) {
-  let startedAt: number | null = null;
-  return new Plugin({
-    key: new PluginKey('richTextCompositionWithinLimit'),
-    props: {
-      handleDOMEvents: {
-        compositionstart: (view) => {
-          const storage = countStorage(editor);
-          const over = storage
-            ? storage.characters({ node: view.state.doc }) > COUNT_BASELINE
-            : true;
-          startedAt = over ? null : view.state.selection.from;
-          return false;
-        },
-        compositionend: (view) => {
-          const from = startedAt;
-          startedAt = null;
-          if (from === null) return false;
-          // The view reads the composed text a moment after the event, once it has settled.
-          setTimeout(() => {
-            if (editor.isDestroyed || view.composing) return;
-            const storage = countStorage(editor);
-            if (!storage) return;
-            const size = storage.characters({ node: view.state.doc });
-            if (size <= COUNT_BASELINE) return;
-            const tr = view.state.tr;
-            const head = tr.selection.$head.pos;
-            if (countModes.get(storage) !== 'words') {
-              cutPastedText(tr, size - COUNT_BASELINE, Number.POSITIVE_INFINITY);
-            }
-            if (storage.characters({ node: tr.doc }) > COUNT_BASELINE && from < head) {
-              tr.delete(from, head);
-            }
-            if (tr.docChanged) view.dispatch(tr);
-          }, 50);
-          return false;
-        },
-      },
-    },
-  });
-}
 
 const refusedByLimit = new WeakSet<Editor>();
 
@@ -493,10 +454,10 @@ function applyCountConfig(editor: Editor, config: CountConfig) {
   const shift = limit === null ? 0 : COUNT_BASELINE - limit;
   storage.characters = (options) => {
     const measure = config.mode === 'words' ? storage.words(options) : original(options);
-    // The extension asks about a candidate document when it filters a transaction. During an IME
-    // composition it is told the document fits, and the limit is applied when the composition ends.
-    const composing = !!options?.node && !editor.isDestroyed && editor.view.composing;
-    return composing ? measure : measure + shift;
+    // The extension asks about a candidate document when it filters a transaction. One from an IME
+    // composition was admitted by the paste plugin, which runs first, and fits by definition.
+    const admitted = !!options?.node && admittedByComposition.get(editor) === options.node;
+    return admitted ? measure : measure + shift;
   };
 }
 
