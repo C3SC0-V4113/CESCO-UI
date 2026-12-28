@@ -1378,6 +1378,56 @@ for (const base of bases) {
       const statusLog = (box: Locator) =>
         statusOf(box).evaluate((element) => (element as unknown as { log: string[] }).log);
 
+      // Drives the browser's own composition path: the preedit text, then the commit.
+      async function compose(page: Page, steps: string[], commit: string) {
+        const cdp = await page.context().newCDPSession(page);
+        for (const text of steps) {
+          await cdp.send('Input.imeSetComposition', {
+            text,
+            selectionStart: text.length,
+            selectionEnd: text.length,
+          });
+        }
+        await cdp.send('Input.insertText', { text: commit });
+      }
+
+      test('keeps the converted text of an IME composition at the limit, with no preedit letter', async ({
+        page,
+        browserName,
+      }) => {
+        test.fixme(browserName !== 'chromium', 'The composition is driven through CDP.');
+        await openScenarios(page, base.id);
+        const box = field(page, 'Characters');
+        const textbox = box.getByRole('textbox');
+        await textbox.click();
+        await page.keyboard.type('a'.repeat(19));
+        await expect(countOf(box)).toHaveText('19 / 20 characters');
+        await compose(page, ['k', 'ka', '\u304B\u3093'], '\u304B\u306A');
+        // Long enough for anything scheduled after the commit to have run.
+        await frames(page, 24);
+        // The converted text stays and the Latin letter does not; the count shows the over state.
+        await expect(textbox).toHaveText(`${'a'.repeat(19)}\u304B\u306A`);
+        await expect(countOf(box)).toHaveText('21 / 20 characters');
+        // Typing is refused until the text is shortened.
+        await page.keyboard.type('x');
+        await expect(textbox).toHaveText(`${'a'.repeat(19)}\u304B\u306A`);
+      });
+
+      test('never leaves half of an emoji after an IME commit at the limit', async ({
+        page,
+        browserName,
+      }) => {
+        test.fixme(browserName !== 'chromium', 'The composition is driven through CDP.');
+        await openScenarios(page, base.id);
+        const box = field(page, 'Characters');
+        const textbox = box.getByRole('textbox');
+        await textbox.click();
+        await page.keyboard.type('a'.repeat(19));
+        await compose(page, ['\u{1F44D}'], '\u{1F44D}');
+        await frames(page, 24);
+        await expect(textbox).toHaveText(`${'a'.repeat(19)}\u{1F44D}`);
+      });
+
       test('shows plain text for the count and one status region', async ({ page }) => {
         await openScenarios(page, base.id);
         const box = field(page, 'Characters');
