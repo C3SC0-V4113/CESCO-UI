@@ -34,13 +34,34 @@ function frames(page: Page, count: number) {
   );
 }
 
-// The bubble frame counts every positioning of the menu, after the plugin has written the styles.
 const bubbleFrame = (page: Page) =>
   page.locator('[data-slot="rich-text-editor-bubble-menu-frame"]');
-function positionRevision(page: Page) {
-  return bubbleFrame(page).evaluate((element) =>
-    Number((element as HTMLElement).dataset.positionRevision ?? 0)
-  );
+
+// The menu has settled when its frame has the same box, within half a pixel, on two consecutive
+// animation frames. The component carries no test-only marker, so this reads the layout itself.
+async function expectBubbleSettled(page: Page) {
+  await expect
+    .poll(
+      () =>
+        bubbleFrame(page).evaluate(
+          (element) =>
+            new Promise<boolean>((resolve) => {
+              const read = () => {
+                const { x, y, width, height } = element.getBoundingClientRect();
+                return [x, y, width, height];
+              };
+              const first = read();
+              requestAnimationFrame(() =>
+                requestAnimationFrame(() => {
+                  const second = read();
+                  resolve(first.every((value, index) => Math.abs(value - second[index]!) <= 0.5));
+                })
+              );
+            })
+        ),
+      { message: 'the bubble frame keeps one position across two animation frames' }
+    )
+    .toBe(true);
 }
 
 // Fills an empty editor by typing and selects everything, the way a person starts the menu.
@@ -1172,15 +1193,14 @@ for (const base of bases) {
         await selectAllText(page, textbox);
         await expect(menu).toBeVisible();
         const boldButton = menu.getByRole('button', { name: 'Bold' });
-        await expect.poll(() => positionRevision(page)).toBeGreaterThan(0);
-        const revision = await positionRevision(page);
+        await expectBubbleSettled(page);
         await boldButton.click();
         await expect(boldButton).toHaveAttribute('aria-pressed', 'true');
         await expect(bubble.getByTestId('bubble-value')).toContainText('<strong>alpha beta gamma');
         await expect(menu).toBeVisible();
         // The menu repositions once the debounce after an edit has passed. A press during the move
-        // would land on a button that is not there any more, so wait for the plugin to say it moved.
-        await expect.poll(() => positionRevision(page)).toBeGreaterThan(revision);
+        // would land on a button that is not there any more, so wait for the frame to settle.
+        await expectBubbleSettled(page);
         const italicButton = menu.getByRole('button', { name: 'Italic' });
         await italicButton.click();
         await expect(italicButton).toHaveAttribute('aria-pressed', 'true');
@@ -1317,8 +1337,7 @@ for (const base of bases) {
         await expect
           .poll(() => frame.evaluate((element) => (element as HTMLElement).style.left))
           .not.toBe('');
-        // The plugin has finished positioning once it reports it.
-        await expect.poll(() => positionRevision(page)).toBeGreaterThan(0);
+        await expectBubbleSettled(page);
         expect(await violations()).toBe(before);
       });
     });

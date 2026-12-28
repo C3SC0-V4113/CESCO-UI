@@ -1546,7 +1546,6 @@ export function useRichTextBubbleMenu(ariaLabel?: string): RichTextBubbleState {
   useEffect(() => {
     if (!editor || editor.isDestroyed || !element) return undefined;
     const key = new PluginKey('richTextBubbleMenu');
-    let positions = Number(element.dataset.positionRevision ?? 0);
     const state: { key: PluginKey; view: BubbleMenuView | null } = { key, view: null };
     handle.current = state;
     const owned = (node: EventTarget | null) =>
@@ -1575,13 +1574,6 @@ export function useRichTextBubbleMenu(ariaLabel?: string): RichTextBubbleState {
           visibleRef.current = false;
           setVisible(false);
           cancelFocusRequest.current?.();
-        },
-        // Runs after each positioning, even when the coordinates did not change. The count is a
-        // settled signal on the frame: a test (or a script) can wait for the next one instead of
-        // a fixed delay.
-        onUpdate: () => {
-          positions += 1;
-          element.dataset.positionRevision = String(positions);
         },
       },
     });
