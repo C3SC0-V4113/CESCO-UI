@@ -383,6 +383,9 @@ test('a focused toast still runs its exit transition', async ({ page }) => {
   await expect(toast).toBeVisible();
   // Let the entrance settle, then focus the toast root by keyboard (not via F6).
   await expect(toast).not.toHaveAttribute('data-starting-style', /.*/);
+  await toast.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished))
+  );
   await page.keyboard.press('Tab');
   await toast.evaluate((element) => (element as HTMLElement).focus());
   await expect(toast).toHaveCSS('outline-style', 'solid');
@@ -392,13 +395,16 @@ test('a focused toast still runs its exit transition', async ({ page }) => {
       new Promise<boolean>((resolve) => {
         const deadline = performance.now() + 1500;
         const look = () => {
-          const found = element
-            .getAnimations()
-            .some(
-              (animation) =>
-                'transitionProperty' in animation &&
-                (animation as CSSTransition).transitionProperty === 'transform'
-            );
+          // Only an exit counts: the toast must be ending when the transform transition runs.
+          const found =
+            element.hasAttribute('data-ending-style') &&
+            element
+              .getAnimations()
+              .some(
+                (animation) =>
+                  'transitionProperty' in animation &&
+                  (animation as CSSTransition).transitionProperty === 'transform'
+              );
           if (found || performance.now() > deadline || !element.isConnected) resolve(found);
           else requestAnimationFrame(look);
         };
@@ -406,6 +412,47 @@ test('a focused toast still runs its exit transition', async ({ page }) => {
       })
   );
   expect(transform).toBe(true);
+});
+
+test('a focused mobile sidebar panel keeps its 200 ms close transition', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+  const panel = page.locator('[data-slot="sidebar"][data-mobile="true"]');
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toHaveAttribute('data-starting-style', /.*/);
+  await panel.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished))
+  );
+  // Keyboard modality, then focus the panel itself rather than a link inside it.
+  await page.keyboard.press('Tab');
+  await panel.evaluate((element) => (element as HTMLElement).focus());
+  await expect(panel).toBeFocused();
+  await expect(panel).toHaveCSS('outline-style', 'solid');
+  await expect(panel).toHaveCSS('transition-property', 'opacity, translate');
+  await page.keyboard.press('Escape');
+  const running = await panel.evaluate(
+    (element) =>
+      new Promise<string[]>((resolve) => {
+        const deadline = performance.now() + 1500;
+        const look = () => {
+          const found = element.hasAttribute('data-ending-style')
+            ? element
+                .getAnimations()
+                .filter((animation) => 'transitionProperty' in animation)
+                .map((animation) => {
+                  const transition = animation as CSSTransition;
+                  return `${transition.transitionProperty}:${animation.effect?.getTiming().duration}`;
+                })
+            : [];
+          if (found.length >= 2 || performance.now() > deadline || !element.isConnected)
+            resolve(found.sort());
+          else requestAnimationFrame(look);
+        };
+        look();
+      })
+  );
+  expect(running).toEqual(['opacity:200', 'translate:200']);
 });
 
 for (const base of ['base', 'radix', 'aria'] as const) {
