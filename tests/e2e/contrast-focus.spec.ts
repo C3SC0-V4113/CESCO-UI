@@ -690,3 +690,28 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     await expect.poll(() => contrast(link, 'borderTopColor')).toBeGreaterThanOrEqual(3);
   });
 }
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`rich text editor bubble menu keeps a single, visible focus indicator and a pressed state without color on ${base}`, async ({
+    page,
+  }) => {
+    await page.goto(`/e2e/rich-text-editor/${base}`);
+    await expect(page.getByTestId('native-ready')).toHaveText('true');
+    const only = page.getByRole('region', { name: 'Bubble only', exact: true });
+    const textbox = only.getByRole('textbox', { name: 'Bubble only' });
+    await textbox.click();
+    await page.keyboard.type('select these words');
+    await page.keyboard.press('ControlOrMeta+a');
+    const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Alt+F10');
+    const bold = menu.getByRole('button', { name: 'Bold' });
+    await expect(bold).toBeFocused();
+    await expect(bold).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => contrast(bold, 'outlineColor')).toBeGreaterThanOrEqual(3);
+    await expectSingleIndicator(bold);
+    await page.keyboard.press('Enter');
+    await expect(bold).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => contrast(bold, 'borderTopColor')).toBeGreaterThanOrEqual(3);
+  });
+}

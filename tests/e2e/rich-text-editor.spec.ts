@@ -13,6 +13,74 @@ async function openScenarios(page: Page, base: string) {
   await expect(page.getByTestId('native-ready')).toHaveText('true');
 }
 
+// Lets time pass, for a test that must show something did not happen.
+function settle(page: Page, milliseconds: number) {
+  return page.evaluate(
+    (delay) => new Promise<void>((resolve) => setTimeout(resolve, delay)),
+    milliseconds
+  );
+}
+
+// Lets animation frames pass, the unit the focus handoff of the bubble menu is decided in.
+function frames(page: Page, count: number) {
+  return page.evaluate(
+    (total) =>
+      new Promise<void>((resolve) => {
+        const step = (left: number) =>
+          left === 0 ? resolve() : requestAnimationFrame(() => step(left - 1));
+        step(total);
+      }),
+    count
+  );
+}
+
+const bubbleFrame = (page: Page) =>
+  page.locator('[data-slot="rich-text-editor-bubble-menu-frame"]');
+
+// The menu has settled when its frame has the same box, within half a pixel, on consecutive
+// animation frames. The component carries no test-only marker, so this reads the layout itself.
+// Two frames is enough once the menu is placed. After an edit the plugin repositions once its
+// 100 ms debounce has passed, so that wait also holds the box for 150 ms, whatever the refresh rate.
+const BUBBLE_DEBOUNCE_MS = 150;
+async function expectBubbleSettled(page: Page, minimumMs = 0) {
+  await expect
+    .poll(
+      () =>
+        bubbleFrame(page).evaluate(
+          (element, minimum) =>
+            new Promise<boolean>((resolve) => {
+              const read = () => {
+                const { x, y, width, height } = element.getBoundingClientRect();
+                return [x, y, width, height];
+              };
+              const first = read();
+              const started = performance.now();
+              const step = (frames: number) =>
+                requestAnimationFrame(() => {
+                  const now = read();
+                  if (!first.every((value, index) => Math.abs(value - now[index]!) <= 0.5)) {
+                    resolve(false);
+                  } else if (frames <= 1 && performance.now() - started >= minimum) {
+                    resolve(true);
+                  } else {
+                    step(frames - 1);
+                  }
+                });
+              step(2);
+            }),
+          minimumMs
+        ),
+      { message: 'the bubble frame keeps one position across consecutive animation frames' }
+    )
+    .toBe(true);
+}
+
+// Fills an empty editor by typing and selects everything, the way a person starts the menu.
+async function selectAllText(page: Page, textbox: Locator, text = 'alpha beta gamma') {
+  if ((await textbox.innerText()).trim() === '') await page.keyboard.type(text);
+  await page.keyboard.press('ControlOrMeta+a');
+}
+
 function section(page: Page, name: string) {
   return page.getByRole('region', { name, exact: true });
 }
@@ -954,6 +1022,619 @@ for (const base of bases) {
       const tooltip = page.locator('[data-slot="tooltip-content"]');
       await expect(tooltip).toContainText('Bold');
       await expect(tooltip).toContainText(/(Ctrl|⌘)\+B/);
+    });
+
+    test.describe('bubble menu', () => {
+      // Records where focus goes, so a test can prove it never left the text.
+      async function trackFocus(page: Page) {
+        await page.evaluate(() => {
+          const log: string[] = [];
+          (window as unknown as { focusLog: string[] }).focusLog = log;
+          document.addEventListener(
+            'focusin',
+            (event) => {
+              const target = event.target as HTMLElement;
+              log.push(target.getAttribute('role') ?? target.tagName);
+            },
+            true
+          );
+        });
+      }
+      const focusLog = (page: Page) =>
+        page.evaluate(() => (window as unknown as { focusLog: string[] }).focusLog);
+
+      test('shows over a selection, never over a caret, and never takes focus', async ({
+        page,
+      }) => {
+        await openScenarios(page, base.id);
+        const bubble = section(page, 'Bubble');
+        const textbox = bubble.getByRole('textbox', { name: 'Bubble' });
+        const menu = page.getByRole('toolbar', { name: 'Bubble bubble' });
+        await textbox.click();
+        await page.keyboard.type('alpha beta gamma second line');
+        await expect(menu).toHaveCount(0);
+        await trackFocus(page);
+        await page.keyboard.press('Shift+ArrowLeft');
+        await page.keyboard.press('Shift+ArrowLeft');
+        await page.keyboard.press('Shift+ArrowLeft');
+        await expect(menu).toBeVisible();
+        await expect(textbox).toBeFocused();
+        // Typing replaces the selection: the menu goes away and the caret stays in the text.
+        await page.keyboard.type('xyz');
+        await expect(menu).toHaveCount(0);
+        await expect(textbox).toBeFocused();
+        await expect(bubble.getByTestId('bubble-value')).toContainText('second lxyz');
+        // A new selection shows it again; collapsing it hides it.
+        await page.keyboard.press('Shift+ArrowLeft');
+        await expect(menu).toBeVisible();
+        await page.keyboard.press('ArrowRight');
+        await expect(menu).toHaveCount(0);
+        // Nothing but the text ever had focus.
+        expect(await focusLog(page)).toEqual([]);
+      });
+
+      test('is a toolbar with a name, a shortcut and the same parts as the toolbar', async ({
+        page,
+      }) => {
+        await openScenarios(page, base.id);
+        const only = section(page, 'Bubble only');
+        const textbox = only.getByRole('textbox', { name: 'Bubble only' });
+        await textbox.click();
+        await selectAllText(page, textbox);
+        // The default name is a label of the root.
+        const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
+        await expect(menu).toBeVisible();
+        await expect(menu).toHaveAttribute('data-slot', 'rich-text-editor-bubble-menu');
+        await expect(menu).toHaveAttribute('aria-keyshortcuts', 'Alt+F10');
+        await expect(menu.getByRole('button')).toHaveText(['', '', '']);
+        for (const name of ['Bold', 'Italic', 'Link']) {
+          await expect(menu.getByRole('button', { name })).toBeVisible();
+        }
+        // Inside the widget, so the root owns it.
+        await expect(
+          only.locator('[data-slot="rich-text-editor"]').getByRole('toolbar')
+        ).toHaveCount(1);
+        const named = page.getByRole('toolbar', { name: 'Bubble bubble' });
+        await expect(named).toHaveCount(0);
+      });
+
+      test('is reached with Alt+F10, moves with arrows, and Escape returns to the text', async ({
+        page,
+      }) => {
+        await openScenarios(page, base.id);
+        const bubble = section(page, 'Bubble');
+        const textbox = bubble.getByRole('textbox', { name: 'Bubble' });
+        const menu = page.getByRole('toolbar', { name: 'Bubble bubble' });
+        // With no selection the key does nothing and the text keeps focus.
+        await textbox.click();
+        await page.keyboard.press('Alt+F10');
+        await expect(textbox).toBeFocused();
+        await expect(menu).toHaveCount(0);
+
+        // Right after selecting, before the menu has had time to show.
+        await selectAllText(page, textbox);
+        await page.keyboard.press('Alt+F10');
+        await expect(menu).toBeVisible();
+        await expect(menu.getByRole('button', { name: 'Bold' })).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await expect(menu.getByRole('button', { name: 'Italic' })).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await expect(menu.getByRole('button', { name: 'Link' })).toBeFocused();
+        await page.keyboard.press('ArrowLeft');
+        await expect(menu.getByRole('button', { name: 'Italic' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(bubble.getByTestId('bubble-value')).toContainText('<em>alpha beta gamma</em>');
+        // The menu stays and focus stays on the button after an action.
+        await expect(menu.getByRole('button', { name: 'Italic' })).toBeFocused();
+        await expect(menu.getByRole('button', { name: 'Italic' })).toHaveAttribute(
+          'aria-pressed',
+          'true'
+        );
+        // Escape returns to the text with the same selection, so typing replaces it.
+        await page.keyboard.press('Escape');
+        await expect(textbox).toBeFocused();
+        await page.keyboard.type('Z');
+        await expect(bubble.getByTestId('bubble-value')).toHaveText('<p>Z</p>');
+        await expect(menu).toHaveCount(0);
+      });
+
+      test('does not report a blur between the text and the menu, and one when leaving', async ({
+        page,
+      }) => {
+        await openScenarios(page, base.id);
+        const bubble = section(page, 'Bubble');
+        const textbox = bubble.getByRole('textbox', { name: 'Bubble' });
+        const menu = page.getByRole('toolbar', { name: 'Bubble bubble' });
+        const blurs = bubble.getByTestId('bubble-blur-count');
+        await textbox.click();
+        await selectAllText(page, textbox);
+        await page.keyboard.press('Alt+F10');
+        await expect(menu.getByRole('button', { name: 'Bold' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(textbox).toBeFocused();
+        await page.keyboard.press('Alt+F10');
+        await expect(menu.getByRole('button', { name: 'Bold' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(textbox).toBeFocused();
+        await expect(blurs).toHaveText('0');
+        // Tab leaves the whole widget from the menu: one blur, and the menu goes away.
+        await page.keyboard.press('Alt+F10');
+        await expect(menu.getByRole('button', { name: 'Bold' })).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(bubble.getByRole('button', { name: 'After bubble' })).toBeFocused();
+        await expect(blurs).toHaveText('1');
+        await expect(menu).toHaveCount(0);
+        // A click outside while the menu has focus: one more blur, and the menu goes away.
+        await bubble.getByRole('button', { name: 'Before bubble' }).focus();
+        await textbox.click();
+        await selectAllText(page, textbox);
+        await page.keyboard.press('Alt+F10');
+        await expect(menu.getByRole('button', { name: 'Bold' })).toBeFocused();
+        await page.locator('body').click({ position: { x: 1, y: 1 } });
+        await expect(menu).toHaveCount(0);
+        await expect(blurs).toHaveText('2');
+      });
+
+      test('Shift+Tab from the menu goes back to the text without a blur', async ({
+        page,
+        browserName,
+      }) => {
+        // Radix's roving group keeps focus on Shift+Tab in Firefox and WebKit, in its main toolbar too.
+        test.fixme(base.id === 'radix' && browserName !== 'chromium', 'Radix roving group quirk');
+        await openScenarios(page, base.id);
+        const bubble = section(page, 'Bubble');
+        const textbox = bubble.getByRole('textbox', { name: 'Bubble' });
+        await textbox.click();
+        await selectAllText(page, textbox);
+        await page.keyboard.press('Alt+F10');
+        await expect(
+          page.getByRole('toolbar', { name: 'Bubble bubble' }).getByRole('button', { name: 'Bold' })
+        ).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(textbox).toBeFocused();
+        await expect(bubble.getByTestId('bubble-blur-count')).toHaveText('0');
+      });
+
+      test('keeps the selection when the mouse presses a button', async ({ page }) => {
+        await openScenarios(page, base.id);
+        const bubble = section(page, 'Bubble');
+        const textbox = bubble.getByRole('textbox', { name: 'Bubble' });
+        const menu = page.getByRole('toolbar', { name: 'Bubble bubble' });
+        await textbox.click();
+        await selectAllText(page, textbox);
+        await expect(menu).toBeVisible();
+        const boldButton = menu.getByRole('button', { name: 'Bold' });
+        await expectBubbleSettled(page);
+        await boldButton.click();
+        await expect(boldButton).toHaveAttribute('aria-pressed', 'true');
+        await expect(bubble.getByTestId('bubble-value')).toContainText('<strong>alpha beta gamma');
+        await expect(menu).toBeVisible();
+        // The menu repositions once the debounce after an edit has passed. A press during the move
+        // would land on a button that is not there any more, so wait for the frame to settle.
+        await expectBubbleSettled(page, BUBBLE_DEBOUNCE_MS);
+        const italicButton = menu.getByRole('button', { name: 'Italic' });
+        await italicButton.click();
+        await expect(italicButton).toHaveAttribute('aria-pressed', 'true');
+        await expect(bubble.getByTestId('bubble-value')).toContainText('<em>');
+        await expect(menu).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(textbox).toBeFocused();
+        await page.keyboard.type('Q');
+        await expect(bubble.getByTestId('bubble-value')).toHaveText('<p>Q</p>');
+      });
+
+      test('shows one menu per editor', async ({ page }) => {
+        await openScenarios(page, base.id);
+        const pair = section(page, 'Bubble pair');
+        const a = pair.getByRole('textbox', { name: 'Pair A' });
+        const b = pair.getByRole('textbox', { name: 'Pair B' });
+        await a.click();
+        await selectAllText(page, a);
+        await expect(page.getByRole('toolbar', { name: 'Pair A bubble' })).toBeVisible();
+        await expect(page.getByRole('toolbar', { name: 'Pair B bubble' })).toHaveCount(0);
+        await b.click();
+        await selectAllText(page, b);
+        await expect(page.getByRole('toolbar', { name: 'Pair B bubble' })).toBeVisible();
+        await expect(page.getByRole('toolbar', { name: 'Pair A bubble' })).toHaveCount(0);
+        // An action in one menu changes that editor only.
+        await page
+          .getByRole('toolbar', { name: 'Pair B bubble' })
+          .getByRole('button', { name: 'Bold' })
+          .click();
+        await expect(pair.getByTestId('pair-b-value')).toContainText('<strong>');
+        await expect(pair.getByTestId('pair-a-value')).not.toContainText('<strong>');
+        // Moving to the other editor with the menu focused hides the first menu and shows the other.
+        await page.keyboard.press('Alt+F10');
+        await expect(
+          page.getByRole('toolbar', { name: 'Pair B bubble' }).getByRole('button', { name: 'Bold' })
+        ).toBeFocused();
+        await a.click();
+        await selectAllText(page, a);
+        await expect(page.getByRole('toolbar', { name: 'Pair A bubble' })).toBeVisible();
+        await expect(page.getByRole('toolbar', { name: 'Pair B bubble' })).toHaveCount(0);
+      });
+
+      test('adds a link from the menu with the keyboard and keeps the menu while its popover is open', async ({
+        page,
+      }) => {
+        await openScenarios(page, base.id);
+        const only = section(page, 'Bubble only');
+        const textbox = only.getByRole('textbox', { name: 'Bubble only' });
+        const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
+        await textbox.click();
+        await selectAllText(page, textbox);
+        await page.keyboard.press('Alt+F10');
+        await expect(menu.getByRole('button', { name: 'Bold' })).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await expect(menu.getByRole('button', { name: 'Italic' })).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await expect(menu.getByRole('button', { name: 'Link' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        const field = page.getByRole('textbox', { name: 'Link URL' });
+        await expect(field).toBeFocused();
+        // The menu is still the anchor of the popover, so it must still be in the page once the
+        // frames that decide where focus went have passed.
+        await frames(page, 6);
+        await expect(menu).toBeVisible();
+        await page.keyboard.type('example.com');
+        await page.keyboard.press('Enter');
+        await expect(textbox).toBeFocused();
+        await expect(only.getByTestId('bubble-only-value')).toContainText(
+          'href="https://example.com"'
+        );
+        await expect(menu).toBeVisible();
+      });
+
+      test('opens the link popover of the menu with Mod+K and returns to the text on Escape', async ({
+        page,
+      }) => {
+        await openScenarios(page, base.id);
+        const only = section(page, 'Bubble only');
+        const textbox = only.getByRole('textbox', { name: 'Bubble only' });
+        const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
+        await textbox.click();
+        await selectAllText(page, textbox);
+        await expect(menu).toBeVisible();
+        await page.keyboard.press('ControlOrMeta+k');
+        const field = page.getByRole('textbox', { name: 'Link URL' });
+        await expect(field).toBeFocused();
+        await frames(page, 6);
+        await expect(menu).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(textbox).toBeFocused();
+        await expect(menu).toBeVisible();
+      });
+
+      test('writes no style attribute from the server and no style attribute violation in the browser', async ({
+        page,
+      }) => {
+        const response = await page.request.get(`/e2e/rich-text-editor/${base.id}`);
+        const html = await response.text();
+        expect(html).not.toContain('rich-text-editor-bubble-menu');
+        // Policy: inline style attributes are blocked, the CSSOM is not.
+        await page.route(`**/e2e/rich-text-editor/${base.id}`, async (route) => {
+          const original = await route.fetch();
+          await route.fulfill({
+            response: original,
+            headers: {
+              ...original.headers(),
+              'content-security-policy': "style-src-attr 'none'",
+            },
+          });
+        });
+        await page.addInitScript(() => {
+          (window as unknown as { violations: string[] }).violations = [];
+          document.addEventListener('securitypolicyviolation', (event) => {
+            (window as unknown as { violations: string[] }).violations.push(
+              `${event.violatedDirective}:${event.blockedURI}`
+            );
+          });
+        });
+        await openScenarios(page, base.id);
+        // Server markup of the page may carry style attributes of its own (a base library's
+        // pending shells, for example). What counts is what the menu adds.
+        const violations = () =>
+          page.evaluate(() => (window as unknown as { violations: string[] }).violations.length);
+        const before = await violations();
+        const only = section(page, 'Bubble only');
+        const textbox = only.getByRole('textbox', { name: 'Bubble only' });
+        await textbox.click();
+        await selectAllText(page, textbox);
+        const menu = page.getByRole('toolbar', { name: 'Selection formatting' });
+        await expect(menu).toBeVisible();
+        // It was positioned by script: the frame has a position and offsets.
+        const frame = page.locator('[data-slot="rich-text-editor-bubble-menu-frame"]');
+        await expect(frame).toHaveCSS('position', 'absolute');
+        await expect
+          .poll(() => frame.evaluate((element) => (element as HTMLElement).style.left))
+          .not.toBe('');
+        await expectBubbleSettled(page);
+        expect(await violations()).toBe(before);
+      });
+    });
+
+    test.describe('character count', () => {
+      const field = (page: Page, title: string) =>
+        section(page, 'Count')
+          .locator('[data-slot="field"]')
+          .filter({ has: page.getByRole('textbox', { name: title, exact: true }) });
+      const countOf = (box: Locator) =>
+        box.locator('[data-slot="rich-text-editor-character-count-text"]');
+      const statusOf = (box: Locator) =>
+        box.locator('[data-slot="rich-text-editor-character-count-status"]');
+
+      // Records every text the status region has held.
+      async function recordStatus(box: Locator) {
+        await statusOf(box).evaluate((element) => {
+          const log: string[] = [];
+          (element as unknown as { log: string[] }).log = log;
+          new MutationObserver(() => log.push(element.textContent ?? '')).observe(element, {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          });
+        });
+      }
+      const statusLog = (box: Locator) =>
+        statusOf(box).evaluate((element) => (element as unknown as { log: string[] }).log);
+
+      // Drives the browser's own composition path: the preedit text, then the commit.
+      async function compose(page: Page, steps: string[], commit: string) {
+        const cdp = await page.context().newCDPSession(page);
+        for (const text of steps) {
+          await cdp.send('Input.imeSetComposition', {
+            text,
+            selectionStart: text.length,
+            selectionEnd: text.length,
+          });
+        }
+        await cdp.send('Input.insertText', { text: commit });
+      }
+
+      test('keeps the converted text of an IME composition at the limit, with no preedit letter', async ({
+        page,
+        browserName,
+      }) => {
+        test.fixme(browserName !== 'chromium', 'The composition is driven through CDP.');
+        await openScenarios(page, base.id);
+        const box = field(page, 'Characters');
+        const textbox = box.getByRole('textbox');
+        await textbox.click();
+        await page.keyboard.type('a'.repeat(19));
+        await expect(countOf(box)).toHaveText('19 / 20 characters');
+        await compose(page, ['k', 'ka', '\u304B\u3093'], '\u304B\u306A');
+        // Long enough for anything scheduled after the commit to have run.
+        await frames(page, 24);
+        // The converted text stays and the Latin letter does not; the count shows the over state.
+        await expect(textbox).toHaveText(`${'a'.repeat(19)}\u304B\u306A`);
+        await expect(countOf(box)).toHaveText('21 / 20 characters');
+        // Typing is refused until the text is shortened.
+        await page.keyboard.type('x');
+        await expect(textbox).toHaveText(`${'a'.repeat(19)}\u304B\u306A`);
+      });
+
+      test('can be shortened a key at a time after an IME commit over the limit by several', async ({
+        page,
+        browserName,
+      }) => {
+        test.fixme(browserName !== 'chromium', 'The composition is driven through CDP.');
+        await openScenarios(page, base.id);
+        const box = field(page, 'Characters');
+        const textbox = box.getByRole('textbox');
+        await textbox.click();
+        await page.keyboard.type('a'.repeat(19));
+        await compose(page, ['\u304B'], '\u304B\u306A\u306B\u307B');
+        await frames(page, 24);
+        await expect(countOf(box)).toHaveText('23 / 20 characters');
+        await page.keyboard.press('Backspace');
+        await expect(countOf(box)).toHaveText('22 / 20 characters');
+        await page.keyboard.press('Backspace');
+        await expect(countOf(box)).toHaveText('21 / 20 characters');
+        // Typing is still refused while the text is over the limit.
+        await page.keyboard.type('x');
+        await frames(page, 6);
+        await expect(countOf(box)).toHaveText('21 / 20 characters');
+      });
+
+      test('never leaves half of an emoji after an IME commit at the limit', async ({
+        page,
+        browserName,
+      }) => {
+        test.fixme(browserName !== 'chromium', 'The composition is driven through CDP.');
+        await openScenarios(page, base.id);
+        const box = field(page, 'Characters');
+        const textbox = box.getByRole('textbox');
+        await textbox.click();
+        await page.keyboard.type('a'.repeat(19));
+        await compose(page, ['\u{1F44D}'], '\u{1F44D}');
+        await frames(page, 24);
+        await expect(textbox).toHaveText(`${'a'.repeat(19)}\u{1F44D}`);
+      });
+
+      test('shows plain text for the count and one status region', async ({ page }) => {
+        await openScenarios(page, base.id);
+        const box = field(page, 'Characters');
+        const count = countOf(box);
+        await expect(count).toHaveText('0 / 20 characters');
+        // The visible text is not a live region and sits outside the status region.
+        await expect(count).not.toHaveAttribute('aria-live', /./);
+        await expect(statusOf(box)).toHaveCount(1);
+        await expect(statusOf(box)).toHaveAttribute('role', 'status');
+        await expect(statusOf(box)).toHaveText('');
+        await expect(
+          box.locator('[role="status"] [data-slot$="character-count-text"]')
+        ).toHaveCount(0);
+        await box.getByRole('textbox').click();
+        await page.keyboard.type('abc');
+        await expect(count).toHaveText('3 / 20 characters');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.press('Backspace');
+        await expect(count).toHaveText('0 / 20 characters');
+      });
+
+      test('announces only at 90% and at the limit, and not on every keystroke', async ({
+        page,
+      }) => {
+        await openScenarios(page, base.id);
+        const box = field(page, 'Characters');
+        const textbox = box.getByRole('textbox');
+        await recordStatus(box);
+        await textbox.click();
+        await page.keyboard.type('a'.repeat(17));
+        await expect(countOf(box)).toHaveText('17 / 20 characters');
+        await settle(page, 900);
+        expect(await statusLog(box)).toEqual([]);
+        await expect(statusOf(box)).toHaveText('');
+        // 18 of 20 is 90%.
+        await page.keyboard.type('a');
+        await expect(statusOf(box)).toHaveText('2 characters remaining');
+        // 19 is between the two thresholds: nothing new is announced.
+        await page.keyboard.type('a');
+        await settle(page, 900);
+        await expect(statusOf(box)).toHaveText('2 characters remaining');
+        await page.keyboard.type('a');
+        await expect(statusOf(box)).toHaveText('Limit of 20 characters reached');
+        // Typing past the limit changes nothing, and announces nothing more.
+        await page.keyboard.type('bbb');
+        await settle(page, 900);
+        await expect(countOf(box)).toHaveText('20 / 20 characters');
+        await expect(box.getByTestId('count-chars-value')).toHaveText(`<p>${'a'.repeat(20)}</p>`);
+        // Back under the limit but over 90%.
+        await page.keyboard.press('Backspace');
+        await expect(statusOf(box)).toHaveText('1 character remaining');
+        // Under 90%: the region is emptied, which announces nothing.
+        for (let index = 0; index < 5; index += 1) await page.keyboard.press('Backspace');
+        await expect(statusOf(box)).toHaveText('');
+        expect(await statusLog(box)).toEqual([
+          '2 characters remaining',
+          'Limit of 20 characters reached',
+          '1 character remaining',
+          '',
+        ]);
+      });
+
+      test('cuts pasted text at the limit', async ({ page }) => {
+        await openScenarios(page, base.id);
+        const box = field(page, 'Characters');
+        const textbox = box.getByRole('textbox');
+        await textbox.click();
+        await page.keyboard.type('x'.repeat(15));
+        await paste(textbox, { 'text/plain': 'abcdefghij' });
+        await expect(countOf(box)).toHaveText('20 / 20 characters');
+        await expect(box.getByTestId('count-chars-value')).toHaveText(
+          `<p>${'x'.repeat(15)}abcde</p>`
+        );
+        await expect(statusOf(box)).toHaveText('Limit of 20 characters reached');
+        // A paste when full adds nothing.
+        await paste(textbox, { 'text/plain': 'more' });
+        await expect(box.getByTestId('count-chars-value')).toHaveText(
+          `<p>${'x'.repeat(15)}abcde</p>`
+        );
+      });
+
+      test('counts and limits words', async ({ page }) => {
+        await openScenarios(page, base.id);
+        const box = field(page, 'Words');
+        const textbox = box.getByRole('textbox');
+        await textbox.click();
+        await expect(countOf(box)).toHaveText('0 / 5 words');
+        await page.keyboard.type('one two three four');
+        await expect(countOf(box)).toHaveText('4 / 5 words');
+        // 4 of 5 is 80%: not announced yet.
+        await expect(statusOf(box)).toHaveText('');
+        await page.keyboard.type(' five');
+        await expect(countOf(box)).toHaveText('5 / 5 words');
+        await expect(statusOf(box)).toHaveText('Limit of 5 words reached');
+        // A sixth word is refused, the space before it is not a word, and letters of the fifth are
+        // still allowed.
+        await page.keyboard.type(' six');
+        await expect(countOf(box)).toHaveText('5 / 5 words');
+        await expect(textbox).toHaveText('one two three four five');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type('s');
+        await expect(textbox).toHaveText('one two three four fives');
+        // A paste that would cross the limit is refused.
+        for (let index = 0; index < 11; index += 1) await page.keyboard.press('Backspace');
+        await expect(countOf(box)).toHaveText('3 / 5 words');
+        await paste(textbox, { 'text/plain': ' foo bar baz' });
+        await expect(countOf(box)).toHaveText('3 / 5 words');
+        await expect(textbox).toHaveText('one two three');
+      });
+
+      test('counts without a limit, with singular units, and never announces', async ({ page }) => {
+        await openScenarios(page, base.id);
+        const box = field(page, 'No limit');
+        const textbox = box.getByRole('textbox');
+        await expect(countOf(box)).toHaveText('0 words');
+        await recordStatus(box);
+        await textbox.click();
+        await page.keyboard.type('one two three');
+        await expect(countOf(box)).toHaveText('3 words');
+        await page.keyboard.press('ControlOrMeta+a');
+        await page.keyboard.type('solo');
+        await expect(countOf(box)).toHaveText('1 word');
+        await page.keyboard.type(' two three four five six');
+        await expect(countOf(box)).toHaveText('6 words');
+        await settle(page, 900);
+        expect(await statusLog(box)).toEqual([]);
+      });
+
+      test('renders custom text for the visible count', async ({ page }) => {
+        await openScenarios(page, base.id);
+        const box = field(page, 'Custom');
+        await expect(countOf(box)).toHaveText('0 typed, 10 left');
+        await box.getByRole('textbox').click();
+        await page.keyboard.type('abc');
+        await expect(countOf(box)).toHaveText('3 typed, 7 left');
+        // The announcement comes from the labels, not from the custom text.
+        await page.keyboard.type('abcdefg');
+        await expect(statusOf(box)).toHaveText('Limit of 10 characters reached');
+        await expect(countOf(box)).toHaveText('10 typed, 0 left');
+      });
+
+      test('keeps content that starts over the limit, announces nothing at start, and only lets it shrink', async ({
+        page,
+      }) => {
+        await openScenarios(page, base.id);
+        const box = field(page, 'Over the limit');
+        const textbox = box.getByRole('textbox');
+        await expect(countOf(box)).toHaveText('26 / 10 characters');
+        await settle(page, 900);
+        await expect(statusOf(box)).toHaveText('');
+        await textbox.click();
+        await page.keyboard.press('ControlOrMeta+End');
+        await page.keyboard.type('more');
+        await expect(countOf(box)).toHaveText('26 / 10 characters');
+        await page.keyboard.press('Backspace');
+        await expect(countOf(box)).toHaveText('25 / 10 characters');
+      });
+
+      test('keeps each editor limit to itself and follows a changed limit', async ({ page }) => {
+        await openScenarios(page, base.id);
+        const small = field(page, 'Changing limit');
+        const other = field(page, 'Characters');
+        await small.getByRole('textbox').click();
+        await page.keyboard.type('abcdefgh');
+        await expect(countOf(small)).toHaveText('5 / 5 characters');
+        await other.getByRole('textbox').click();
+        await page.keyboard.type('abcdefgh');
+        await expect(countOf(other)).toHaveText('8 / 20 characters');
+        await section(page, 'Count').getByRole('button', { name: 'Raise the limit' }).click();
+        await expect(countOf(small)).toHaveText('5 / 8 characters');
+        await small.getByRole('textbox').click();
+        await page.keyboard.press('ControlOrMeta+End');
+        await page.keyboard.type('xyzw');
+        await expect(countOf(small)).toHaveText('8 / 8 characters');
+      });
+
+      test('renders an empty count slot on the server', async ({ page }) => {
+        const response = await page.request.get(`/e2e/rich-text-editor/${base.id}`);
+        const html = await response.text();
+        expect(html).toContain('data-slot="rich-text-editor-character-count"');
+        expect(html).not.toContain('0 / 20 characters');
+        expect(html).toContain('role="status"');
+      });
     });
   });
 }

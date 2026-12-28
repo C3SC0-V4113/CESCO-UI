@@ -49,6 +49,66 @@ export function cleanNotes(html: string) {
   });
 }`;
 
+function BubbleCountSection() {
+  return (
+    <section id="bubble-count" aria-labelledby="bubble-count-heading" className="min-w-0 space-y-4">
+      <h2 id="bubble-count-heading" className="text-xl font-semibold tracking-tight">
+        Bubble menu and count
+      </h2>
+      <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+        <li>
+          <code>RichTextEditorBubbleMenu</code> shows a toolbar over a non-empty text selection. Its
+          children are the same parts as the toolbar&apos;s. It never takes focus by itself, so
+          typing and selecting are not interrupted, and it hides when the selection collapses, when
+          focus leaves the widget or when the editor is locked. It is not in the server HTML and its
+          parts mount while it is shown.
+        </li>
+        <li>
+          Keyboard: with text selected, <kbd>Alt</kbd>+<kbd>F10</kbd> moves focus to its first
+          button (the text carries <code>aria-keyshortcuts</code> and a description of the key,{' '}
+          <code>labels.bubbleMenuHint</code>, while a menu is mounted; once the menu is shown, a
+          menu with no enabled button leaves the key to the browser), the arrows move between
+          buttons, <kbd>Esc</kbd> returns to the text with the selection kept and <kbd>Tab</kbd>{' '}
+          leaves the widget. The menu is a convenience for the pointer and never the only path: keep
+          the same actions in the main toolbar, which is always one <kbd>Tab</kbd> away.
+        </li>
+        <li>
+          The menu is placed by Tiptap&apos;s bubble menu plugin, which writes <code>left</code> and{' '}
+          <code>top</code> through the CSSOM after hydration. No <code>style</code> attribute is
+          rendered, so a strict <code>style-src</code> is fine. It enters with a short fade and
+          scale and has no motion when the user asks for reduced motion. A parent with{' '}
+          <code>overflow: hidden</code> clips it.
+        </li>
+        <li>
+          A link in the menu opens its popover from the menu, which stays while the popover is open.{' '}
+          <kbd>Mod</kbd>+<kbd>K</kbd> opens the main toolbar&apos;s link first.
+        </li>
+        <li>
+          <code>RichTextEditorCharacterCount</code> shows the count as plain text and enforces{' '}
+          <code>limit</code> through Tiptap&apos;s character count extension. Characters are UTF-16
+          code units, like <code>maxlength</code>, and line breaks are not counted. Pasted text over
+          the limit is cut in characters mode, never inside a character such as an emoji (also when
+          its parts carry different marks), and refused whole in words mode. Text from an IME
+          composition is never cut or refused: it can take the document over the limit, the count
+          shows it, and from then on the text can only be shortened. Keyboards that compose every
+          word, such as most phone keyboards, can take ordinary typing over the limit the same way.
+          A value you set is never cut: it can only be shortened, and a controlled value or a form
+          reset is applied as it is, with the history started over. If the limit is lowered later,
+          an undo or redo that would bring the document over it is not offered (the button is
+          disabled and the shortcut does nothing). Use one count per editor.
+        </li>
+        <li>
+          A separate <code>role=&quot;status&quot;</code> region announces once at 90% of the limit
+          and once at the limit, after a short pause, and is emptied below 90%. It never announces
+          per keystroke or at start. Every string, including the three count texts, comes from{' '}
+          <code>labels</code>. The server renders an empty slot of the same height and the count
+          appears when the editor is ready.
+        </li>
+      </ul>
+    </section>
+  );
+}
+
 export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
   const examples = defineExamples({
     default: {
@@ -64,6 +124,20 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
         'Lists, a quote, three heading levels and a link. Each is a feature and a toolbar button. The link opens a popover; Enter applies, Escape returns to the text.',
       source: readExampleSource(base, 'rich-text-editor', 'blocks.tsx'),
       preview: <RichTextEditorPreview base={base} example="blocks" />,
+    },
+    bubble: {
+      title: 'Bubble menu',
+      description:
+        'A floating toolbar over a text selection that repeats actions of the main toolbar. Alt+F10 moves focus into it and Escape returns to the text.',
+      source: readExampleSource(base, 'rich-text-editor', 'bubble.tsx'),
+      preview: <RichTextEditorPreview base={base} example="bubble" />,
+    },
+    count: {
+      title: 'Character count',
+      description:
+        'A count with a limit that is enforced when typing and pasting. A status region announces once at 90% and once at the limit.',
+      source: readExampleSource(base, 'rich-text-editor', 'count.tsx'),
+      preview: <RichTextEditorPreview base={base} example="count" />,
     },
     form: {
       title: 'Native form',
@@ -81,6 +155,7 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
     { id: 'cache-components', title: 'Cache Components' },
     { id: 'html-output', title: 'HTML output' },
     { id: 'blocks-link', title: 'Blocks and link' },
+    { id: 'bubble-count', title: 'Bubble menu and count' },
     { id: 'keyboard', title: 'Keyboard' },
     { id: 'examples', title: 'Examples' },
     ...examples.slice(1).map(({ id, title }) => ({ id: `example-${id}`, title })),
@@ -253,6 +328,7 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
           </li>
         </ul>
       </section>
+      <BubbleCountSection />
       <section id="keyboard" aria-labelledby="keyboard-heading" className="min-w-0 space-y-4">
         <h2 id="keyboard-heading" className="text-xl font-semibold tracking-tight">
           Keyboard
@@ -280,6 +356,11 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             between buttons, <kbd>Enter</kbd> or <kbd>Space</kbd> activates one without moving
             focus, and <kbd>Esc</kbd> returns to the text. <kbd>Home</kbd> and <kbd>End</kbd> are
             not promised, because React Aria does not handle them.
+          </li>
+          <li>
+            In the bubble menu: <kbd>Alt</kbd>+<kbd>F10</kbd> from the text with a selection moves
+            focus into it; the same keys as the toolbar apply, and <kbd>Esc</kbd> returns to the
+            text.
           </li>
         </ul>
       </section>

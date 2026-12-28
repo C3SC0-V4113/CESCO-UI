@@ -17,6 +17,16 @@ const previews = {
     radix: lazy(() => import('./radix/rich-text-editor/blocks')),
     aria: lazy(() => import('./aria/rich-text-editor/blocks')),
   },
+  bubble: {
+    base: lazy(() => import('./base/rich-text-editor/bubble')),
+    radix: lazy(() => import('./radix/rich-text-editor/bubble')),
+    aria: lazy(() => import('./aria/rich-text-editor/bubble')),
+  },
+  count: {
+    base: lazy(() => import('./base/rich-text-editor/count')),
+    radix: lazy(() => import('./radix/rich-text-editor/count')),
+    aria: lazy(() => import('./aria/rich-text-editor/count')),
+  },
   form: {
     base: lazy(() => import('./base/rich-text-editor/form')),
     radix: lazy(() => import('./radix/rich-text-editor/form')),

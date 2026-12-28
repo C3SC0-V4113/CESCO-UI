@@ -8,6 +8,8 @@ import {
   normalizeRichTextFeatures,
   normalizeRichTextLinkInput,
   richTextAriaKeyShortcuts,
+  richTextCodePointBoundary,
+  richTextGraphemeBoundary,
   richTextShortcutKeys,
   unknownRichTextFeatures,
 } from '@/registry/shared/lib/rich-text-editor';
@@ -201,5 +203,26 @@ describe('rich text link policy', () => {
     ]) {
       expect(normalizeRichTextLinkInput(bad)).toEqual({ ok: false });
     }
+  });
+});
+
+describe('richTextGraphemeBoundary', () => {
+  it('moves a cut back to the start of the cluster it falls in', () => {
+    expect(richTextGraphemeBoundary('abc', 2)).toBe(2);
+    expect(richTextGraphemeBoundary('ab\u{1F600}', 3)).toBe(2);
+    expect(richTextGraphemeBoundary('ab\u{1F600}', 4)).toBe(4);
+    // A joined family is one cluster of eight units.
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+    expect(richTextGraphemeBoundary(`a${family}`, 5)).toBe(1);
+    // A letter with a combining mark stays whole.
+    expect(richTextGraphemeBoundary('e\u0301x', 1)).toBe(0);
+    expect(richTextGraphemeBoundary('abc', 0)).toBe(0);
+    expect(richTextGraphemeBoundary('abc', 9)).toBe(3);
+  });
+
+  it('has a whole code point fallback for engines without Intl.Segmenter', () => {
+    expect(richTextCodePointBoundary('ab\u{1F600}', 3)).toBe(2);
+    expect(richTextCodePointBoundary('ab\u{1F600}', 2)).toBe(2);
+    expect(richTextCodePointBoundary('ab\u{1F600}', 4)).toBe(4);
   });
 });

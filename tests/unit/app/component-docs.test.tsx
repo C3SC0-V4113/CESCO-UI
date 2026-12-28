@@ -222,7 +222,7 @@ describe('per-base example imports', () => {
       'units.tsx',
       'with-field.tsx',
     ],
-    'rich-text-editor': ['blocks.tsx', 'default.tsx', 'form.tsx'],
+    'rich-text-editor': ['blocks.tsx', 'bubble.tsx', 'count.tsx', 'default.tsx', 'form.tsx'],
     'password-input': [
       'custom-labels.tsx',
       'default.tsx',
