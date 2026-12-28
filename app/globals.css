@@ -120,7 +120,17 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+    /* Same outline values as the focused state (the style flips instantly), so leaving focus
+       has no outline-width, outline-offset or outline-color to interpolate, whatever
+       transition list the component ships. Component utilities still win at rest. */
+    outline-color: var(--focus-ring-color, var(--ring));
+    outline-width: 2px;
+    outline-offset: 2px;
+  }
+  [role='menuitem'],
+  [role='option'] {
+    outline-offset: -2px;
   }
   body {
     @apply bg-background text-foreground;
@@ -168,7 +178,7 @@
 [data-slot='command-input']:focus-visible,
 :is([data-slot='combobox-chips'], [data-slot='multi-select-chips'])
   :is([data-slot='combobox-chip-input'], [data-slot='multi-select-input']):focus-visible {
-  outline: none;
+  outline-style: none;
 }
 
 .group\/input-group:has(:is(input, textarea):focus-visible):not(
@@ -205,6 +215,12 @@
 
 /* Invalid fields and groups containing one keep a destructive indicator. */
 @media not (forced-colors: active) {
+  /* Also at rest, so leaving focus keeps the same outline colour and nothing interpolates. */
+  [aria-invalid='true'],
+  [data-slot='multi-select-trigger'][data-invalid] {
+    --focus-ring-color: var(--destructive);
+  }
+
   [aria-invalid='true']:focus-visible,
   [data-slot='multi-select-trigger'][data-invalid]:focus-visible,
   .group\/input-group:has(:is(input, textarea)[aria-invalid='true']:focus-visible):not(
