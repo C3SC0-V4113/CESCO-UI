@@ -207,6 +207,26 @@
   --tw-ring-offset-shadow: 0 0 #0000;
 }
 
+/* `focus-visible:border-ring` is a second half of the indicator, and its `transition-all` or
+   `transition-colors` fades the border back on blur (150 ms, even with reduced motion).
+   Transition lists cannot be edited per property from outside, so at rest those two lists are
+   restated for the controls that carry the class, without any border colour: the exit is
+   instant, other properties keep their duration and easing, and hover is untouched except
+   for border colours. Tailwind's own transition utilities are the source of both lists. */
+:where([class*='focus-visible:border-ring'][class*='transition-all']:not(:focus-visible)) {
+  transition-property:
+    all, border-top-color, border-right-color, border-bottom-color, border-left-color;
+  transition-duration:
+    var(--tw-duration, var(--default-transition-duration, 150ms)), 0s, 0s, 0s, 0s;
+}
+
+:where([class*='focus-visible:border-ring'][class*='transition-colors']:not(:focus-visible)) {
+  transition-property:
+    color, background-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from,
+    --tw-gradient-via, --tw-gradient-to;
+  transition-duration: var(--tw-duration, var(--default-transition-duration, 150ms));
+}
+
 /* Keep the outline inside menu items and listbox options so it is not clipped. */
 [role='menuitem']:focus-visible,
 [role='option']:focus-visible {
