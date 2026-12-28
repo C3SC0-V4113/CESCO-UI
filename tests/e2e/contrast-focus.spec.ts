@@ -447,6 +447,39 @@ for (const base of ['base', 'radix', 'aria'] as const) {
     expect(frame.running.filter((property) => property.startsWith('outline'))).toEqual([]);
   });
 
+  test(`a mixed group rings a focused valid input with the normal colour on ${base}`, async ({
+    page,
+  }) => {
+    await page.goto(`/components/${base}/password-input`);
+    const example = page.locator('#example-invalid');
+    await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    const invalid = example.locator('input').first();
+    const group = invalid.locator('xpath=..');
+    // Add a valid sibling input to the same group.
+    await group.evaluate((element) => {
+      const valid = document.createElement('input');
+      valid.id = 'mixed-valid';
+      valid.setAttribute('aria-label', 'Valid sibling');
+      element.append(valid);
+    });
+    const valid = group.locator('#mixed-valid');
+    await page.keyboard.press('Tab');
+    await valid.focus();
+    await expect(group).toHaveCSS('outline-style', 'solid');
+    const ring = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.color = 'var(--ring)';
+      document.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    });
+    await expect(group).toHaveCSS('outline-color', ring);
+  });
+
   test(`an invalid chips group keeps its destructive ring colour when focus leaves on ${base}`, async ({
     page,
   }) => {
