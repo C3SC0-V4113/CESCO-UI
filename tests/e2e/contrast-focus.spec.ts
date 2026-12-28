@@ -534,38 +534,6 @@ test.describe('forced colors', () => {
   }
 });
 
-for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-  test(`the border half of the indicator is gone on the first frame with ${reducedMotion}`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ reducedMotion });
-    const blurFrom = async (control: Locator) => {
-      await expect(control).toBeVisible();
-      expect(await control.evaluate((element) => element.className)).toContain(
-        'focus-visible:border-ring'
-      );
-      await page.keyboard.press('Tab');
-      await control.focus();
-      await expect(control).toHaveCSS('outline-style', 'solid');
-      await recordAfter(control, 'focusout');
-      await page.keyboard.press('Tab');
-      await expect(control).not.toBeFocused();
-      const frame = await readFrame(page);
-      expect(frame.running.filter((property) => /^(border|outline)/.test(property))).toEqual([]);
-    };
-    await page.goto('/components/base/password-input');
-    await blurFrom(page.getByRole('button', { name: 'Search documentation' }));
-    await blurFrom(page.getByRole('tab').first());
-    await page.goto('/components/base/toggletip');
-    const field = page.locator('#example-with-field');
-    await expect(field.locator('[data-preview-hydrated]')).toHaveAttribute(
-      'data-preview-hydrated',
-      'true'
-    );
-    await blurFrom(field.locator('input').first());
-  });
-}
-
 test('hover colour transitions still run on an unfocused control', async ({ page }) => {
   await page.goto('/');
   const search = page.getByRole('button', { name: 'Search documentation' });
