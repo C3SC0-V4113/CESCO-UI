@@ -3,6 +3,7 @@
 import { cn } from 'cn';
 import { Toolbar as ToolbarPrimitive } from 'radix-ui';
 import { type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 import { Button, buttonVariants } from '@/registry/bases/radix/ui/button';
 import { Field, FieldError, FieldLabel } from '@/registry/bases/radix/ui/field';
@@ -17,11 +18,14 @@ import {
 import {
   RichTextActionHint,
   RichTextActionIcon,
+  RichTextBubbleProvider,
   RichTextLinkIcon,
+  RichTextEditorCharacterCount,
   RichTextEditorContent,
   RichTextEditorInput,
   RichTextEditorRoot,
   useRichTextAction,
+  useRichTextBubbleMenu,
   useRichTextEditor,
   useRichTextLink,
   useRichTextToolbar,
@@ -31,8 +35,16 @@ import {
   type RichTextHeadingLevel,
 } from '@/registry/shared/lib/rich-text-editor';
 
-export { RichTextEditorContent, RichTextEditorInput, RichTextEditorRoot, useRichTextEditor };
+export {
+  RichTextEditorCharacterCount,
+  RichTextEditorContent,
+  RichTextEditorInput,
+  RichTextEditorRoot,
+  useRichTextEditor,
+};
 export type {
+  RichTextEditorCharacterCountProps,
+  RichTextCountRenderState,
   RichTextEditorContentProps,
   RichTextEditorInputProps,
   RichTextEditorRootProps,
@@ -40,6 +52,8 @@ export type {
 } from '@/registry/shared/components/rich-text-editor';
 export type {
   RichTextAction,
+  RichTextCountInfo,
+  RichTextCountMode,
   RichTextEditorLabels,
   RichTextFeature,
   RichTextHeadingLevel,
@@ -73,6 +87,46 @@ function RichTextEditorToolbar({
         {children}
       </ToolbarPrimitive.Root>
     </TooltipProvider>
+  );
+}
+
+type RichTextEditorBubbleMenuProps = {
+  /** Name of the toolbar. Defaults to `labels.bubbleMenu`. */
+  'aria-label'?: string;
+  className?: string;
+  /** Toolbar parts, such as `RichTextEditorBold`. */
+  children: ReactNode;
+};
+
+/**
+ * A toolbar that floats over a text selection and repeats actions the main toolbar has. It never
+ * takes focus by itself: Alt+F10 moves focus into it, arrows move between the buttons and Escape
+ * returns to the text. Its parts are the same as the toolbar's.
+ */
+function RichTextEditorBubbleMenu({
+  'aria-label': ariaLabel,
+  className,
+  children,
+}: RichTextEditorBubbleMenuProps) {
+  const bubble = useRichTextBubbleMenu(ariaLabel);
+  if (!bubble.container) return null;
+  return createPortal(
+    <RichTextBubbleProvider value={bubble.value}>
+      <TooltipProvider delayDuration={500}>
+        <ToolbarPrimitive.Root
+          data-slot="rich-text-editor-bubble-menu"
+          aria-label={bubble.label}
+          aria-keyshortcuts={bubble.keyShortcuts}
+          className={cn(
+            'flex w-max animate-in items-center gap-1 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 fade-in-0 zoom-in-95 motion-reduce:animate-none motion-reduce:transition-none',
+            className
+          )}
+        >
+          {children}
+        </ToolbarPrimitive.Root>
+      </TooltipProvider>
+    </RichTextBubbleProvider>,
+    bubble.container
   );
 }
 
@@ -288,6 +342,7 @@ function RichTextEditorLink({
 
 export {
   RichTextEditorBlockquote,
+  RichTextEditorBubbleMenu,
   RichTextEditorBold,
   RichTextEditorBulletList,
   RichTextEditorCode,
