@@ -234,7 +234,7 @@ export const multiSelectApi: ApiProp[] = [
     type: 'Partial<MultiSelectLabels>',
     defaultValue: 'English labels',
     description:
-      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid, tagsAdded, selectAll, deselectAll, selectGroup, deselectGroup, groupProgress and bulkActions. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
+      'Override placeholder, searchPlaceholder, empty, loading, clear, remove, overflow, selectedCount, optionSelected, optionRemoved, create, created, createFailed, createDiscarded, actions, tagDuplicate, tagInvalid, tagsAdded, selectAll, deselectAll, selectGroup, deselectGroup, groupProgress, bulkActions, loadingMore, loadedMore, loadMoreFailed, retry, selectAllLoaded and deselectAllLoaded. The function labels (optionSelected, optionRemoved, create, created, createFailed, createDiscarded, tagDuplicate, tagInvalid, tagsAdded, overflow, selectedCount, remove) build the Create row text and the polite status messages, for example "Design selected, 2 selected".',
   },
   {
     name: 'presentation',
@@ -290,6 +290,27 @@ export const multiSelectApi: ApiProp[] = [
     defaultValue: 'tri-state box and labels.selectAll / selectGroup',
     description:
       'Render your own bulk rows, like createItem and MultiSelectCreate: pass selectAllItem or groupToggleItem to MultiSelectList and return MultiSelectSelectAll or MultiSelectGroupToggle with the item. Their children can be a function that receives { kind, group, state, selected, total, label }.',
+  },
+  {
+    name: 'MultiSelectVirtualList',
+    type: '{ children, itemSize?, maxHeight?, hasSelectAll?, createItem?, selectAllItem? }',
+    defaultValue: 'itemSize 32, maxHeight 252',
+    description:
+      'Replaces MultiSelectList for very large option sets. Only the rows in view are rendered (a fixed itemSize and maxHeight in px at the default 16px text size; both grow with a larger default text size), so the DOM stays small whatever the number of options. Base UI and Radix use their own fixed-height windowing, with no extra dependency; groups are not supported there (a group is ignored). React Aria uses its Virtualizer, which also lays out groups; while virtual, its Select all and Create rows are top-level options so no hidden section header takes a row. aria-activedescendant always points at a rendered option: the highlighted row is scrolled into view from the keyboard. Base UI and Radix set aria-posinset and aria-setsize on every rendered row (the MultiSelectLoadMore total, plus the action rows; -1 while the total is unknown and more pages exist). React Aria derives aria-setsize from the loaded rows. Home and End edit the search text, as in any combobox. Select all acts on every loaded option, rendered or not. Rows keep data-slot="multi-select-item"; the Base UI and Radix scroller is data-slot="multi-select-virtual-scroller".',
+  },
+  {
+    name: 'MultiSelectLoadMore',
+    type: '{ hasMore, loading?, error?, total?, onLoadMore }',
+    defaultValue: '—',
+    description:
+      'Infinite loading for MultiSelectList and MultiSelectVirtualList, placed in MultiSelectContent next to the list. hasMore says more pages exist. onLoadMore is called once per loaded page when the end of the list is near (a sentinel at the end of the list, or the rendered range of the virtual list), never again for the same page and search text, never while loading or after an error. Set hasMore to false when the data runs out: a page that adds no options does not ask again. loading shows a loading row; a page that takes more than a second is announced politely ("Loading more…") and the end of every page is announced ("100 options loaded"). error shows the message and adds a Retry option row to the list (an action row like Create, reachable with the arrow keys, never selected) that calls onLoadMore again. total is the number of options on the server when known; it feeds aria-setsize on Base UI and Radix. While more pages exist, Select all reads "Select all 50 loaded", because it acts on the loaded options only. Labels: loadingMore, loadedMore, loadMoreFailed, retry, selectAllLoaded, deselectAllLoaded. Status region: data-slot="multi-select-load-status"; Retry row: data-slot="multi-select-retry".',
+  },
+  {
+    name: 'valueOptions',
+    type: 'MultiSelectOption<T>[]',
+    defaultValue: '[]',
+    description:
+      'Labels for selected values that are not in options, for example values restored from a form or a server when only the first page is loaded. The chips use them instead of the raw value. A value that was loaded once keeps its label while it stays selected, even after a new search or page replaced options, so you only need valueOptions for values that never were in options.',
   },
   {
     name: 'useMultiSelect() selectAll / clearAll / toggleGroup / getGroupState',
@@ -1019,6 +1040,328 @@ export const datePickerPartsApi: ApiProp[] = [
   },
 ];
 
+export const dateRangePickerApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: '{ start: string | null; end: string | null }',
+    defaultValue: 'undefined',
+    description:
+      'Controlled range of ISO dates such as "2026-12-31". The same shape on every base. Empty is { start: null, end: null }, never a top-level null, and the picker never emits a bare null or an empty string. A date that is not real (2026-02-30) is read as null.',
+  },
+  {
+    name: 'defaultValue',
+    type: '{ start: string | null; end: string | null }',
+    defaultValue: '{ start: null, end: null }',
+    description: 'Initial range of an uncontrolled picker. A form reset restores it.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: { start: string | null; end: string | null }) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the whole range, never a partial update. A date typed in either input reaches it as soon as the text is a complete date (or empty), so a blur never moves the form under a pointer click. In the calendar the first click is a draft that is not emitted. The range is emitted when the second click, a preset, clear or a form reset commits it. A range with one end, or an end before the start, is a valid value your schema can report on.',
+  },
+  {
+    name: 'min',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Earliest ISO date. Earlier days are disabled, and so are presets with an end before it. A typed date before it is still committed, so your schema can report it; read useDateRangePicker().invalidReason.',
+  },
+  {
+    name: 'max',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'Latest ISO date. Same rules as min.',
+  },
+  {
+    name: 'isDateDisabled',
+    type: '(iso: string) => boolean',
+    defaultValue: 'undefined',
+    description:
+      'Marks a date as unavailable. It is disabled in the calendar, and a range that would cross it cannot be picked there (the days past it are disabled while the first click is open, and React Aria also refuses a range picked across months with an announcement). Presets with an unavailable end, or an unavailable day inside (up to 3660 days with both ends counted, longer ones are refused), are disabled. The identity of the function is the cache key: the days are checked again only when you pass a different function. Keep it pure for a given identity, and when the availability data changes, pass a new function (a useCallback whose dependencies include that data). A stable function that reads a mutable ref is not checked again. Memoizing is optional for speed, but replacing the function on a rule change is required. A typed unavailable end is committed and reported as "unavailable".',
+  },
+  {
+    name: 'locale',
+    type: 'string',
+    defaultValue: 'runtime locale (en-US on the server)',
+    description:
+      'BCP 47 locale. It sets the order of the typed text, the digits, every name in the calendar, the first day of the week and what "This week" means. The calendar is always Gregorian, even in locales such as th-TH and ar-SA.',
+  },
+  {
+    name: 'timeZone',
+    type: 'string',
+    defaultValue: 'runtime time zone',
+    description: 'IANA time zone used to compute today. It does not shift the value.',
+  },
+  {
+    name: 'today',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'ISO date to use as today, for tests and fixed previews.',
+  },
+  {
+    name: 'open, defaultOpen, onOpenChange',
+    type: 'boolean, boolean, (open: boolean) => void',
+    defaultValue: 'undefined, false',
+    description:
+      'Control the calendar dialog. Today, the presets and the focus target are read after hydration, so defaultOpen renders the dialog empty on the server.',
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Disables both inputs, the trigger, the clear button and the hidden inputs.',
+  },
+  {
+    name: 'readOnly',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'The texts are selectable but not editable, the trigger and the presets are inert, and the hidden inputs still submit.',
+  },
+  {
+    name: 'required',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Sets aria-required on both inputs. Native validation cannot read the hidden inputs, so validate with a schema and add noValidate to the form.',
+  },
+  {
+    name: 'startName',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Name of the hidden input that submits the start date ("" when empty). The visible inputs have no name, because their text is formatted for the locale.',
+  },
+  {
+    name: 'endName',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'Name of the hidden input that submits the end date ("" when empty).',
+  },
+  {
+    name: 'form',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'The form the hidden inputs belong to.',
+  },
+  {
+    name: 'dir',
+    type: "'ltr' | 'rtl'",
+    defaultValue: 'page direction',
+    description:
+      'Direction of the calendar. The inputs are always left to right, because dates are digits.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<DateRangePickerLabels>',
+    defaultValue: 'English strings',
+    description:
+      'Strings that no part renders: announcements (selectedRange, draftStart, rangeUnavailable, cleared, rejectUnparseable), the hidden hint, the close button, the default preset names (today, yesterday, last7Days, last30Days, thisWeek, thisMonth, lastMonth, yearToDate) and the calendar names (todayPrefix, selectedSuffix, previousMonth, nextMonth, navigation, monthDropdown, yearDropdown, weekNumber, weekNumberHeader). Names of parts you render are aria-label props instead. On React Aria the calendar names are ignored: its calendar localizes them from the locale, and it announces the chosen range and the first click itself, so draftStart is not used there. rangeUnavailable is spoken on React Aria only, when a range picked across months holds an unavailable day.',
+  },
+  {
+    name: 'onTextReject',
+    type: "(text: string, reason: 'unparseable', field: 'start' | 'end') => void",
+    defaultValue: 'undefined',
+    description:
+      'Called when text typed in an input is not a date. The previous value is restored and announced; use this to show a visible message.',
+  },
+];
+
+export const dateRangePickerPartsApi: ApiProp[] = [
+  {
+    name: 'DateRangePicker',
+    type: 'component',
+    defaultValue: '—',
+    description:
+      'Root. Owns the range, both texts, the open state, the hidden inputs and the live region. It renders no calendar itself.',
+  },
+  {
+    name: 'DateRangePickerGroup',
+    type: 'InputGroup',
+    defaultValue: '—',
+    description:
+      'Border, focus ring and invalid styling around the inputs, the separator, clear and trigger. The border turns destructive when either input has aria-invalid.',
+  },
+  {
+    name: 'DateRangePickerStartInput, DateRangePickerEndInput',
+    type: 'input props',
+    defaultValue: 'aria-label "Start date", "End date"',
+    description:
+      'The two text inputs. Each accepts the native input attributes: id, aria-* (pass aria-invalid and aria-describedby to both), placeholder (defaults to an example date such as 12/31/2026), autoComplete, className, events and ref. The default aria-label is dropped when you pass aria-labelledby. The picker owns type, value, inputMode, name, min, max and dir. Each commits on blur and Enter, accepts the locale order and ISO in every locale, and opens the calendar with Alt+Down. With React Hook Form give the start input the field ref so focus on error works.',
+  },
+  {
+    name: 'DateRangePickerSeparator',
+    type: 'span props',
+    defaultValue: 'children "–"',
+    description: 'A decorative separator between the inputs. It is aria-hidden.',
+  },
+  {
+    name: 'DateRangePickerClear',
+    type: 'button props',
+    defaultValue: 'aria-label "Clear dates"',
+    description:
+      'Optional. Empties both dates, announces it and moves focus to the start input. It is not rendered while the range is empty.',
+  },
+  {
+    name: 'DateRangePickerTrigger',
+    type: 'button props',
+    defaultValue: 'aria-label "Choose dates"',
+    description:
+      'The button that opens the calendar, 24px square inside the group. Give it a specific aria-label when a page has several pickers.',
+  },
+  {
+    name: 'DateRangePickerContent',
+    type: 'div props',
+    defaultValue: 'aria-label "Choose dates"',
+    description:
+      'The modal dialog under the trigger, with a Close button. aria-label names the dialog; every other attribute goes to the layout element inside it. Focus lands on the selected start (else today, else the first allowed day) and returns to the trigger.',
+  },
+  {
+    name: 'DateRangePickerPresets',
+    type: '{ presets?: DateRangePreset[] } & div props',
+    defaultValue: 'aria-label "Presets"',
+    description:
+      'A group of buttons, before the calendar in the tab order. They are actions, not a selection. They are a column beside the calendar from the md breakpoint and a wrapping row above it below that. Without presets it lists Today, Yesterday, Last 7 days, Last 30 days, This week, This month, Last month and Year to date. Pass children to compose DateRangePickerPreset buttons yourself.',
+  },
+  {
+    name: 'DateRangePickerPreset',
+    type: '{ preset: DateRangePreset } & button props',
+    defaultValue: '—',
+    description: 'One preset button. Its label comes from the preset.',
+  },
+  {
+    name: 'DateRangePickerCalendar',
+    type: "{ captionLayout?: 'label' | 'dropdown'; numberOfMonths?: number; showWeekNumber?: boolean; className?: string }",
+    defaultValue: 'numberOfMonths: 2 from md, 1 below',
+    description:
+      'The shadcn range calendar for your base, wired to the picker. The picker owns the selection, limits, locale, week start, names and today, so those are not accepted. A click with a complete range open starts a new range, and a click before the first swaps the two. Arrow keys, PageUp, PageDown, Home and End work as in the single picker. When only one end is set, React Aria shows nothing selected, while Base UI and Radix show that day.',
+  },
+  {
+    name: 'DateRangePreset',
+    type: '{ id: string; label: string; value: (context) => { start: string; end: string } }',
+    defaultValue: '—',
+    description:
+      'context is { today, locale, weekStartsOn } and value returns an ISO range. Use addDays, startOfWeek, startOfMonth and the other helpers of lib/date-iso, or getDefaultDateRangePresets(labels) for the built-in ones. "Last 7 days" is today and the six days before it. Presets are computed with ISO arithmetic, so there is no daylight saving drift.',
+  },
+  {
+    name: 'useDateRangePicker',
+    type: '() => DateRangePickerState',
+    defaultValue: '—',
+    description:
+      'For custom parts: value, setValue, clear, open, setOpen, startText, endText, locale, weekStartsOn, today(), min, max, isDisabled(iso), format(iso), formatExample, invalidReason (null, "out-of-range", "unavailable" or "order"), draft (the start of an unfinished click, on every base), disabled and readOnly.',
+  },
+];
+
+export const labelPickerApi: ApiProp[] = [
+  {
+    name: 'options',
+    type: 'readonly Label<Id>[]',
+    defaultValue: 'required',
+    description:
+      'Your labels: { id, name, color, description?, disabled? }. The picker never stores them. Create, rename or delete by changing this array. Note that labels is the UI strings, options is your data.',
+  },
+  {
+    name: 'value / defaultValue',
+    type: 'readonly Id[]',
+    defaultValue: '[]',
+    description:
+      'Controlled or initial selection, as label ids. A selected id that is not in options is kept and shown with its last known name, or the id.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: Id[]) => void',
+    defaultValue: 'undefined',
+    description: 'Called with the selected ids when the selection changes.',
+  },
+  {
+    name: 'onCreate',
+    type: '(draft: LabelDraft) => Label<Id> | null | void | Promise<...>',
+    defaultValue: 'undefined',
+    description:
+      'Adds a Create row when the search text matches no label. The draft has the typed name and the next palette color. Return the created label with your id, or nothing to cancel. A rejection keeps the text and announces labels.createFailed.',
+  },
+  {
+    name: 'palette',
+    type: 'readonly PaletteEntry[]',
+    defaultValue: 'chart-1 to chart-5, primary, destructive',
+    description:
+      'The colors a token resolves to, and the colors new labels cycle through: the first one no label uses, then round-robin.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<LabelPickerLabels>',
+    defaultValue: 'English strings',
+    description:
+      'Every user-facing and screen reader string, the multi-select strings with label wording. Pass only the ones you change.',
+  },
+  {
+    name: 'name',
+    type: 'string',
+    defaultValue: 'undefined',
+    description: 'Submits the selected ids through hidden native selects, as multi-select does.',
+  },
+  {
+    name: 'disabled / invalid / maxSelected',
+    type: 'boolean / boolean / number',
+    defaultValue: 'false / false / undefined',
+    description: 'Same as multi-select.',
+  },
+  {
+    name: 'loading / filter / inputValue / onInputValueChange',
+    type: 'boolean / boolean / string / (value: string) => void',
+    defaultValue: 'false / true / undefined / undefined',
+    description: 'Search and async options, same as multi-select.',
+  },
+  {
+    name: 'presentation',
+    type: '"chips" | "trigger"',
+    defaultValue: '"chips"',
+    description: 'Inline chips with a search input, or a summary button that opens the popup.',
+  },
+  {
+    name: 'LabelPickerChipList max',
+    type: 'number',
+    defaultValue: 'undefined',
+    description: 'Shows at most this many chips, then a +N badge.',
+  },
+  {
+    name: 'LabelPickerList children / hasSelectAll',
+    type: '(label: Label) => ReactNode / boolean',
+    defaultValue: 'LabelPickerItem / false',
+    description:
+      'The render function is optional: rows default to a swatch, the name and a muted description. Give custom rows a key.',
+  },
+  {
+    name: 'LabelPickerItem label / children',
+    type: 'Label / ReactNode',
+    defaultValue: 'required / undefined',
+    description: 'One row. Children replace the text next to the swatch.',
+  },
+  {
+    name: 'LabelBadge label',
+    type: '{ name: string; color: LabelColor }',
+    defaultValue: 'required',
+    description:
+      'A read-only swatch and name, from components/label-picker/label-badge. A server component: no root, context or JavaScript. Takes an optional palette.',
+  },
+  {
+    name: 'LabelSwatch color',
+    type: 'LabelColor',
+    defaultValue: 'required',
+    description:
+      'A decorative dot (aria-hidden) for { token } or { hex }. The color reaches it through the --label-color custom property.',
+  },
+  {
+    name: 'useLabelPicker()',
+    type: '{ options, byId, selected, palette, resolveColor, manage }',
+    defaultValue: '-',
+    description:
+      'Read-only state for custom parts. resolveColor(label) returns the CSS color and a foreground. useMultiSelect() stays available for search and selection state.',
+  },
+];
+
 export const richTextEditorApi: ApiProp[] = [
   {
     name: 'value',
@@ -1193,5 +1536,170 @@ export const richTextEditorPartsApi: ApiProp[] = [
     defaultValue: '—',
     description:
       'ready, value, isEmpty, isFocused, disabled, readOnly, invalid, required, features, isActive(action), canRun(action), run(action), focus() and getText(). Actions are the marks, undo, redo, bulletList, orderedList, blockquote and heading1 to heading3; the link is set through its part. It never returns the Tiptap editor, and run is a no-op while disabled, read-only or when the feature is off.',
+  },
+];
+
+export const fileDropzoneApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'readonly File[]',
+    defaultValue: 'undefined',
+    description:
+      'Controlled files. Pass onValueChange to receive changes. The File array is the source of truth, so it works as a form field value.',
+  },
+  {
+    name: 'defaultValue',
+    type: 'readonly File[]',
+    defaultValue: '[]',
+    description: 'Initial files of an uncontrolled dropzone. A form reset restores them.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(files: File[]) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the complete next value after files were added, removed, cleared or reset. Rejected files never enter the value. A controlled parent that ignores the change keeps the old files.',
+  },
+  {
+    name: 'accept',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Comma-separated tokens, as in the HTML accept attribute: an extension (.pdf), a MIME type (image/png) or a wildcard (image/*), compared case-insensitively. It is a chooser hint and also validates drops, because a drop ignores the chooser.',
+  },
+  {
+    name: 'multiple',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Hold several files. Without it, the first valid file replaces the current one and the others are rejected. If no candidate is valid, the current file stays.',
+  },
+  {
+    name: 'maxSize',
+    type: 'number',
+    defaultValue: 'undefined',
+    description: 'Largest size of one file in bytes. A file of exactly maxSize is accepted.',
+  },
+  {
+    name: 'maxFiles',
+    type: 'number',
+    defaultValue: 'undefined',
+    description:
+      'Largest number of files in the value, counting the current ones. Only used with multiple. Valid files beyond the remaining capacity are rejected in order.',
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Disables Browse, Remove and drops, and leaves the hidden input out of a native submit. A file dropped on a disabled area is ignored and does not navigate the page.',
+  },
+  {
+    name: 'onReject',
+    type: '(rejections: FileRejection[]) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the rejections of a batch. Each has the file and its reasons: file-invalid-type, file-too-large or too-many-files. A file can have several.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<FileDropzoneLabels>',
+    defaultValue: 'English strings',
+    description:
+      'Overrides for generated text: area, drop, dropActive, browse, list, remove(name), progress(name), formatSize(bytes), hint(constraints), added(count, names), removed(name, remaining), rejected(name, reasons) and reasons.tooMany, tooLarge and invalidType. The default size uses decimal units (1 MB is 1,000,000 bytes).',
+  },
+];
+
+export const fileDropzonePartsApi: ApiProp[] = [
+  {
+    name: 'FileDropzone',
+    type: 'div props',
+    defaultValue: '—',
+    description:
+      'Root. Owns the value, the rejections, the drag state and the announcements. It renders a div and no picker, so a part decides each capability.',
+  },
+  {
+    name: 'FileDropzoneArea',
+    type: 'div props',
+    defaultValue: 'aria-label "File upload"',
+    description:
+      'Enables dropping. A named group with a dashed border that turns solid while files are dragged over it (data-dragging). Only file drags count, so text and links do not light it up. On React Aria it is the DropZone, which adds its own labelled hidden button as the first tab stop; that button never opens a chooser. Give the area a name with aria-label or aria-labelledby.',
+  },
+  {
+    name: 'FileDropzonePrompt',
+    type: 'p props',
+    defaultValue: '"Drag files here, or"',
+    description:
+      'Visible instructions with an icon. Children replace the idle text, and the active text replaces it while dragging. It is hidden on touch screens, where files cannot be dragged.',
+  },
+  {
+    name: 'FileDropzoneTrigger',
+    type: 'Button props',
+    defaultValue: '"Browse files"',
+    description:
+      'Enables the Browse button, the keyboard and touch path that satisfies the dragging alternative. It works without an Area. Pass ref and onBlur to a form library; pass aria-invalid and aria-describedby, which are merged with the hint and rejection ids. On React Aria it takes isDisabled and onPress.',
+  },
+  {
+    name: 'FileDropzoneInput',
+    type: '{ name: string; form?: string; ref? }',
+    defaultValue: '—',
+    description:
+      'Optional native-submit bridge: a hidden file input that mirrors the files so a plain form posts them under name. It opens no chooser, is not focusable and never carries required. A named empty file input posts one empty File, as the browser does natively. Without DataTransfer assignment support it gets data-unsupported and posts nothing; build the FormData from the File array instead.',
+  },
+  {
+    name: 'FileDropzoneHint',
+    type: 'p props',
+    defaultValue: 'generated from the limits',
+    description:
+      'Visible limits such as "Accepted: image/*. Up to 2 MB each." Children replace the text. The Browse button is described by it.',
+  },
+  {
+    name: 'FileDropzoneErrors',
+    type: 'ul props',
+    defaultValue: '—',
+    description:
+      'Persistent visible text for the rejections of the last batch, with what to do next. It renders nothing without rejections and is linked to the Browse button. Add it with the Status part.',
+  },
+  {
+    name: 'FileDropzoneStatus',
+    type: 'div props',
+    defaultValue: '—',
+    description:
+      'A stable polite live region, always mounted. It speaks once per batch: files added and rejected together, a removal with the files left. Custom compositions must provide an equivalent.',
+  },
+  {
+    name: 'FileDropzoneList',
+    type: 'AttachmentGroup props',
+    defaultValue: 'aria-label "Selected files"',
+    description:
+      'Renders the files as a list of shadcn attachments, and nothing while empty. Children is a function of the entry that returns FileDropzoneItem; without it each row has a Remove button.',
+  },
+  {
+    name: 'FileDropzoneItem',
+    type: '{ entry: FileEntry; state?; description? } & div props',
+    defaultValue: 'state "done"',
+    description:
+      'One row, wrapping Attachment in a list item. state is the attachment state (idle, uploading, processing, error or done) and description replaces the size under the name. Both belong to your app. Children are the Remove and Progress parts.',
+  },
+  {
+    name: 'FileDropzoneRemove',
+    type: 'AttachmentAction props',
+    defaultValue: 'aria-label "Remove {name}"',
+    description:
+      'Removes the file of its row. After a removal that was accepted, focus moves to the next Remove, then the previous one, then Browse. Nothing moves if a controlled parent refuses.',
+  },
+  {
+    name: 'FileDropzoneProgress',
+    type: '{ value: number } & Progress props',
+    defaultValue: 'aria-label "Upload progress for {name}"',
+    description:
+      'Display-only progress for the row, from 0 to 100. Other numbers render nothing. Your app owns the upload and the number; its transition is removed under reduced motion.',
+  },
+  {
+    name: 'useFileDropzone',
+    type: '() => FileDropzoneState',
+    defaultValue: '—',
+    description:
+      'Returns files, entries ({ id, file }), rejections, isDragging, add(files), remove(id) and clear(). Entry ids are stable per occurrence, so key your own upload state by id. The same file can be added twice and gets two ids.',
   },
 ];

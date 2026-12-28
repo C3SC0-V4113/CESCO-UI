@@ -12,18 +12,27 @@ import {
 import { defineExamples } from '@/app/components/_docs/types';
 
 import DatePickerFormisch from './_examples/formisch/date-picker';
+import DateRangePickerFormisch from './_examples/formisch/date-range-picker';
+import FileDropzoneFormisch from './_examples/formisch/file-dropzone';
+import LabelPickerFormisch from './_examples/formisch/label-picker';
 import MoneyFieldFormisch from './_examples/formisch/money-field';
 import MultiSelectFormisch from './_examples/formisch/multi-select';
 import NumberFieldFormisch from './_examples/formisch/number-field';
 import PasswordInputFormisch from './_examples/formisch/password-input';
 import PhoneInputFormisch from './_examples/formisch/phone-input';
 import DatePickerReactHookForm from './_examples/react-hook-form/date-picker';
+import DateRangePickerReactHookForm from './_examples/react-hook-form/date-range-picker';
+import FileDropzoneReactHookForm from './_examples/react-hook-form/file-dropzone';
+import LabelPickerReactHookForm from './_examples/react-hook-form/label-picker';
 import MoneyFieldReactHookForm from './_examples/react-hook-form/money-field';
 import MultiSelectReactHookForm from './_examples/react-hook-form/multi-select';
 import NumberFieldReactHookForm from './_examples/react-hook-form/number-field';
 import PasswordInputReactHookForm from './_examples/react-hook-form/password-input';
 import PhoneInputReactHookForm from './_examples/react-hook-form/phone-input';
 import DatePickerTanStackForm from './_examples/tanstack-form/date-picker';
+import DateRangePickerTanStackForm from './_examples/tanstack-form/date-range-picker';
+import FileDropzoneTanStackForm from './_examples/tanstack-form/file-dropzone';
+import LabelPickerTanStackForm from './_examples/tanstack-form/label-picker';
 import MoneyFieldTanStackForm from './_examples/tanstack-form/money-field';
 import MultiSelectTanStackForm from './_examples/tanstack-form/multi-select';
 import NumberFieldTanStackForm from './_examples/tanstack-form/number-field';
@@ -57,6 +66,12 @@ const reactHookForm = defineExamples({
     source: readFormExampleSource('react-hook-form', 'multi-select'),
     preview: <MultiSelectReactHookForm />,
   },
+  'label-picker-react-hook-form': {
+    title: 'Label Picker',
+    description: 'Store label ids, create a label from the search text and require one to three.',
+    source: readFormExampleSource('react-hook-form', 'label-picker'),
+    preview: <LabelPickerReactHookForm />,
+  },
   'number-field-react-hook-form': {
     title: 'Number Field',
     description: 'Require a number between 1 and 99. Empty is null, never NaN.',
@@ -69,6 +84,19 @@ const reactHookForm = defineExamples({
       'Validate an ISO date in 2026 with Zod. Empty is null, and the field ref focuses the input on error.',
     source: readFormExampleSource('react-hook-form', 'date-picker'),
     preview: <DatePickerReactHookForm />,
+  },
+  'date-range-picker-react-hook-form': {
+    title: 'Date Range Picker',
+    description:
+      'Bind the whole { start, end } object as one field and validate it with Zod: both dates, their order and the 2026 limits. Both inputs get aria-invalid and the same error.',
+    source: readFormExampleSource('react-hook-form', 'date-range-picker'),
+    preview: <DateRangePickerReactHookForm />,
+  },
+  'file-dropzone-react-hook-form': {
+    title: 'File Dropzone',
+    description: 'Require one to three files with Zod. The field ref focuses Browse on error.',
+    source: readFormExampleSource('react-hook-form', 'file-dropzone'),
+    preview: <FileDropzoneReactHookForm />,
   },
   'money-field-react-hook-form': {
     title: 'Money Field',
@@ -97,6 +125,12 @@ const tanstackForm = defineExamples({
     source: readFormExampleSource('tanstack-form', 'multi-select'),
     preview: <MultiSelectTanStackForm />,
   },
+  'label-picker-tanstack-form': {
+    title: 'Label Picker',
+    description: 'Store label ids, create a label from the search text and require one to three.',
+    source: readFormExampleSource('tanstack-form', 'label-picker'),
+    preview: <LabelPickerTanStackForm />,
+  },
   'number-field-tanstack-form': {
     title: 'Number Field',
     description: 'Require a number between 1 and 99. Empty is null, never NaN.',
@@ -108,6 +142,19 @@ const tanstackForm = defineExamples({
     description: 'Validate an ISO date in 2026 with Zod on submit. Empty is null.',
     source: readFormExampleSource('tanstack-form', 'date-picker'),
     preview: <DatePickerTanStackForm />,
+  },
+  'date-range-picker-tanstack-form': {
+    title: 'Date Range Picker',
+    description:
+      'Bind the whole { start, end } object as one field and validate it with Zod: both dates, their order and the 2026 limits. Both inputs get aria-invalid and the same error.',
+    source: readFormExampleSource('tanstack-form', 'date-range-picker'),
+    preview: <DateRangePickerTanStackForm />,
+  },
+  'file-dropzone-tanstack-form': {
+    title: 'File Dropzone',
+    description: 'Require one to three files with Zod on submit. Browse takes focus on error.',
+    source: readFormExampleSource('tanstack-form', 'file-dropzone'),
+    preview: <FileDropzoneTanStackForm />,
   },
   'money-field-tanstack-form': {
     title: 'Money Field',
@@ -136,6 +183,12 @@ const formisch = defineExamples({
     source: readFormExampleSource('formisch', 'multi-select'),
     preview: <MultiSelectFormisch />,
   },
+  'label-picker-formisch': {
+    title: 'Label Picker',
+    description: 'Store label ids, create a label from the search text and require one to three.',
+    source: readFormExampleSource('formisch', 'label-picker'),
+    preview: <LabelPickerFormisch />,
+  },
   'number-field-formisch': {
     title: 'Number Field',
     description: 'Require a number between 1 and 99. Empty is null, never NaN.',
@@ -147,6 +200,20 @@ const formisch = defineExamples({
     description: 'Validate an ISO date in 2026 with Valibot. Empty is null.',
     source: readFormExampleSource('formisch', 'date-picker'),
     preview: <DatePickerFormisch />,
+  },
+  'date-range-picker-formisch': {
+    title: 'Date Range Picker',
+    description:
+      'Bind the whole { start, end } object as one field and validate it with Valibot: both dates, their order and the 2026 limits. Both inputs get aria-invalid and the same error.',
+    source: readFormExampleSource('formisch', 'date-range-picker'),
+    preview: <DateRangePickerFormisch />,
+  },
+  'file-dropzone-formisch': {
+    title: 'File Dropzone',
+    description:
+      'Require one to three files with Valibot. Browse takes focus on an invalid submit.',
+    source: readFormExampleSource('formisch', 'file-dropzone'),
+    preview: <FileDropzoneFormisch />,
   },
   'money-field-formisch': {
     title: 'Money Field',

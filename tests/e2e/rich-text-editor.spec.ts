@@ -209,8 +209,10 @@ for (const base of bases) {
       await openScenarios(page, base.id);
       const echo = section(page, 'Echo');
       const textbox = echo.getByRole('textbox', { name: 'Echo' });
-      await expect(textbox).toHaveText('abcdef');
+      await expect(textbox).toHaveText('');
       await textbox.click();
+      await page.keyboard.type('abcdef');
+      await expect(echo.getByTestId('echo-value')).toHaveText('<p>abcdef</p>');
       // Not Home: right after a focus ProseMirror treats a caret at the start as the browser's reset.
       await page.keyboard.press('End');
       for (let index = 0; index < 3; index += 1) await page.keyboard.press('ArrowLeft');
@@ -218,11 +220,11 @@ for (const base of bases) {
       await expect(echo.getByTestId('echo-value')).toHaveText('<p>abcXYdef</p>');
       await page.keyboard.type('Z');
       await expect(echo.getByTestId('echo-value')).toHaveText('<p>abcXYZdef</p>');
-      await expect(echo.getByTestId('echo-calls')).toHaveText('3');
+      await expect(echo.getByTestId('echo-calls')).toHaveText('9');
       await echo.getByRole('button', { name: 'Set external value' }).click();
       await expect(textbox).toHaveText('external');
       // An external value is not an edit, so it is not reported back.
-      await expect(echo.getByTestId('echo-calls')).toHaveText('3');
+      await expect(echo.getByTestId('echo-calls')).toHaveText('9');
     });
 
     test('submits and resets natively, and a reset starts a new history', async ({ page }) => {
@@ -557,6 +559,7 @@ for (const base of bases) {
       const pasteSection = section(page, 'Paste');
       const textbox = pasteSection.getByRole('textbox', { name: 'Paste' });
       await textbox.click();
+      // HTML input on purpose: checks the schema filter
       await paste(textbox, {
         'text/html':
           '<h1 onclick="x()">Title</h1><p style="color:red"><strong>bold</strong> <em>italic</em> <a href="javascript:alert(1)">link</a><img src="x" onerror="alert(1)"></p><script>alert(1)</script><table><tr><td>cell</td></tr></table>',
@@ -872,6 +875,7 @@ for (const base of bases) {
       const textbox = blocks.getByRole('textbox', { name: 'Blocks' });
       const value = blocks.getByTestId('blocks-value');
       await textbox.click();
+      // HTML input on purpose: checks that unsafe link schemes are stripped
       await paste(textbox, {
         'text/html':
           '<p><a href="javascript:alert(1)">js</a> <a href="JaVaScRiPt:alert(2)">mixed</a> <a href="data:text/html,x">data</a> <a href="vbscript:x">vb</a> <a href="/relative">rel</a> <a href="https://ok.example/a" target="_blank" onclick="x()">ok</a> <a href="mailto:me@example.com">mail</a></p><ul><li>item</li></ul><h4>four</h4>',
@@ -897,6 +901,7 @@ for (const base of bases) {
       const pasteSection = section(page, 'Paste');
       const textbox = pasteSection.getByRole('textbox', { name: 'Paste' });
       await textbox.click();
+      // HTML input on purpose: checks that blocks and links are kept by the schema
       await paste(textbox, {
         'text/html':
           '<h2>head</h2><ul><li>item</li></ul><ol><li>num</li></ol><blockquote>quote</blockquote><p><a href="https://example.com">link</a></p>',
@@ -912,6 +917,7 @@ for (const base of bases) {
       const defaults = section(page, 'Defaults');
       const textbox = defaults.getByRole('textbox', { name: 'Defaults' });
       await textbox.click();
+      // HTML input on purpose: checks that features that are off are dropped
       await paste(textbox, {
         'text/html':
           '<h2>head</h2><ul><li>item</li></ul><ol><li>num</li></ol><blockquote>quote</blockquote><p><a href="https://example.com">link</a> <em>it</em> <u>un</u></p>',

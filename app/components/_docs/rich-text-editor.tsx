@@ -32,6 +32,10 @@ export default function Page() {
   );
 }`;
 
+const LOAD_SNIPPET = `// Loading saved output: pass back the HTML string you stored earlier.
+// It goes through the same schema filter as pasted HTML.
+<RichTextEditorRoot defaultValue={savedHtml}>`;
+
 const SANITIZE_SNIPPET = `import sanitizeHtml from 'sanitize-html';
 
 // Run it on the server, before you store or render the HTML.
@@ -134,7 +138,7 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
     form: {
       title: 'Native form',
       description:
-        'Add RichTextEditorInput with a name to submit the HTML, and read the readiness to keep Submit disabled until the editor exists. Reset restores defaultValue and clears the undo history.',
+        'Add RichTextEditorInput with a name to submit the HTML, and read the readiness to keep Submit disabled until the editor exists. The field starts empty, so Reset clears it and the undo history. With a defaultValue, Reset restores it.',
       source: readExampleSource(base, 'rich-text-editor', 'form.tsx'),
       preview: <RichTextEditorPreview base={base} example="form" />,
     },
@@ -271,6 +275,13 @@ export function RichTextEditorDocsPage({ base }: { base: ComponentBase }) {
             runtime supports the parser you pick.
           </li>
         </ul>
+        <p className="text-sm text-muted-foreground">
+          To load previously saved output, pass the stored string back as <code>defaultValue</code>{' '}
+          or <code>value</code>.
+        </p>
+        <pre className="overflow-x-auto rounded-lg border bg-card p-4 text-xs">
+          <code>{LOAD_SNIPPET}</code>
+        </pre>
         <pre className="overflow-x-auto rounded-lg border bg-card p-4 text-xs">
           <code>{SANITIZE_SNIPPET}</code>
         </pre>

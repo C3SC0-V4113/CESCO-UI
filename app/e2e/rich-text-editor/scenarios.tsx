@@ -79,7 +79,7 @@ function Basic({ parts }: { parts: Parts }) {
 
 function Echo({ parts }: { parts: Parts }) {
   const { RichTextEditorRoot, RichTextEditorContent } = parts;
-  const [value, setValue] = useState('<p>abcdef</p>');
+  const [value, setValue] = useState('');
   const [calls, setCalls] = useState(0);
   return (
     <section aria-label="Echo" className="space-y-1">
@@ -100,6 +100,7 @@ function Echo({ parts }: { parts: Parts }) {
       <output data-testid="echo-value" className="block text-xs break-all">
         {value}
       </output>
+      {/* HTML input on purpose: an external value replaces the document without an echo */}
       <Button type="button" onClick={() => setValue('<p>external</p>')}>
         Set external value
       </Button>
@@ -120,6 +121,7 @@ function NativeForm({ parts }: { parts: Parts }) {
       <form onSubmit={handleSubmit} data-testid="native-form">
         <Field>
           <FieldLabel id="native-label">Native</FieldLabel>
+          {/* HTML input on purpose: reset must restore this defaultValue */}
           <RichTextEditorRoot features={ALL} defaultValue="<p>default</p>" onReadyChange={setReady}>
             <FullToolbar parts={parts} />
             <RichTextEditorContent aria-labelledby="native-label" />
@@ -157,6 +159,7 @@ function External({ parts }: { parts: Parts }) {
     <section aria-label="External form" className="space-y-1">
       <Field>
         <FieldLabel id="external-label">External</FieldLabel>
+        {/* HTML input on purpose: reset through an external form owner restores this defaultValue */}
         <RichTextEditorRoot features={['bold']} defaultValue="<p>external default</p>">
           <RichTextEditorContent aria-labelledby="external-label" />
           <RichTextEditorInput name="notes" form={owner} />
@@ -204,6 +207,7 @@ function States({ parts }: { parts: Parts }) {
   const sections: [string, ReactNode][] = [
     [
       'Disabled',
+      // HTML input on purpose: a disabled editor cannot be typed into
       <RichTextEditorRoot
         key="d"
         features={STATE_FEATURES}
@@ -221,6 +225,7 @@ function States({ parts }: { parts: Parts }) {
         key="r"
         features={STATE_FEATURES}
         readOnly
+        // HTML input on purpose: a read-only editor cannot be typed into
         defaultValue="<p>read only text</p>"
       >
         <FullToolbar parts={parts} />
@@ -421,6 +426,7 @@ function Both({ parts }: { parts: Parts }) {
       <Button type="button">Before both</Button>
       <Field>
         <FieldLabel id="both-label">Both</FieldLabel>
+        {/* HTML input on purpose: a disabled read-only editor cannot be typed into */}
         <RichTextEditorRoot features={BLOCK_FEATURES} disabled readOnly defaultValue="<p>both</p>">
           <RichTextEditorContent aria-labelledby="both-label" />
         </RichTextEditorRoot>
