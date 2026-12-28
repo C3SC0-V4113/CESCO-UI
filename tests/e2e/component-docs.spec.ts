@@ -120,6 +120,15 @@ const pages = [
     ],
   },
   {
+    name: 'rich-text-editor',
+    title: 'Rich Text Editor',
+    input: '#preview [data-slot="rich-text-editor"]',
+    example: '#example-form',
+    codeMarker: '@/components/rich-text-editor',
+    apiRow: 'RichTextEditorInput',
+    examples: ['Native form'],
+  },
+  {
     name: 'file-dropzone',
     title: 'File Dropzone',
     input: '#preview [data-slot="file-dropzone-trigger"]',

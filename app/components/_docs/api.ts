@@ -1362,6 +1362,169 @@ export const labelPickerApi: ApiProp[] = [
   },
 ];
 
+export const richTextEditorApi: ApiProp[] = [
+  {
+    name: 'value',
+    type: 'string',
+    defaultValue: 'undefined',
+    description:
+      'Controlled HTML. A new value that differs from the document replaces it. The editor does not roll back an edit the owner ignores, so update it in the same event as onValueChange; the hidden input and the hook report the document. An empty document is the empty string, never "<p></p>". Treat the HTML as untrusted.',
+  },
+  {
+    name: 'defaultValue',
+    type: 'string',
+    defaultValue: '""',
+    description: 'Initial HTML of an uncontrolled editor. A form reset restores it.',
+  },
+  {
+    name: 'onValueChange',
+    type: '(value: string) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with the canonical HTML after every edit and after a reset that changes it. An external value you pass in is not reported back.',
+  },
+  {
+    name: 'features',
+    type: "('bold' | 'italic' | 'underline' | 'strike' | 'code' | 'history' | 'bulletList' | 'orderedList' | 'blockquote' | 'heading' | 'link')[]",
+    defaultValue: 'all features',
+    description:
+      'The formats and blocks the document supports, and whether it keeps an undo history. Every feature is on by default, like a starter kit, and the toolbar parts only choose which buttons show. Pass a list to restrict the schema, for example a comments field with bold and italic only. They are fixed when the editor is created, because Tiptap builds the schema and the shortcuts once. A new array with the same features, in any order, changes nothing; a different set remounts the editor and resets the selection and the history. With a list, a format that is off is dropped from pasted and loaded HTML, and its toolbar button renders nothing (a warning is logged in development). heading allows levels 1 to 3. Lists do not nest and a link must use http, https or mailto.',
+  },
+  {
+    name: 'disabled',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Removes editing, the editor from the Tab order and the value from a native submit. The toolbar is disabled. Disabling it while the link dialog is open closes the dialog and moves focus to the text through a temporary tab stop.',
+  },
+  {
+    name: 'readOnly',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'The text stays readable, selectable and submittable, and every action that changes it is blocked.',
+  },
+  {
+    name: 'invalid',
+    type: 'boolean',
+    defaultValue: 'false',
+    description: 'Sets aria-invalid on the editable area and the destructive border.',
+  },
+  {
+    name: 'required',
+    type: 'boolean',
+    defaultValue: 'false',
+    description:
+      'Sets aria-required on the editable area. The hidden input has no native validation, so validate required in your schema, with an empty string as empty.',
+  },
+  {
+    name: 'labels',
+    type: 'Partial<RichTextEditorLabels>',
+    defaultValue: 'English',
+    description:
+      'Strings no part renders from its children: toolbar, editor (the fallback name of the editable area), loading, bold, italic, underline, strike, code, undo, redo, bulletList, orderedList, blockquote, heading1 to heading3, link, linkUrl, linkApply, linkRemove and linkInvalid. A part can also take its own aria-label.',
+  },
+  {
+    name: 'onReadyChange',
+    type: '(ready: boolean) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called with true once the editor exists in the browser. Hold back a form submit until then.',
+  },
+  {
+    name: 'onBlur',
+    type: '(event: FocusEvent<HTMLDivElement>) => void',
+    defaultValue: 'undefined',
+    description:
+      'Called when focus leaves the whole widget, the toolbar included. It does not fire when focus moves between the toolbar and the text. Use it as the touched signal of a form library.',
+  },
+];
+
+export const richTextEditorPartsApi: ApiProp[] = [
+  {
+    name: 'RichTextEditorRoot',
+    type: 'component',
+    defaultValue: '—',
+    description:
+      'Owns the editor, the value and the state, and renders the frame with the border, the focus ring and the invalid and disabled states.',
+  },
+  {
+    name: 'RichTextEditorToolbar',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'The base toolbar. It has one tab stop and the left and right arrows move between its buttons. Escape moves focus to the text. Give it three or more buttons.',
+  },
+  {
+    name: 'RichTextEditorToolbarGroup',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description: 'A named group of buttons. It is not a tab stop.',
+  },
+  {
+    name: 'RichTextEditorSeparator',
+    type: 'className',
+    defaultValue: '—',
+    description: 'A vertical divider between groups. It is not a tab stop.',
+  },
+  {
+    name: 'RichTextEditorBold, RichTextEditorItalic, RichTextEditorUnderline, RichTextEditorStrike, RichTextEditorCode',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'Toggle buttons with aria-pressed. Their name is the label, never the state. Children replace the icon. A button whose feature is off renders nothing and warns in development.',
+  },
+  {
+    name: 'RichTextEditorUndo, RichTextEditorRedo',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'Plain buttons that need the history feature. They are disabled while there is nothing to undo or redo.',
+  },
+  {
+    name: 'RichTextEditorBulletList, RichTextEditorOrderedList, RichTextEditorBlockquote',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'Toggle buttons with aria-pressed that need the bulletList, orderedList or blockquote feature. A list holds one paragraph per item and does not nest, so Tab always leaves the editor; Enter on an empty item leaves the list.',
+  },
+  {
+    name: 'RichTextEditorHeading',
+    type: 'level, aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'A toggle button with aria-pressed for one heading level, 1, 2 or 3, that needs the heading feature. Render one per level you offer. A pressed level turns back into a paragraph when pressed again.',
+  },
+  {
+    name: 'RichTextEditorLink',
+    type: 'aria-label, className, children',
+    defaultValue: '—',
+    description:
+      'A button that needs the link feature and opens a popover with an address field. Enter or Apply sets the link on the selection, or inserts the address as a new link when nothing is selected; Remove appears inside a link. A plain domain gets https://. Only http, https and mailto are accepted, in the field and in loaded and pasted HTML; anything else, including javascript: and data:, is refused or stripped. Escape and Apply return focus to the text. Links never open when clicked in the editor while it is editable. Mod+K opens it from the text.',
+  },
+  {
+    name: 'RichTextEditorContent',
+    type: 'id, placeholder, aria-label, aria-labelledby, aria-describedby, ref, className',
+    defaultValue: '—',
+    description:
+      'The editable area. The element with role="textbox" carries the id, the name, the description, aria-multiline, aria-invalid, aria-required, aria-readonly and aria-disabled, and receives the ref. A label with htmlFor does not name a contenteditable element, so use aria-labelledby. The placeholder is a visual hint, not a name. Until the editor is ready it shows a shell of the same height.',
+  },
+  {
+    name: 'RichTextEditorInput',
+    type: 'name, form',
+    defaultValue: '—',
+    description:
+      'A hidden input that submits the HTML under name and restores defaultValue when its form is reset, as a history boundary. The form is the closest ancestor or the one named by form, read when the event arrives. It does not exist until the editor is ready.',
+  },
+  {
+    name: 'useRichTextEditor',
+    type: '() => RichTextEditorState',
+    defaultValue: '—',
+    description:
+      'ready, value, isEmpty, isFocused, disabled, readOnly, invalid, required, features, isActive(action), canRun(action), run(action), focus() and getText(). Actions are the marks, undo, redo, bulletList, orderedList, blockquote and heading1 to heading3; the link is set through its part. It never returns the Tiptap editor, and run is a no-op while disabled, read-only or when the feature is off.',
+  },
+];
+
 export const fileDropzoneApi: ApiProp[] = [
   {
     name: 'value',
