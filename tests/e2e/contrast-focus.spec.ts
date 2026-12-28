@@ -365,6 +365,69 @@ for (const base of ['base', 'radix', 'aria'] as const) {
   });
 }
 
+// Records `target`'s outline and its running transitions on the first frame after `event`.
+async function recordAfter(target: Locator, event: string) {
+  await target.evaluate((element, eventName) => {
+    (window as unknown as { __frame?: unknown }).__frame = undefined;
+    element.addEventListener(
+      eventName,
+      () =>
+        requestAnimationFrame(() => {
+          const style = getComputedStyle(element);
+          (window as unknown as { __frame: unknown }).__frame = {
+            outlineStyle: style.outlineStyle,
+            running: element
+              .getAnimations()
+              .filter((animation) => 'transitionProperty' in animation)
+              .map((animation) => String((animation as CSSTransition).transitionProperty)),
+          };
+        }),
+      { once: true }
+    );
+  }, event);
+}
+
+async function readFrame(page: Page) {
+  await page.waitForFunction(() => (window as unknown as { __frame?: unknown }).__frame);
+  return page.evaluate(
+    () => (window as unknown as { __frame: { outlineStyle: string; running: string[] } }).__frame
+  );
+}
+
+test('the ring is gone on the first frame after Tab moves focus away', async ({ page }) => {
+  await page.goto('/');
+  const search = page.getByRole('button', { name: 'Search documentation' });
+  await expect(search).toBeEnabled();
+  const link = page
+    .getByRole('navigation', { name: 'Registry components' })
+    .getByRole('link')
+    .first();
+  await expect(link).toBeVisible();
+  for (const control of [search, link]) {
+    await page.keyboard.press('Tab');
+    await control.focus();
+    await expect(control).toHaveCSS('outline-style', 'solid');
+    await recordAfter(control, 'focusout');
+    await page.keyboard.press('Tab');
+    await expect(control).not.toBeFocused();
+    const frame = await readFrame(page);
+    expect(frame.outlineStyle).toBe('none');
+    expect(frame.running.filter((property) => property.startsWith('outline'))).toEqual([]);
+  }
+});
+
+test('hover colour transitions still run on an unfocused control', async ({ page }) => {
+  await page.goto('/');
+  const search = page.getByRole('button', { name: 'Search documentation' });
+  await expect(search).toBeEnabled();
+  await page.mouse.move(0, 0);
+  await recordAfter(search, 'mouseenter');
+  await search.hover();
+  const frame = await readFrame(page);
+  expect(frame.running.some((property) => /color|all/.test(property))).toBe(true);
+  expect(frame.running.filter((property) => property.startsWith('outline'))).toEqual([]);
+});
+
 test('a focused toast still runs its exit transition', async ({ page }) => {
   await page.goto('/components/base/copy-button', { waitUntil: 'domcontentloaded' });
   const example = page.locator('#example-native-props');
@@ -389,29 +452,41 @@ test('a focused toast still runs its exit transition', async ({ page }) => {
   await page.keyboard.press('Tab');
   await toast.evaluate((element) => (element as HTMLElement).focus());
   await expect(toast).toHaveCSS('outline-style', 'solid');
+  // Focusing expands the viewport and starts its own transform transition: let it finish, so
+  // the only transform transition left to find is the one Escape starts.
+  await toast.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished))
+  );
   await page.keyboard.press('Escape');
-  const transform = await toast.evaluate(
+  const exit = await toast.evaluate(
     (element) =>
-      new Promise<boolean>((resolve) => {
+      new Promise<{ ending: boolean; offscreen: boolean } | null>((resolve) => {
         const deadline = performance.now() + 1500;
         const look = () => {
-          // Only an exit counts: the toast must be ending when the transform transition runs.
-          const found =
-            element.hasAttribute('data-ending-style') &&
-            element
-              .getAnimations()
-              .some(
-                (animation) =>
-                  'transitionProperty' in animation &&
-                  (animation as CSSTransition).transitionProperty === 'transform'
-              );
-          if (found || performance.now() > deadline || !element.isConnected) resolve(found);
+          const transition = element
+            .getAnimations()
+            .find(
+              (animation) =>
+                'transitionProperty' in animation &&
+                (animation as CSSTransition).transitionProperty === 'transform'
+            );
+          if (transition && element.hasAttribute('data-ending-style')) {
+            // The end value must push the toast out of view: past its own height.
+            const frames = (transition.effect as KeyframeEffect).getKeyframes();
+            const raw = String(frames[frames.length - 1]!.transform);
+            // Resolve the keyframe value on the element itself, so percentages use its box.
+            const html = element as HTMLElement;
+            html.style.transition = 'none';
+            html.style.transform = raw;
+            const end = new DOMMatrix(getComputedStyle(html).transform);
+            resolve({ ending: true, offscreen: end.m42 >= html.offsetHeight });
+          } else if (performance.now() > deadline || !element.isConnected) resolve(null);
           else requestAnimationFrame(look);
         };
         look();
       })
   );
-  expect(transform).toBe(true);
+  expect(exit).toEqual({ ending: true, offscreen: true });
 });
 
 test('a focused mobile sidebar panel keeps its 200 ms close transition', async ({ page }) => {
