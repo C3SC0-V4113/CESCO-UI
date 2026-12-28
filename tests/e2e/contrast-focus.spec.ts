@@ -1,5 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+async function resolveHighlight(page: Page) {
+  return page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.color = 'Highlight';
+    document.body.append(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+  });
+}
+
 // Dispatches a drag event whose DataTransfer keeps effectAllowed, which React Aria needs and
 // Playwright's own dataTransfer serialization drops.
 async function dragEvent(area: Locator, type: string, kind: 'file' | 'text' = 'file') {
@@ -235,7 +246,10 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   await search.focus();
   await expect(search).toHaveCSS('outline-style', 'solid');
   await expect(search).toHaveCSS('outline-width', '2px');
-  await expect.poll(() => contrast(search, 'outlineColor')).toBeGreaterThanOrEqual(3);
+  // Forced colors repaint the outline with the user's theme, so its contrast is theirs,
+  // not ours. What we own is that the outline is solid, thick enough and a system color.
+  const highlight = await resolveHighlight(page);
+  await expect(search).toHaveCSS('outline-color', highlight);
 
   await page.goto('/components/base/password-input');
   const sidebarLink = page
@@ -244,6 +258,7 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   await sidebarLink.focus();
   await expect(sidebarLink).toHaveCSS('outline-style', 'solid');
   await expect(sidebarLink).toHaveCSS('outline-width', '2px');
+  await expect(sidebarLink).toHaveCSS('outline-color', await resolveHighlight(page));
 
   const password = page
     .getByRole('region', { name: 'Preview' })
@@ -252,15 +267,461 @@ test('keyboard focus remains visible in forced colors', async ({ page }) => {
   const group = password.locator('xpath=..');
   await expect(group).toHaveCSS('outline-style', 'solid');
   await expect(group).toHaveCSS('outline-width', '2px');
-  const highlight = await page.evaluate(() => {
+  await expect(group).toHaveCSS('outline-color', highlight);
+});
+
+// Focuses `control` right after a keyboard press and reads `measured`'s outline in the same
+// frame and in the next one, so a fading ring shows up as a partial value or a transition.
+async function firstFrame(
+  page: Page,
+  control: Locator,
+  measured: Locator,
+  colorVariable = '--ring'
+) {
+  // Keyboard modality first, so the programmatic focus below is :focus-visible.
+  await page.keyboard.press('Tab');
+  await control.evaluate((element) => (element as HTMLElement).blur());
+  const handle = await measured.elementHandle();
+  const result = await control.evaluate(
+    (element, target) =>
+      new Promise<{
+        now: { color: string; width: string; style: string; offset: string };
+        next: { color: string; width: string; style: string; offset: string };
+        running: string[];
+      }>((resolve) => {
+        const read = () => {
+          const style = getComputedStyle(target as Element);
+          return {
+            color: style.outlineColor,
+            width: style.outlineWidth,
+            style: style.outlineStyle,
+            offset: style.outlineOffset,
+          };
+        };
+        (element as HTMLElement).focus();
+        const now = read();
+        requestAnimationFrame(() => {
+          const next = read();
+          const running = (target as Element)
+            .getAnimations()
+            .filter(
+              (animation) =>
+                'transitionProperty' in animation &&
+                String(animation.transitionProperty).startsWith('outline')
+            )
+            .map((animation) => String((animation as CSSTransition).transitionProperty));
+          resolve({ now, next, running });
+        });
+      }),
+    handle
+  );
+  const ring = await page.evaluate((variable) => {
     const probe = document.createElement('div');
-    probe.style.color = 'Highlight';
+    probe.style.color = `var(${variable})`;
     document.body.append(probe);
     const value = getComputedStyle(probe).color;
     probe.remove();
     return value;
+  }, colorVariable);
+  expect(result.now.style).toBe('solid');
+  expect(result.now.width).toBe('2px');
+  expect(result.now.offset).toBe('2px');
+  expect(result.now.color).toBe(ring);
+  expect(result.next).toEqual(result.now);
+  expect(result.running).toEqual([]);
+}
+
+test('the focus ring is complete on its first frame', async ({ page }) => {
+  await page.goto('/');
+  const search = page.getByRole('button', { name: 'Search documentation' });
+  await expect(search).toBeEnabled();
+  const link = page
+    .getByRole('navigation', { name: 'Registry components' })
+    .getByRole('link')
+    .first();
+  await expect(link).toBeVisible();
+  for (const control of [search, link]) await firstFrame(page, control, control);
+});
+
+test('the input group ring is complete on its first frame', async ({ page }) => {
+  await page.goto('/components/base/password-input');
+  const password = page
+    .getByRole('region', { name: 'Preview' })
+    .getByLabel('Password', { exact: true });
+  await expect(password).toBeVisible();
+  await firstFrame(page, password, password.locator('xpath=..'));
+});
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`the multi-select chips ring is complete on its first frame on ${base}`, async ({
+    page,
+  }) => {
+    await page.goto(`/components/${base}/multi-select`);
+    const example = page.locator('#example-with-icons');
+    await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    await firstFrame(
+      page,
+      example.locator('[data-slot="multi-select-input"]'),
+      example.locator('[data-slot="multi-select-chips"]')
+    );
   });
-  await expect(group).toHaveCSS('outline-color', highlight);
+}
+
+// Records `target`'s outline and its running transitions on the first frame after `event`.
+async function recordAfter(target: Locator, event: string) {
+  await target.evaluate((element, eventName) => {
+    (window as unknown as { __frame?: unknown }).__frame = undefined;
+    element.addEventListener(
+      eventName,
+      () =>
+        requestAnimationFrame(() => {
+          const style = getComputedStyle(element);
+          (window as unknown as { __frame: unknown }).__frame = {
+            outlineStyle: style.outlineStyle,
+            outlineColor: style.outlineColor,
+            running: element
+              .getAnimations()
+              .filter((animation) => 'transitionProperty' in animation)
+              .map((animation) => String((animation as CSSTransition).transitionProperty)),
+          };
+        }),
+      { once: true }
+    );
+  }, event);
+}
+
+async function readFrame(page: Page) {
+  await page.waitForFunction(() => (window as unknown as { __frame?: unknown }).__frame);
+  return page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __frame: { outlineStyle: string; outlineColor: string; running: string[] };
+        }
+      ).__frame
+  );
+}
+
+test('the ring is gone on the first frame after Tab moves focus away', async ({ page }) => {
+  await page.goto('/');
+  const search = page.getByRole('button', { name: 'Search documentation' });
+  await expect(search).toBeEnabled();
+  const link = page
+    .getByRole('navigation', { name: 'Registry components' })
+    .getByRole('link')
+    .first();
+  await expect(link).toBeVisible();
+  for (const control of [search, link]) {
+    await page.keyboard.press('Tab');
+    await control.focus();
+    await expect(control).toHaveCSS('outline-style', 'solid');
+    await recordAfter(control, 'focusout');
+    await page.keyboard.press('Tab');
+    await expect(control).not.toBeFocused();
+    const frame = await readFrame(page);
+    expect(frame.outlineStyle).toBe('none');
+    expect(frame.running.filter((property) => property.startsWith('outline'))).toEqual([]);
+  }
+});
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    for (const invalid of [false, true]) {
+      test(`the ${invalid ? 'invalid ' : ''}rich text editor frame ring is instant on ${base} with ${reducedMotion}`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion });
+        await page.goto(`/e2e/rich-text-editor/${base}`, { waitUntil: 'load' });
+        await expect(page.getByText('Loading editor…')).toHaveCount(0);
+        const frame = page.locator('[data-slot="rich-text-editor"]').first();
+        const textbox = frame.locator('[data-slot="rich-text-editor-textbox"]');
+        await expect(textbox).toBeVisible();
+        await textbox.evaluate(
+          (element, flag) => element.setAttribute('aria-invalid', String(flag)),
+          invalid
+        );
+        await firstFrame(page, textbox, frame, invalid ? '--destructive' : '--ring');
+        // Leaving: the frame keeps the focused colour and nothing interpolates.
+        const focused = await frame.evaluate((element) => getComputedStyle(element).outlineColor);
+        await textbox.focus();
+        await recordAfter(frame, 'focusout');
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        const exit = await readFrame(page);
+        expect(exit.outlineStyle).toBe('none');
+        expect(exit.outlineColor).toBe(focused);
+        expect(exit.running.filter((property) => property.startsWith('outline'))).toEqual([]);
+      });
+    }
+  }
+}
+
+for (const base of ['base', 'radix', 'aria'] as const) {
+  test(`an invalid group keeps its destructive ring colour when focus leaves on ${base}`, async ({
+    page,
+  }) => {
+    await page.goto(`/components/${base}/password-input`);
+    const example = page.locator('#example-invalid');
+    await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    const input = example.locator('input').first();
+    const group = input.locator('xpath=..');
+    await page.keyboard.press('Tab');
+    await input.focus();
+    await expect(group).toHaveCSS('outline-style', 'solid');
+    const focused = await group.evaluate((element) => getComputedStyle(element).outlineColor);
+    await recordAfter(group, 'focusout');
+    await page.keyboard.press('Tab');
+    await expect(input).not.toBeFocused();
+    const frame = await readFrame(page);
+    expect(frame.outlineStyle).toBe('none');
+    expect(frame.outlineColor).toBe(focused);
+    expect(frame.running.filter((property) => property.startsWith('outline'))).toEqual([]);
+  });
+
+  test(`a mixed group rings a focused valid input with the normal colour on ${base}`, async ({
+    page,
+  }) => {
+    await page.goto(`/components/${base}/password-input`);
+    const example = page.locator('#example-invalid');
+    await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    const invalid = example.locator('input').first();
+    const group = invalid.locator('xpath=..');
+    // Add a valid sibling input to the same group.
+    await group.evaluate((element) => {
+      const valid = document.createElement('input');
+      valid.id = 'mixed-valid';
+      valid.setAttribute('aria-label', 'Valid sibling');
+      element.append(valid);
+    });
+    const valid = group.locator('#mixed-valid');
+    await page.keyboard.press('Tab');
+    await valid.focus();
+    await expect(group).toHaveCSS('outline-style', 'solid');
+    const ring = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.color = 'var(--ring)';
+      document.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    });
+    await expect(group).toHaveCSS('outline-color', ring);
+  });
+
+  test(`an invalid chips group keeps its destructive ring colour when focus leaves on ${base}`, async ({
+    page,
+  }) => {
+    await page.goto(`/components/${base}/multi-select`);
+    const example = page.locator('#example-invalid');
+    await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+      'data-preview-hydrated',
+      'true'
+    );
+    const input = example.locator('[data-slot="multi-select-input"]');
+    const chips = example.locator('[data-slot="multi-select-chips"]');
+    await page.keyboard.press('Tab');
+    await input.focus();
+    await expect(chips).toHaveCSS('outline-style', 'solid');
+    const focused = await chips.evaluate((element) => getComputedStyle(element).outlineColor);
+    await recordAfter(chips, 'focusout');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    await expect(input).not.toBeFocused();
+    const frame = await readFrame(page);
+    expect(frame.outlineStyle).toBe('none');
+    expect(frame.outlineColor).toBe(focused);
+    expect(frame.running.filter((property) => property.startsWith('outline'))).toEqual([]);
+  });
+}
+
+test.describe('forced colors', () => {
+  test.use({ forcedColors: 'active' });
+
+  test('outline-hidden elements draw no ring at rest and drop it instantly on exit', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const highlight = await resolveHighlight(page);
+    const hidden = page.locator('a[data-slot="sidebar-menu-button"]').first();
+    await expect(hidden).toBeVisible();
+    expect(await hidden.evaluate((element) => element.className.includes('outline-hidden'))).toBe(
+      true
+    );
+    await expect(hidden).toHaveCSS('outline-style', 'none');
+    await page.keyboard.press('Tab');
+    await hidden.focus();
+    await expect(hidden).toHaveCSS('outline-style', 'solid');
+    await expect(hidden).toHaveCSS('outline-width', '2px');
+    await expect(hidden).toHaveCSS('outline-color', highlight);
+    await recordAfter(hidden, 'focusout');
+    await page.keyboard.press('Tab');
+    await expect(hidden).not.toBeFocused();
+    const frame = await readFrame(page);
+    expect(frame.outlineStyle).toBe('none');
+    expect(frame.running.filter((property) => property.startsWith('outline'))).toEqual([]);
+  });
+
+  for (const base of ['base', 'radix'] as const) {
+    test(`a focused ${base} popover panel leaves without a ring or transition`, async ({
+      page,
+    }) => {
+      await page.goto(`/components/${base}/date-picker`, { waitUntil: 'domcontentloaded' });
+      const section = page.locator('#example-with-field');
+      await expect(section.locator('[data-preview-hydrated]').first()).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      const trigger = section.getByRole('button', { name: 'Choose start date' });
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      const panel = page.getByRole('dialog', { name: 'Choose start date' });
+      await expect(panel).toBeVisible();
+      expect(await panel.evaluate((element) => element.className.includes('outline-hidden'))).toBe(
+        true
+      );
+      // Rest: focus sits on a day inside, so the panel itself draws nothing.
+      await expect(panel).toHaveCSS('outline-style', 'none');
+      await panel.evaluate((element) => (element as HTMLElement).focus());
+      await expect(panel).toBeFocused();
+      await expect(panel).toHaveCSS('outline-style', 'solid');
+      await expect(panel).toHaveCSS('outline-color', await resolveHighlight(page));
+      await recordAfter(panel, 'focusout');
+      await page.keyboard.press('Tab');
+      await expect(panel).not.toBeFocused();
+      const frame = await readFrame(page);
+      expect(frame.outlineStyle).toBe('none');
+      expect(frame.running.filter((property) => property.startsWith('outline'))).toEqual([]);
+    });
+  }
+});
+
+test('hover colour transitions still run on an unfocused control', async ({ page }) => {
+  await page.goto('/');
+  const search = page.getByRole('button', { name: 'Search documentation' });
+  await expect(search).toBeEnabled();
+  await page.mouse.move(0, 0);
+  await recordAfter(search, 'mouseenter');
+  await search.hover();
+  const frame = await readFrame(page);
+  expect(frame.running.some((property) => /color|all/.test(property))).toBe(true);
+  expect(frame.running.filter((property) => property.startsWith('outline'))).toEqual([]);
+});
+
+test('a focused toast still runs its exit transition', async ({ page }) => {
+  await page.goto('/components/base/copy-button', { waitUntil: 'domcontentloaded' });
+  const example = page.locator('#example-native-props');
+  await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+    'data-preview-hydrated',
+    'true'
+  );
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.resolve() },
+      configurable: true,
+    });
+  });
+  await example.getByRole('button', { name: 'Copy with toast' }).click();
+  const toast = page.locator('[data-slot="toast"]').first();
+  await expect(toast).toBeVisible();
+  // Let the entrance settle, then focus the toast root by keyboard (not via F6).
+  await expect(toast).not.toHaveAttribute('data-starting-style', /.*/);
+  await toast.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished))
+  );
+  await page.keyboard.press('Tab');
+  await toast.evaluate((element) => (element as HTMLElement).focus());
+  await expect(toast).toHaveCSS('outline-style', 'solid');
+  // Focusing expands the viewport and starts its own transform transition: let it finish, so
+  // the only transform transition left to find is the one Escape starts.
+  await toast.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished))
+  );
+  await page.keyboard.press('Escape');
+  const exit = await toast.evaluate(
+    (element) =>
+      new Promise<{ ending: boolean; offscreen: boolean } | null>((resolve) => {
+        const deadline = performance.now() + 1500;
+        const look = () => {
+          const transition = element
+            .getAnimations()
+            .find(
+              (animation) =>
+                'transitionProperty' in animation &&
+                (animation as CSSTransition).transitionProperty === 'transform'
+            );
+          if (transition && element.hasAttribute('data-ending-style')) {
+            const frames = (transition.effect as KeyframeEffect).getKeyframes();
+            const raw = String(frames[frames.length - 1]!.transform);
+            // Resolve the keyframe value on the element itself, so percentages use its box.
+            const html = element as HTMLElement;
+            html.style.transition = 'none';
+            html.style.transform = raw;
+            // The final rectangle must lie entirely outside the viewport.
+            const rect = html.getBoundingClientRect();
+            resolve({
+              ending: true,
+              offscreen:
+                rect.top >= window.innerHeight ||
+                rect.bottom <= 0 ||
+                rect.left >= window.innerWidth ||
+                rect.right <= 0,
+            });
+          } else if (performance.now() > deadline || !element.isConnected) resolve(null);
+          else requestAnimationFrame(look);
+        };
+        look();
+      })
+  );
+  expect(exit).toEqual({ ending: true, offscreen: true });
+});
+
+test('a focused mobile sidebar panel keeps its 200 ms close transition', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+  const panel = page.locator('[data-slot="sidebar"][data-mobile="true"]');
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toHaveAttribute('data-starting-style', /.*/);
+  await panel.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished))
+  );
+  // Keyboard modality, then focus the panel itself rather than a link inside it.
+  await page.keyboard.press('Tab');
+  await panel.evaluate((element) => (element as HTMLElement).focus());
+  await expect(panel).toBeFocused();
+  await expect(panel).toHaveCSS('outline-style', 'solid');
+  await expect(panel).toHaveCSS('transition-property', 'opacity, translate');
+  await page.keyboard.press('Escape');
+  const running = await panel.evaluate(
+    (element) =>
+      new Promise<string[]>((resolve) => {
+        const deadline = performance.now() + 1500;
+        const look = () => {
+          const found = element.hasAttribute('data-ending-style')
+            ? element
+                .getAnimations()
+                .filter((animation) => 'transitionProperty' in animation)
+                .map((animation) => {
+                  const transition = animation as CSSTransition;
+                  return `${transition.transitionProperty}:${animation.effect?.getTiming().duration}`;
+                })
+            : [];
+          if (found.length >= 2 || performance.now() > deadline || !element.isConnected)
+            resolve(found.sort());
+          else requestAnimationFrame(look);
+        };
+        look();
+      })
+  );
+  expect(running).toEqual(['opacity:200', 'translate:200']);
 });
 
 for (const base of ['base', 'radix', 'aria'] as const) {

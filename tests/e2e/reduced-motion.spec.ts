@@ -155,6 +155,21 @@ test.describe('reduced motion', () => {
     await expectNoMovement(page.locator('[data-slot="sheet-overlay"]'));
   });
 
+  test('a focused mobile sidebar panel stays still', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+    const sidebar = page.locator('[data-slot="sidebar"][data-mobile="true"]');
+    await expect(sidebar).toBeVisible();
+    await page.keyboard.press('Tab');
+    await sidebar.evaluate((element) => (element as HTMLElement).focus());
+    await expect(sidebar).toBeFocused();
+    await expect(sidebar).toHaveCSS('transition-property', 'none');
+    await expect(sidebar).toHaveCSS('translate', 'none');
+    await page.keyboard.press('Escape');
+    await expect(sidebar).toBeHidden();
+  });
+
   for (const base of ['base', 'radix', 'aria'] as const) {
     test(`${base} date picker dialog does not move and stays anchored to its trigger`, async ({
       page,
