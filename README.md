@@ -164,3 +164,7 @@ Code we own imports named members from `react` (`import { useState, type ReactNo
 5. Unit tests for every variant, then `npm run registry:build`.
 
 The app sidebar and index are driven by `registry.json`. Component documentation lives in `app/components/_docs/<name>.tsx`, with user-facing examples under `app/components/_examples/<name>/`. Each docs module declares its examples alongside explicit lazy imports of their preview modules. Add one entry to `app/components/_docs/index.ts` and a preview wrapper under `registry/preview/` to make each registry component page available. Example source is read directly from the files rendered in the preview, so shown code stays in sync with the implementation.
+
+## License
+
+[MIT](LICENSE) © Francisco Valle
