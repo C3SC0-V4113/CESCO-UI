@@ -251,7 +251,7 @@ for (const base of bases) {
       const colorName = dialog.locator('[data-slot="label-picker-color-name"]');
       await expect(colorName).toHaveText('Color 3');
       await custom.fill('3b82f6');
-      await expect(colorName).toHaveText('3b82f6');
+      await expect(colorName).toHaveText('#3b82f6');
       await custom.fill('');
       await expect(colorName).toHaveText('Color 3');
       await dialog.getByRole('textbox', { name: 'Name' }).fill('Cleared');
