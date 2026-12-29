@@ -279,6 +279,85 @@ for (const base of bases) {
       });
     }
 
+    test('keeps a solid system outline on the visible swatch in forced colors', async ({
+      page,
+    }) => {
+      await page.emulateMedia({ forcedColors: 'active' });
+      await page.goto(`/components/${base.id}/label-picker`);
+      const example = page.locator('#example-colorPicker');
+      await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      // Shift+Tab from the field after the group lands on the already checked swatch.
+      await example.getByRole('textbox', { name: 'Custom color' }).focus();
+      await page.keyboard.press('Shift+Tab');
+      const checked = example.getByRole('radio', { name: 'Color 2' });
+      await expect(checked).toBeChecked();
+      await expect(checked).toBeFocused();
+      // The visible element: the swatch itself, or the label that wraps its hidden input.
+      const swatch = example.locator(
+        '[data-slot="label-picker-color-option"]:has(:focus-visible), [data-slot="label-picker-color-option"]:focus-visible'
+      );
+      await expect(swatch).toHaveCount(1);
+      await expect(swatch).toHaveCSS('outline-style', 'solid');
+      await expect(swatch).toHaveCSS('outline-width', '2px');
+      // A transparent outline is repainted by the system, so its computed color is not the proof:
+      // the pixels painted in the margin around the swatch are. Compare focused against blurred.
+      const box = (await swatch.boundingBox())!;
+      const pad = 6;
+      const clip = {
+        x: box.x - pad,
+        y: box.y - pad,
+        width: box.width + pad * 2,
+        height: box.height + pad * 2,
+      };
+      const focusedShot = await page.screenshot({ clip });
+      await checked.evaluate((element) => (element as HTMLElement).blur());
+      await expect(checked).not.toBeFocused();
+      const blurredShot = await page.screenshot({ clip });
+      const marginDiff = await page.evaluate(
+        async ({ a, b, pad, width, height }) => {
+          const read = async (data: string) => {
+            const image = new Image();
+            image.src = `data:image/png;base64,${data}`;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext('2d')!;
+            context.drawImage(image, 0, 0);
+            return context.getImageData(0, 0, canvas.width, canvas.height);
+          };
+          const [first, second] = [await read(a), await read(b)];
+          const scale = first.width / (width + pad * 2);
+          let count = 0;
+          for (let y = 0; y < first.height; y++) {
+            for (let x = 0; x < first.width; x++) {
+              const inside =
+                x >= pad * scale &&
+                x < (pad + width) * scale &&
+                y >= pad * scale &&
+                y < (pad + height) * scale;
+              if (inside) continue;
+              const at = (y * first.width + x) * 4;
+              if (first.data[at] !== second.data[at] || first.data[at + 3] !== second.data[at + 3])
+                count++;
+            }
+          }
+          return count;
+        },
+        {
+          a: focusedShot.toString('base64'),
+          b: blurredShot.toString('base64'),
+          pad,
+          width: box.width,
+          height: box.height,
+        }
+      );
+      expect(marginDiff).toBeGreaterThan(20);
+    });
+
     test('shows the color picker swatches with names and a visible checked state', async ({
       page,
     }) => {

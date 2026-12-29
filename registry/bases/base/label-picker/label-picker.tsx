@@ -218,8 +218,10 @@ export function LabelPickerItem({
 
 // A swatch is a radio. The selected one has a solid border and a check, so it does not rely on color.
 // The border of the others is `foreground/40`, which reads on grayscale chart tokens too.
+// Keyboard focus is an outline, not a ring: forced colors repaint outlines and drop shadows, and an
+// install has no site CSS to add one. Nothing transitions it, so it is complete on the first frame.
 const optionClass =
-  'group/color relative grid size-7 shrink-0 place-items-center rounded-full border border-foreground/40 outline-none transition-transform duration-150 ease-out hover:border-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-2 data-checked:border-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-safe:active:scale-[0.97] motion-reduce:transition-none';
+  'group/color relative grid size-7 shrink-0 place-items-center rounded-full border border-foreground/40 outline-none transition-transform duration-150 ease-out hover:border-foreground/70 focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:focus-visible:outline-transparent data-checked:border-2 data-checked:border-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-safe:active:scale-[0.97] motion-reduce:transition-none';
 const checkClass =
   'grid size-4 place-items-center rounded-full bg-background text-foreground opacity-0 group-data-checked/color:opacity-100 motion-safe:group-data-checked/color:animate-in motion-safe:group-data-checked/color:fade-in-0 motion-safe:group-data-checked/color:zoom-in-75 motion-safe:group-data-checked/color:duration-150';
 
