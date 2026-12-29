@@ -526,4 +526,72 @@ describe.each([
     expect(onChange).toHaveBeenLastCalledWith({ hex: '#00aa00' });
     expect(isChecked(screen.getByRole('radio', { name: 'Color 2' }))).toBe(true);
   });
+
+  it('discards an invalid hex draft when the checked swatch is clicked again', () => {
+    render(<Harness onChange={() => {}} />);
+    const field = screen.getByRole('textbox', { name: 'Custom color' });
+    fireEvent.change(field, { target: { value: 'zz' } });
+    fireEvent.blur(field);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'Color 2' }));
+    expect(field).toHaveProperty('value', '');
+    expect(field.getAttribute('aria-invalid')).toBeNull();
+    expect(isChecked(screen.getByRole('radio', { name: 'Color 2' }))).toBe(true);
+  });
+
+  it('names the committed color, not a declined draft', () => {
+    render(
+      <api.LabelColorPicker value={{ hex: '#112233' }} onValueChange={() => {}}>
+        <api.LabelColorCustom />
+      </api.LabelColorPicker>
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Custom color' }), {
+      target: { value: '#abcdef' },
+    });
+    expect(screen.getByText('#112233')).toBeTruthy();
+    expect(screen.queryByText('#abcdef')).toBeNull();
+  });
+
+  it('does not keep one invalid draft for a different invalid color', () => {
+    const picker = (hex: string) => (
+      <api.LabelColorPicker value={{ hex }}>
+        <api.LabelColorCustom />
+      </api.LabelColorPicker>
+    );
+    const { rerender } = render(picker('zz2'));
+    const field = screen.getByRole('textbox', { name: 'Custom color' });
+    fireEvent.change(field, { target: { value: 'zz1' } });
+    expect(field).toHaveProperty('value', 'zz1');
+    rerender(picker('zz3'));
+    expect(field).toHaveProperty('value', 'zz3');
+  });
+
+  it('goes back to a swatch chosen from outside when the hex is cleared', () => {
+    const onChange = vi.fn();
+    function Outside() {
+      const [color, setColor] = useState<LabelColor>({ token: 'chart-1' });
+      return (
+        <>
+          <button type="button" onClick={() => setColor({ token: 'chart-3' })}>
+            Outside
+          </button>
+          <api.LabelColorPicker
+            value={color}
+            onValueChange={(next) => {
+              setColor(next);
+              onChange(next);
+            }}
+          >
+            <api.LabelColorCustom />
+          </api.LabelColorPicker>
+        </>
+      );
+    }
+    render(<Outside />);
+    fireEvent.click(screen.getByRole('button', { name: 'Outside' }));
+    const field = screen.getByRole('textbox', { name: 'Custom color' });
+    fireEvent.change(field, { target: { value: '#abc' } });
+    fireEvent.change(field, { target: { value: '' } });
+    expect(onChange).toHaveBeenLastCalledWith({ token: 'chart-3' });
+  });
 });

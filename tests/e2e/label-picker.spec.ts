@@ -374,6 +374,25 @@ for (const base of bases) {
       await expectPaintedOutline(page, swatch, checked, browserName);
     });
 
+    test('discards an invalid hex draft when the checked swatch is clicked again', async ({
+      page,
+    }) => {
+      await page.goto(`/components/${base.id}/label-picker`);
+      const example = page.locator('#example-colorPicker');
+      await expect(example.locator('[data-preview-hydrated]')).toHaveAttribute(
+        'data-preview-hydrated',
+        'true'
+      );
+      const field = example.getByRole('textbox', { name: 'Custom color' });
+      await field.fill('zz');
+      await field.blur();
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await example.locator('[data-slot="label-picker-color-option"]').nth(1).click();
+      await expect(example.getByRole('radio', { name: 'Color 2' })).toBeChecked();
+      await expect(field).toHaveValue('');
+      await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
     test('shows the color picker swatches with names and a visible checked state', async ({
       page,
     }) => {

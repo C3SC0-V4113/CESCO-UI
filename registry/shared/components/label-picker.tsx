@@ -505,6 +505,8 @@ export interface LabelColorState {
   radioValue: string;
   /** Picks a palette swatch. It clears the custom text. */
   pickToken: (token: string) => void;
+  /** Activating the swatch that is already checked: its radio reports no change, so this drops the draft. */
+  reselectToken: (token: string) => void;
   /** Types in the custom field. A valid hex becomes the color. */
   typeCustom: (text: string) => void;
   /** True once the custom field lost focus or a create was tried: only then is an error shown. */
@@ -538,8 +540,9 @@ function useHexDraft(color: LabelColor) {
   const [seenKey, setSeenKey] = useState(colorKey);
   if (seenKey !== colorKey) {
     setSeenKey(colorKey);
-    const describes =
-      draft !== null && 'hex' in color && normalizeHex(draft) === normalizeHex(color.hex);
+    // Two invalid texts are not the same thing: only a valid hex can describe the new color.
+    const typed = draft === null ? null : normalizeHex(draft);
+    const describes = typed !== null && 'hex' in color && typed === normalizeHex(color.hex);
     if (draft !== null && !describes) setDraft(null);
   }
   return { draft, setDraft, customText: draft ?? ('hex' in color ? color.hex : '') };
@@ -570,7 +573,7 @@ export function useLabelColorState({
   const [inner, setInner] = useState<LabelColor>(defaultValue ?? fallback);
   // The swatch to go back to when the custom field is cleared.
   const initialColor = value ?? defaultValue ?? fallback;
-  const lastToken = useRef(
+  const [lastToken, setLastToken] = useState(
     'token' in initialColor
       ? initialColor.token
       : 'token' in emptyPaletteColor
@@ -578,6 +581,8 @@ export function useLabelColorState({
         : 'chart-1'
   );
   const color = value ?? inner;
+  // A swatch chosen from outside (a controlled `value`) is where clearing the hex goes back to.
+  if ('token' in color && color.token !== lastToken) setLastToken(color.token);
   const { setDraft, customText } = useHexDraft(color);
   const setCustomText = setDraft;
   const setColor = useCallback(
@@ -603,15 +608,20 @@ export function useLabelColorState({
     pickToken: (token) => {
       setDraft(null);
       setCustomTouched(false);
-      lastToken.current = token;
+      setLastToken(token);
       setColor({ token });
+    },
+    reselectToken: (token) => {
+      if (token !== (('token' in color && color.token) || '')) return;
+      setDraft(null);
+      setCustomTouched(false);
     },
     typeCustom: (text) => {
       setDraft(text);
       const hex = normalizeHex(text);
       if (hex) setColor({ hex });
       // An empty field leaves no hidden hex behind: the last swatch is the color again.
-      else if (text.trim() === '' && 'hex' in color) setColor({ token: lastToken.current });
+      else if (text.trim() === '' && 'hex' in color) setColor({ token: lastToken });
     },
   };
 }

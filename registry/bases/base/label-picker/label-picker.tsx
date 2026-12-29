@@ -253,7 +253,7 @@ export function LabelColorPicker({
   const labelId = useId();
   const selected =
     options.find((option) => option.entry.token === state.radioValue)?.name ??
-    ('hex' in state.color && state.customText !== '' ? state.customText.trim() : '');
+    ('hex' in state.color ? state.color.hex : '');
   return (
     <LabelColorStateProvider value={state}>
       <div data-slot="label-picker-color-picker" className="flex flex-col gap-2">
@@ -277,6 +277,7 @@ export function LabelColorPicker({
               value={entry.token}
               aria-label={name}
               data-slot="label-picker-color-option"
+              onClick={() => state.reselectToken(entry.token)}
               ref={cssColorRef(paletteFill(entry.className) ? undefined : entry.color)}
               className={cn(optionClass, paletteFill(entry.className) ?? 'bg-(--label-color)')}
             >
@@ -325,7 +326,7 @@ export function LabelColorCustom() {
   const id = useId();
   const messageId = `${id}-message`;
   const showError = state.customInvalid && state.customTouched;
-  const preview = 'hex' in state.color && state.customText !== '' ? state.color : null;
+  const preview = 'hex' in state.color ? state.color : null;
   return (
     <FieldRow id={id} label={customColorLabel} slot="label-picker-color-custom">
       <div className="flex items-center gap-2">
