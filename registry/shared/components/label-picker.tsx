@@ -547,11 +547,18 @@ export function useLabelColorState({
     () => ({ ...(root?.strings ?? defaultCreateLabels), ...labels }),
     [root?.strings, labels]
   );
-  const fallback = root?.nextColor ?? { token: palette[0]!.token };
+  const emptyPaletteColor = nextLabelColor([], palette);
+  const fallback = root?.nextColor ?? emptyPaletteColor;
   const [inner, setInner] = useState<LabelColor>(defaultValue ?? fallback);
   // The swatch to go back to when the custom field is cleared.
   const initialColor = value ?? defaultValue ?? fallback;
-  const lastToken = useRef('token' in initialColor ? initialColor.token : palette[0]!.token);
+  const lastToken = useRef(
+    'token' in initialColor
+      ? initialColor.token
+      : 'token' in emptyPaletteColor
+        ? emptyPaletteColor.token
+        : 'chart-1'
+  );
   const [customText, setCustomText] = useState(() => {
     const initial = value ?? defaultValue;
     return initial && 'hex' in initial ? initial.hex : '';

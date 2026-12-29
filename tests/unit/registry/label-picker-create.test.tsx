@@ -1,5 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentProps, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as Aria from '@/registry/bases/aria/label-picker/label-picker';
@@ -456,5 +457,36 @@ describe.each([
     expect(onChange).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('radio', { name: 'Color 1' }));
     expect(field).toHaveProperty('value', '');
+  });
+
+  it('renders and offers no swatch for an empty palette, on the server too', () => {
+    const element = (
+      <api.LabelColorPicker palette={[]} value={{ hex: '#112233' }}>
+        <api.LabelColorCustom />
+      </api.LabelColorPicker>
+    );
+    expect(renderToStaticMarkup(element)).toContain('#112233');
+    render(element);
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getByRole('textbox', { name: 'Custom color' })).toHaveProperty(
+      'value',
+      '#112233'
+    );
+  });
+
+  it('survives an empty palette without a value and picks a token again from the custom field', () => {
+    const onChange = vi.fn();
+    expect(() =>
+      renderToStaticMarkup(<api.LabelColorPicker palette={[]} defaultValue={{ hex: '#112233' }} />)
+    ).not.toThrow();
+    render(
+      <api.LabelColorPicker palette={[]} onValueChange={onChange}>
+        <api.LabelColorCustom />
+      </api.LabelColorPicker>
+    );
+    const field = screen.getByRole('textbox', { name: 'Custom color' });
+    fireEvent.change(field, { target: { value: '#abc' } });
+    fireEvent.change(field, { target: { value: '' } });
+    expect(onChange).toHaveBeenLastCalledWith({ token: 'chart-1' });
   });
 });
