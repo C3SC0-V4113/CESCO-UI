@@ -527,6 +527,24 @@ export function LabelColorStateProvider({
   );
 }
 
+/**
+ * What was typed in the hex field, apart from the committed color: a parent can decline an edit,
+ * and the field must not make the checked swatch disagree with `value`. `draft` is `null` while the
+ * field shows the color itself; an external color change that the draft does not describe drops it.
+ */
+function useHexDraft(color: LabelColor) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const colorKey = 'token' in color ? `t:${color.token}` : `h:${color.hex}`;
+  const [seenKey, setSeenKey] = useState(colorKey);
+  if (seenKey !== colorKey) {
+    setSeenKey(colorKey);
+    const describes =
+      draft !== null && 'hex' in color && normalizeHex(draft) === normalizeHex(color.hex);
+    if (draft !== null && !describes) setDraft(null);
+  }
+  return { draft, setDraft, customText: draft ?? ('hex' in color ? color.hex : '') };
+}
+
 /** Controlled or uncontrolled color state, and what the swatches and the custom field need of it. */
 export function useLabelColorState({
   value,
@@ -559,11 +577,9 @@ export function useLabelColorState({
         ? emptyPaletteColor.token
         : 'chart-1'
   );
-  const [customText, setCustomText] = useState(() => {
-    const initial = value ?? defaultValue;
-    return initial && 'hex' in initial ? initial.hex : '';
-  });
   const color = value ?? inner;
+  const { setDraft, customText } = useHexDraft(color);
+  const setCustomText = setDraft;
   const setColor = useCallback(
     (next: LabelColor) => {
       setInner(next);
@@ -581,17 +597,17 @@ export function useLabelColorState({
     customText,
     setCustomText,
     customInvalid,
-    radioValue: 'token' in color && customText.trim() === '' ? color.token : '',
+    radioValue: 'token' in color ? color.token : '',
     customTouched,
     touchCustom: () => setCustomTouched(true),
     pickToken: (token) => {
-      setCustomText('');
+      setDraft(null);
       setCustomTouched(false);
       lastToken.current = token;
       setColor({ token });
     },
     typeCustom: (text) => {
-      setCustomText(text);
+      setDraft(text);
       const hex = normalizeHex(text);
       if (hex) setColor({ hex });
       // An empty field leaves no hidden hex behind: the last swatch is the color again.

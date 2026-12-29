@@ -489,4 +489,41 @@ describe.each([
     fireEvent.change(field, { target: { value: '' } });
     expect(onChange).toHaveBeenLastCalledWith({ token: 'chart-1' });
   });
+
+  it('follows an external value change in the hex field', () => {
+    const { rerender } = render(
+      <api.LabelColorPicker value={{ hex: '#112233' }}>
+        <api.LabelColorCustom />
+      </api.LabelColorPicker>
+    );
+    const field = screen.getByRole('textbox', { name: 'Custom color' });
+    expect(field).toHaveProperty('value', '#112233');
+    rerender(
+      <api.LabelColorPicker value={{ hex: '#abcdef' }}>
+        <api.LabelColorCustom />
+      </api.LabelColorPicker>
+    );
+    expect(field).toHaveProperty('value', '#abcdef');
+    rerender(
+      <api.LabelColorPicker value={{ token: 'chart-3' }}>
+        <api.LabelColorCustom />
+      </api.LabelColorPicker>
+    );
+    expect(field).toHaveProperty('value', '');
+    expect(isChecked(screen.getByRole('radio', { name: 'Color 3' }))).toBe(true);
+  });
+
+  it('keeps the swatch checked when the parent declines a hex edit', () => {
+    const onChange = vi.fn();
+    render(
+      <api.LabelColorPicker value={{ token: 'chart-2' }} onValueChange={onChange}>
+        <api.LabelColorCustom />
+      </api.LabelColorPicker>
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Custom color' }), {
+      target: { value: '#0a0' },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ hex: '#00aa00' });
+    expect(isChecked(screen.getByRole('radio', { name: 'Color 2' }))).toBe(true);
+  });
 });
