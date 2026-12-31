@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a problem with a component, registry installation, or the documentation site.
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Follow the [security policy](https://github.com/C3SC0-V4113/CESCO-UI/blob/main/SECURITY.md) for vulnerabilities. Remove credentials and private data from logs or examples.
+  - type: input
+    id: affected
+    attributes:
+      label: Affected component or page
+      placeholder: '@cesco/money-field or a documentation URL'
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Share the exact steps or a minimal reproduction. Include the full CLI command for installation issues.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Include the relevant error or a screenshot if it helps show the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: For registry installs, include the shadcn CLI version, base (Base UI, Radix, or React Aria), style, and icon library if relevant. For browser issues, include the browser and OS.

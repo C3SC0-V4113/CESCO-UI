@@ -1,6 +1,30 @@
-# Next Quality App
+# cesco-ui
 
-Next.js app scaffolded with strict quality tooling, shadcn, React Doctor, React Scan, agent docs, and Claude hooks.
+An MIT-licensed shadcn registry of React components and hooks for Base UI, Radix, and React Aria. Browse the demos and component documentation on the [cesco-ui site](https://ui.cescovalle.com).
+
+## Install a component
+
+Add the registry to the `registries` section of your project's `components.json`:
+
+```json
+{
+  "registries": {
+    "@cesco": "https://ui.cescovalle.com/r/{style}/{name}.json"
+  }
+}
+```
+
+Then install an item from your project directory:
+
+```bash
+npx shadcn@latest add @cesco/password-input
+```
+
+The CLI resolves the registry for your project's base and style and uses your project's icon library and theme. The namespace configuration also lets the CLI resolve items that depend on other cesco-ui items. For example, `@cesco/money-field` handles currency amounts in major units or integer minor units and installs `@cesco/number-field`, a locale-aware input with a `number | null` value.
+
+## Contribute
+
+Read the [contribution guide](CONTRIBUTING.md), [report a bug or suggest an improvement](https://github.com/C3SC0-V4113/CESCO-UI/issues/new/choose), or follow the [security policy](SECURITY.md) to report a vulnerability.
 
 ## Development
 
@@ -97,26 +121,6 @@ npx purrfold@latest my-app --shadcn-args --preset b5eH0WVTX --yes
 - `CLAUDE.md`: Claude Code pointer to `AGENTS.md`.
 
 ## Registry
-
-Components are published as a shadcn registry at `https://ui.cescovalle.com/r/{style}/{name}.json`, so they install in the user's base (Base UI, Radix or React Aria), style, icon library, colors, radius and font:
-
-```bash
-npx shadcn@latest add @cesco/password-input
-```
-
-Currency and numeric inputs: `@cesco/number-field` (locale-aware, `number | null` value) and `@cesco/money-field` (currency amounts, major units or integer minor units).
-
-Items that depend on other items, such as `@cesco/money-field` (which pulls in `@cesco/number-field`), need the `@cesco` registry configured in `components.json` even when installed from a URL.
-
-Until `@cesco` is listed in the shadcn registry directory, users add it to their `components.json`:
-
-```json
-{
-  "registries": {
-    "@cesco": "https://ui.cescovalle.com/r/{style}/{name}.json"
-  }
-}
-```
 
 ### Layout
 
