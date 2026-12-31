@@ -337,13 +337,12 @@ describe.each([
         countryLabel="Country selector"
       />
     );
-    await waitForCountryFlag();
     openCountryPicker();
-    fireEvent.change(screen.getByPlaceholderText('Search country'), {
+    const search = await screen.findByPlaceholderText('Search country');
+    fireEvent.change(search, {
       target: { value: 'Argent' },
     });
-    const argentina = screen.getByRole('option', { name: /Argentina/ });
-    expect(argentina).toBeTruthy();
+    const argentina = await screen.findByRole('option', { name: /Argentina/ });
     fireEvent.click(argentina);
     const trigger = screen.getByTestId('phone-country-trigger');
     await waitFor(() => expect(trigger.textContent).toContain('+54'));
