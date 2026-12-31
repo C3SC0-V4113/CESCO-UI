@@ -408,7 +408,9 @@ describe.each(bases)('%s file dropzone', (base, parts) => {
     expect(onValueChange).toHaveBeenLastCalledWith([
       expect.objectContaining({ name: 'default.pdf' }),
     ]);
-    expect(Array.from(mirror().files ?? []).map((item) => item.name)).toEqual(['default.pdf']);
+    await waitFor(() =>
+      expect(Array.from(mirror().files ?? []).map((item) => item.name)).toEqual(['default.pdf'])
+    );
   });
 
   it('empties a controlled dropzone only through the owner on reset', async () => {
