@@ -13,9 +13,16 @@ import type { ComponentProps, CSSProperties } from 'react';
 // This file is a server component on purpose: no 'use client', no hooks, no context and no
 // multi-select import. Import it from a server module to show labels without shipping the picker.
 
+/** The classes of a swatch, without its fill. */
+export const swatchClass =
+  'inline-block size-2.5 shrink-0 rounded-full ring-1 ring-border ring-inset';
+
 /**
  * A decorative color dot. It is hidden from assistive technology: the name next to it is the label.
- * The color reaches the dot through the `--label-color` custom property, so the class is static.
+ * A palette color is a static fill class (`bg-chart-1`), so it needs no inline style and works under
+ * a strict Content Security Policy. A hex color, or a palette entry without a `className`, reaches
+ * the dot through the `--label-color` custom property in an inline style, which a strict CSP blocks:
+ * `LabelSwatch` from the picker module sets it from JavaScript instead.
  * Pass `palette` when your labels use tokens from a custom palette.
  */
 export function LabelSwatch({
@@ -27,7 +34,8 @@ export function LabelSwatch({
   color: LabelColor;
   palette?: readonly PaletteEntry[];
 }) {
-  const style = { '--label-color': resolveLabelColor(color, palette).color } as CSSProperties;
+  const { color: value, className: fill } = resolveLabelColor(color, palette);
+  const style = fill ? undefined : ({ '--label-color': value } as CSSProperties);
   return (
     <span
       {...props}
@@ -35,10 +43,7 @@ export function LabelSwatch({
       aria-hidden="true"
       data-slot="label-picker-swatch"
       style={style}
-      className={cn(
-        'inline-block size-2.5 shrink-0 rounded-full bg-(--label-color) ring-1 ring-border ring-inset',
-        className
-      )}
+      className={cn(swatchClass, fill ?? 'bg-(--label-color)', className)}
     />
   );
 }

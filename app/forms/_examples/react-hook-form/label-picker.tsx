@@ -12,6 +12,8 @@ import {
   LabelPickerChipList,
   LabelPickerChips,
   LabelPickerContent,
+  LabelPickerCreateDialog,
+  LabelPickerCreateTrigger,
   LabelPickerEmpty,
   LabelPickerInput,
   LabelPickerList,
@@ -95,6 +97,8 @@ export default function FormExample() {
                   <LabelPickerEmpty />
                   <LabelPickerList />
                 </LabelPickerContent>
+                <LabelPickerCreateTrigger />
+                <LabelPickerCreateDialog />
               </LabelPickerRoot>
               <FieldDescription id="label-picker-react-hook-form-description">
                 Select between one and three labels.

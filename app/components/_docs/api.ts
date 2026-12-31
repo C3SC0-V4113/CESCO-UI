@@ -1285,9 +1285,16 @@ export const labelPickerApi: ApiProp[] = [
   {
     name: 'palette',
     type: 'readonly PaletteEntry[]',
-    defaultValue: 'chart-1 to chart-5, primary, destructive',
+    defaultValue: 'chart-1 to chart-5, primary, destructive (named Color 1 to Color 7)',
     description:
-      'The colors a token resolves to, and the colors new labels cycle through: the first one no label uses, then round-robin.',
+      'The colors a token resolves to, and the colors new labels cycle through: the first one no label uses, then round-robin. Each entry is { token, name, color, className?, foreground? }.',
+  },
+  {
+    name: 'PaletteEntry className',
+    type: 'string | undefined',
+    defaultValue: 'bg-chart-1 to bg-chart-5, bg-primary, bg-destructive on the default entries',
+    description:
+      'A literal Tailwind fill class (write it as a whole string so Tailwind sees it). With it the swatch needs no inline style, in the client picker and in the server LabelBadge, so it works under a strict CSP. An empty or blank value counts as no class: the swatch then uses the color through --label-color.',
   },
   {
     name: 'labels',
@@ -1344,21 +1351,56 @@ export const labelPickerApi: ApiProp[] = [
     type: '{ name: string; color: LabelColor }',
     defaultValue: 'required',
     description:
-      'A read-only swatch and name, from components/label-picker/label-badge. A server component: no root, context or JavaScript. Takes an optional palette.',
+      'A read-only swatch and name, from components/label-picker/label-badge. A server component: no root, context or JavaScript. Takes an optional palette. Under a strict CSP it is colored only for entries with a static fill class; a valid hex or a classless custom token also writes an inline style, which that policy blocks. An unknown token or invalid hex gets a neutral class and no inline style.',
   },
   {
     name: 'LabelSwatch color',
     type: 'LabelColor',
     defaultValue: 'required',
     description:
-      'A decorative dot (aria-hidden) for { token } or { hex }. The color reaches it through the --label-color custom property.',
+      'A decorative dot (aria-hidden) for { token } or { hex }. The client swatch (from the picker module) uses a static class for a palette entry with a className, and sets --label-color from JavaScript otherwise, removing it again when the color changes. It forwards ref. The server swatch (from label-badge) writes an inline style for a valid hex or classless entry; an unknown token or invalid hex gets a neutral class.',
+  },
+  {
+    name: 'LabelPickerCreateDialog onOpenChange',
+    type: '(open: boolean) => void',
+    defaultValue: 'undefined',
+    description:
+      'A dialog to create a label with a name and a color. Mount it inside the root; it needs onCreate. With it mounted the Create row opens the dialog (name prefilled) instead of creating right away. Validates an empty name and a name already in the options (with server search the options hold only the matches, so let onCreate reject a taken name as well), shows a pending state, and stays open with an error if onCreate rejects. It cannot be dismissed while pending. Calls onOpenChange after it opened or closed.',
+  },
+  {
+    name: 'LabelPickerCreateTrigger children',
+    type: 'ReactNode (and className)',
+    defaultValue: 'labels.createTrigger',
+    description:
+      'A button that opens the Create dialog. It accepts children and className only, and is disabled with the root. Focus returns to it when the dialog closes.',
+  },
+  {
+    name: 'LabelColorPicker value / defaultValue / onValueChange / labels / palette',
+    type: 'LabelColor / LabelColor / (color: LabelColor) => void / Partial<labels> / PaletteEntry[]',
+    defaultValue: 'the next palette color, the root labels and palette',
+    description:
+      'A radio group of the palette swatches, named with labels.colorName. Controlled or uncontrolled. Outside a root, pass labels and palette here; inside one they layer over the root. Children (LabelColorCustom) render under the swatches.',
+  },
+  {
+    name: 'LabelColorCustom',
+    type: '-',
+    defaultValue: '-',
+    description:
+      'Mount it inside LabelColorPicker for a hex field. A valid #rgb or #rrggbb becomes the color and unchecks the swatches; an invalid one shows labels.invalidHex after the field loses focus. The color reaches the preview through a CSS custom property, no inline color.',
+  },
+  {
+    name: 'labels (Create dialog and color picker)',
+    type: 'createTrigger, createTitle, createDescription, nameLabel, colorLabel, colorName(entry), customColorLabel, customColorHint, customColorPlaceholder, invalidHex, createCancel, createSubmit, createPending, nameRequired, nameTaken(name), createError(name)',
+    defaultValue: 'English strings',
+    description:
+      'Every string of the dialog and the color picker. Pass them in the root labels. The default colorName is the palette entry name.',
   },
   {
     name: 'useLabelPicker()',
-    type: '{ options, byId, selected, palette, resolveColor, manage }',
+    type: '{ options, byId, selected, palette, resolveColor, manage, createDialog }',
     defaultValue: '-',
     description:
-      'Read-only state for custom parts. resolveColor(label) returns the CSS color and a foreground. useMultiSelect() stays available for search and selection state.',
+      'State for custom parts. resolveColor(label) returns the CSS color and a foreground. createDialog.openDialog(name?) opens the Create dialog from anywhere. useMultiSelect() stays available for search and selection state.',
   },
 ];
 

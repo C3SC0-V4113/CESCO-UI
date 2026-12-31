@@ -291,6 +291,35 @@ for (const component of [
   });
 }
 
+for (const { library } of cases.filter(({ component }) => component === 'label-picker')) {
+  test(`label-picker creates a label in the dialog without submitting the form with ${library}`, async ({
+    page,
+  }) => {
+    const example = await openExample(page, `label-picker-${library}`);
+    await example.getByRole('button', { name: 'New label' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create label' });
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('Perf');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(example.getByRole('button', { name: 'Remove Perf' })).toBeVisible();
+    // The dialog has its own form: the form around the picker is not submitted. This is not a timing
+    // race. Firefox never shows an outer submit for react-hook-form and formisch, so this check can
+    // only fail there for tanstack-form; the unit test and the submit counter in label-picker.spec.ts
+    // cover every library and browser. The frames below only let a submit that did happen render.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          let frames = 0;
+          const tick = () => (++frames >= 30 ? resolve() : requestAnimationFrame(tick));
+          tick();
+        })
+    );
+    await expect(example.getByLabel('Submitted values')).toHaveCount(0);
+    await example.getByRole('button', { name: 'Submit' }).click();
+    await expect(example.getByLabel('Submitted values')).toContainText('label-perf');
+  });
+}
+
 for (const library of ['react-hook-form', 'tanstack-form', 'formisch']) {
   test(`date-picker submits the typed date when Enter submits the form with ${library}`, async ({
     page,

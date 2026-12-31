@@ -59,3 +59,34 @@ export function getReadableForeground(hex: string): '#000000' | '#ffffff' {
     ? '#ffffff'
     : '#000000';
 }
+
+/** A fill class counts only when it has text: an empty or blank `className` means no class. */
+export function paletteFill(className: string | undefined): string | undefined {
+  return className?.trim() || undefined;
+}
+
+const colorRefs = new Map<string, (element: HTMLElement | null) => (() => void) | undefined>();
+
+/**
+ * A ref callback that sets `--label-color` on an element through the CSSOM. Unlike a `style`
+ * attribute in the HTML, that is allowed by a strict Content Security Policy (`style-src 'self'`).
+ * It removes the property (and an empty `style` attribute) when the ref detaches or the color
+ * changes. The callback is the same function for the same color, so a re-render does not run it
+ * again. With `color` undefined it returns undefined and sets nothing.
+ */
+export function cssColorRef(color: string | undefined) {
+  if (color === undefined) return undefined;
+  let ref = colorRefs.get(color);
+  if (!ref) {
+    ref = (element) => {
+      if (!element) return undefined;
+      element.style.setProperty('--label-color', color);
+      return () => {
+        element.style.removeProperty('--label-color');
+        if (!element.getAttribute('style')) element.removeAttribute('style');
+      };
+    };
+    colorRefs.set(color, ref);
+  }
+  return ref;
+}

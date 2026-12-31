@@ -1,5 +1,5 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { type ComponentProps, type ReactNode } from 'react';
+import { createRef, useCallback, useState, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup as toMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -49,7 +49,11 @@ const swatches = (scope: HTMLElement | Document = document) =>
   (scope instanceof Document ? within(scope.body) : within(scope)).queryAllByRole('presentation', {
     hidden: true,
   });
-const swatchColor = (swatch: HTMLElement) => swatch.style.getPropertyValue('--label-color');
+// A palette color is a static class (`bg-chart-1`); a hex color is set on the element through the CSSOM.
+const swatchColor = (swatch: HTMLElement) =>
+  swatch.style.getPropertyValue('--label-color') ||
+  [...swatch.classList].find((name) => /^bg-(?!\()/.test(name)) ||
+  '';
 
 const input = () => screen.getByRole('combobox', { name: 'Labels' });
 const removeButtons = () =>
@@ -92,15 +96,17 @@ describe.each([
     expect(removeButtons()).toEqual([]);
   });
 
-  it('renders a decorative swatch with the color as a custom property', () => {
+  it('renders a decorative swatch with a palette class or a custom property for a hex', () => {
     render(<Picker api={api} defaultValue={['bug', 'docs']} />);
     const dots = swatches();
     expect(dots).toHaveLength(2);
     for (const swatch of dots) {
       expect(swatch.getAttribute('aria-hidden')).toBe('true');
-      expect(swatch.className).toContain('bg-(--label-color)');
     }
-    expect(swatchColor(dots[0]!)).toBe('var(--destructive)');
+    // No inline style attribute for a palette color; a hex is set through the CSSOM.
+    expect(dots[0]!.getAttribute('style')).toBeNull();
+    expect(dots[1]!.className).toContain('bg-(--label-color)');
+    expect(swatchColor(dots[0]!)).toBe('bg-destructive');
     expect(swatchColor(dots[1]!)).toBe('#00aa00');
   });
 
@@ -136,7 +142,7 @@ describe.each([
     rerender(<Picker api={api} options={recolored} />);
     const option = await screen.findByRole('option', { name: /^Bug/ });
     expect(option.textContent).toContain('Changed');
-    expect(swatchColor(swatches(option)[0]!)).toBe('var(--chart-3)');
+    expect(swatchColor(swatches(option)[0]!)).toBe('bg-chart-3');
   });
 
   it('keeps a selected id whose label is gone, without a swatch', () => {
@@ -345,7 +351,7 @@ describe.each([
       type(apiName, input(), 'Brand new');
       const row = await screen.findByRole('option', { name: 'Create label "Brand new"' });
       // Chart 2, destructive and chart 5 are used, so the first unused palette color is chart 1.
-      expect(swatchColor(swatches(row)[0]!)).toBe('var(--chart-1)');
+      expect(swatchColor(swatches(row)[0]!)).toBe('bg-chart-1');
       fireEvent.click(row);
       await waitFor(() => expect(onValueChange).toHaveBeenCalledWith(['new']));
       expect(onCreate).toHaveBeenCalledWith({ name: 'Brand new', color: { token: 'chart-1' } });
@@ -449,7 +455,10 @@ describe.each([
     );
     expect(html).toContain('data-slot="label-picker-badge"');
     expect(html).toContain('Bug');
-    expect(html).toContain('--label-color:var(--destructive)');
+    expect(html).toContain('bg-destructive');
+    // A hex color has no class, so the server badge carries it in an inline style (blocked by a
+    // strict CSP, which is documented); a palette color does not.
+    expect(html).not.toContain('--label-color:var(');
     expect(html).toContain('--label-color:#00aa00');
     expect(html).toContain('aria-hidden="true"');
   });
@@ -491,5 +500,166 @@ describe('nextLabelColor', () => {
     const state = [{ color: { token: 'destructive' } }];
     expect(nextLabelColor(state)).toEqual(nextLabelColor(state));
     expect(nextLabelColor(state, [])).toEqual({ token: 'chart-1' });
+  });
+});
+
+describe.each([
+  ['base', Base],
+  ['radix', Radix],
+  ['aria', Aria],
+] as const)('label colors without an inline style %s', (_name, api) => {
+  it('renders a palette color of a LabelBadge as a class and no style attribute', () => {
+    const html = toMarkup(
+      <api.LabelBadge
+        label={{ name: 'Bug', color: { token: 'chart-1' } }}
+        palette={defaultLabelPalette}
+      />
+    );
+    expect(html).toContain('bg-chart-1');
+    expect(html).not.toContain('style=');
+  });
+
+  it('renders the picker, its chips and its color swatches without a color style', () => {
+    const html = toMarkup(
+      <Picker api={api} defaultValue={['bug', 'feature']}>
+        <api.LabelColorPicker defaultValue={{ token: 'chart-3' }} />
+      </Picker>
+    );
+    expect(html).toContain('bg-chart-1');
+    expect(html).toContain('bg-chart-3');
+    expect(html).not.toContain('--label-color:');
+  });
+
+  it('sets a hex color through the CSSOM, never in the markup', () => {
+    expect(toMarkup(<api.LabelSwatch color={{ hex: '#00aa00' }} />)).not.toContain(
+      '--label-color:'
+    );
+    render(<api.LabelSwatch color={{ hex: '#00aa00' }} />);
+    const [swatch] = swatches();
+    expect(swatch!.getAttribute('style')).toContain('--label-color: #00aa00');
+  });
+
+  it('applies a custom palette entry without a className through the CSSOM', () => {
+    render(
+      <api.LabelColorPicker
+        defaultValue={{ token: 'mine' }}
+        palette={[
+          { token: 'mine', name: 'Mine', color: 'rebeccapurple' },
+          { token: 'classy', name: 'Classy', color: 'red', className: 'bg-red-500' },
+        ]}
+      />
+    );
+    const markup = screen.getByRole('radiogroup').innerHTML;
+    // The entry without a className gets the property through the CSSOM, the other one its class.
+    expect(markup).toContain('--label-color: rebeccapurple');
+    expect(markup).not.toContain('--label-color: red');
+    expect(markup).toContain('bg-red-500');
+  });
+
+  it('leaves no stale --label-color when a swatch changes color or gains a class', () => {
+    const { rerender } = render(<api.LabelSwatch color={{ hex: '#123456' }} />);
+    const dot = () => swatches()[0]!;
+    expect(dot().style.getPropertyValue('--label-color')).toBe('#123456');
+    rerender(<api.LabelSwatch color={{ hex: '#abcdef' }} />);
+    expect(dot().style.getPropertyValue('--label-color')).toBe('#abcdef');
+    rerender(<api.LabelSwatch color={{ token: 'chart-1' }} />);
+    expect(dot().className).toContain('bg-chart-1');
+    expect(dot().style.getPropertyValue('--label-color')).toBe('');
+    expect(dot().getAttribute('style')).toBeNull();
+  });
+
+  it('leaves no stale --label-color when a classless palette entry gains a class', () => {
+    const classless = [{ token: 'mine', name: 'Mine', color: 'rebeccapurple' }];
+    const classed = [{ ...classless[0]!, className: 'bg-red-500' }];
+    const { rerender } = render(
+      <api.LabelColorPicker defaultValue={{ token: 'mine' }} palette={classless} />
+    );
+    const group = () => screen.getByRole('radiogroup').innerHTML;
+    expect(group()).toContain('--label-color: rebeccapurple');
+    rerender(<api.LabelColorPicker defaultValue={{ token: 'mine' }} palette={classed} />);
+    expect(group()).toContain('bg-red-500');
+    expect(group()).not.toContain('--label-color');
+  });
+
+  it('treats an empty className as no class in the swatch, the radios and the badge', () => {
+    render(
+      <api.LabelColorPicker
+        defaultValue={{ token: 'mine' }}
+        palette={[{ token: 'mine', name: 'Mine', color: 'green', className: '  ' }]}
+      />
+    );
+    expect(screen.getByRole('radiogroup').innerHTML).toContain('--label-color: green');
+    expect(screen.getByRole('radiogroup').innerHTML).toContain('bg-(--label-color)');
+    const html = toMarkup(
+      <api.LabelBadge
+        label={{ name: 'M', color: { token: 'mine' } }}
+        palette={[{ token: 'mine', name: 'Mine', color: 'green', className: '' }]}
+      />
+    );
+    expect(html).toContain('--label-color:green');
+    expect(html).toContain('bg-(--label-color)');
+  });
+
+  it('forwards the ref of a swatch and clears it on unmount', () => {
+    const ref = createRef<HTMLSpanElement>();
+    const { unmount } = render(<api.LabelSwatch ref={ref} color={{ token: 'chart-1' }} />);
+    expect(ref.current).toBe(swatches()[0]);
+    const hexRef = createRef<HTMLSpanElement>();
+    render(<api.LabelSwatch ref={hexRef} color={{ hex: '#00aa00' }} />);
+    expect(hexRef.current?.style.getPropertyValue('--label-color')).toBe('#00aa00');
+    unmount();
+    expect(ref.current).toBeNull();
+  });
+
+  it('attaches a memoized callback ref once, without a render loop', () => {
+    const attached = vi.fn();
+    function Probe() {
+      const [count, setCount] = useState(0);
+      const ref = useCallback((node: HTMLSpanElement | null) => {
+        if (node) {
+          attached();
+          setCount((value) => value + 1);
+        }
+      }, []);
+      return (
+        <>
+          <api.LabelSwatch ref={ref} color={{ token: 'chart-1' }} />
+          <output>{count}</output>
+        </>
+      );
+    }
+    const { rerender } = render(<Probe />);
+    rerender(<Probe />);
+    expect(attached).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status').textContent).toBe('1');
+  });
+
+  it('keeps the consumer ref attached while the color changes', () => {
+    const attached = vi.fn();
+    const ref = (node: HTMLSpanElement | null) => {
+      if (node) attached();
+    };
+    const stable = ref;
+    const { rerender } = render(<api.LabelSwatch ref={stable} color={{ hex: '#111111' }} />);
+    rerender(<api.LabelSwatch ref={stable} color={{ hex: '#222222' }} />);
+    rerender(<api.LabelSwatch ref={stable} color={{ token: 'chart-2' }} />);
+    expect(attached).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves no color property when a client-rendered badge gains a class', () => {
+    const palette = [{ token: 'mine', name: 'Mine', color: 'green' }];
+    const { rerender } = render(
+      <api.LabelBadge label={{ name: 'M', color: { token: 'mine' } }} palette={palette} />
+    );
+    expect(swatches()[0]!.style.getPropertyValue('--label-color')).toBe('green');
+    rerender(
+      <api.LabelBadge
+        label={{ name: 'M', color: { token: 'mine' } }}
+        palette={[{ ...palette[0]!, className: 'bg-red-500' }]}
+      />
+    );
+    // React may keep an empty style attribute here; the property itself must be gone.
+    expect(swatches()[0]!.style.getPropertyValue('--label-color')).toBe('');
+    expect(swatches()[0]!.className).toContain('bg-red-500');
   });
 });
