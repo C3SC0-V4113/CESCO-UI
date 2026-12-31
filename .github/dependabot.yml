@@ -7,6 +7,9 @@ updates:
     groups:
       development-dependencies:
         dependency-type: development
+        exclude-patterns:
+          # Review new effect diagnostics separately from routine dependency updates.
+          - eslint-plugin-react-you-might-not-need-an-effect
         update-types:
           - minor
           - patch
